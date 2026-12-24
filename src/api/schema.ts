@@ -801,7 +801,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Which engines answer. Members may read it, so the app can explain a wait */
+        /**
+         * Which engines answer. Members may read it, so the app can explain a wait
+         * @description Leave out each engine's `url`, and for members also `error`. The app doesn't read the first and shows the second to admins only; both can hold addresses inside your network.
+         */
         get: operations["getHealth"];
         put?: never;
         post?: never;
@@ -1534,7 +1537,6 @@ export interface components {
             engines?: {
                 [key: string]: {
                     up?: boolean;
-                    url?: string;
                     model?: string;
                     tier?: string;
                     error?: string | null;
@@ -1626,7 +1628,7 @@ export interface operations {
     startSignIn: {
         parameters: {
             query?: {
-                /** @description A path inside the app. The server refuses full addresses */
+                /** @description A path inside the app: one slash first, and no second slash or backslash after it. Refuse anything else */
                 return_to?: string;
             };
             header?: never;

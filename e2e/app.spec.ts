@@ -1,0 +1,177 @@
+import { type Page, expect, test } from '@playwright/test'
+import axe from 'axe-core'
+
+const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name, exact: typeof name === 'string' })
+/** Signs in, answers the two questions and skips the tour. Fails the test on any error in the console and on any call to another site. */
+async function start(page: Page) {
+  const wrong: string[] = []
+  page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()))
+  page.on('pageerror', (e) => wrong.push(String(e)))
+  page.on('request', (r) => { if (!/^(http:\/\/localhost:5192|data:|blob:)/.test(r.url())) wrong.push('outside request: ' + r.url()) })
+  await page.goto('/')
+  await button(page, 'Continue with Microsoft').click()
+  await page.getByText('Finance', { exact: true }).click()
+  await button(page, 'Start').click()
+  await button(page, 'Skip the tour').click()
+  await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
+  return wrong
+}
+const cause = (page: Page, trouble: string) => page.evaluate((t) => (globalThis as unknown as { lumenar: { cause: (t: string) => void } }).lumenar.cause(t), trouble)
+/** Moves inside the app, without loading the page again. */
+const visit = async (page: Page, path: string) => { await page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')) }, path) }
+
+test('from a sentence to a running agent', async ({ page }) => {
+  const wrong = await start(page)
+  await page.getByRole('textbox', { name: 'What should be done?' }).fill("Every Monday at 9, pull last week's sales, write a short summary and email it to the sales team.")
+  await button(page, 'Show me the steps').click()
+  await expect(page).toHaveURL(/\/drafts\//)
+  await expect(page.getByRole('heading', { name: 'All set' })).toBeVisible()
+  await button(page, 'Continue').click()
+  await page.getByLabel('Say what to change').fill('make it Tuesdays at 10')
+  await button(page, 'Change it').click()
+  await expect(page.getByRole('heading', { name: /^Every Tuesday at 10:00/ })).toBeVisible()
+  await button(page, 'Test it safely').first().click()
+  await expect(page.getByText("Here's what it would have sent")).toBeVisible()
+  await expect(button(page, 'Turn it on')).toBeDisabled()
+  await page.getByText('Send nothing', { exact: true }).click()
+  await button(page, 'Turn it on').click()
+  await expect(page.getByText('Turned on', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/agents\//)
+
+  await button(page, 'More').click()
+  await page.getByRole('menuitem', { name: 'Run now' }).click()
+  await expect(page.getByText(/finished\. Waiting for approval/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('tab', { name: /^Runs/ }).click()
+  await page.getByRole('button', { name: /run by hand/ }).click()
+  await page.getByText('How it ran').click()
+  await expect(page.getByText(/Stayed on the same engine/)).toBeVisible()
+  expect(wrong).toEqual([])
+})
+
+test('a yes can be taken back, then sent', async ({ page }) => {
+  const wrong = await start(page)
+  await visit(page, '/inbox')
+  await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
+  await button(page, 'Send to 8 people').click()
+  await expect(page.getByText('Not sent yet:')).toBeVisible()
+  await button(page, 'Undo').click()
+  await expect(page.getByText('Taken back. Nothing was sent.')).toBeVisible()
+  await button(page, 'Send to 8 people').click()
+  await button(page, 'Send now').click()
+  await expect(page.getByText('Sent: email to Sales team (8).')).toBeVisible()
+  await expect(page.getByText(/^Sent by Jordan Lee/)).toBeVisible()
+  expect(wrong).toEqual([])
+})
+
+test('a key is shown once, and can be revoked', async ({ page }) => {
+  await start(page)
+  await visit(page, '/settings/keys')
+  await button(page, 'New key').click()
+  await button(page, 'Make the key').click()
+  await expect(page.getByText(/Give the key a name/)).toBeVisible()
+  await page.getByLabel('What is it for?').fill('Website chat 2')
+  await button(page, 'Make the key').click()
+  const secret = await page.getByLabel('Your new API key').inputValue()
+  expect(secret).toMatch(/^sk-lmn-/)
+  await button(page, "I've saved it").click()
+  await expect(page.getByText('Website chat 2')).toBeVisible()
+  expect(await page.evaluate((s) => document.body.innerText.includes(s) || JSON.stringify({ ...localStorage }).includes(s), secret)).toBe(false)
+  await button(page, 'Revoke Website chat 2').click()
+  await button(page, 'Revoke it').click()
+  await expect(page.getByText(/^Revoked/).first()).toBeVisible()
+})
+
+test('connecting an account comes back to the same place', async ({ page }) => {
+  await start(page)
+  await page.getByRole('textbox', { name: 'What should be done?' }).fill('Every weekday at 8, list new leads from HubSpot and send them to me.')
+  await button(page, 'Show me the steps').click()
+  const draft = page.url()
+  await button(page, 'Connect HubSpot').click()
+  await button(page, 'Go to sign-in').click()
+  await button(page, 'Allow').click()
+  await expect(page.getByText('HubSpot is connected.')).toBeVisible()
+  expect(page.url()).toBe(draft)
+  await expect(page.getByRole('heading', { name: 'All set' })).toBeVisible()
+})
+
+test('a member sees neither company settings nor keys', async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => (globalThis as unknown as { lumenar: { viewAs: (r: string) => void } }).lumenar.viewAs('member'))
+  await page.goto('/settings/keys')
+  await expect(page.getByText('Only admins can see this')).toBeVisible()
+  await expect(page.getByText('sk-lmn')).toHaveCount(0)
+})
+
+test.describe('when things go wrong', () => {
+  test('no connection, a broken server and a refusal each say what happened', async ({ page }) => {
+    await start(page)
+    await visit(page, '/settings/requests')
+    await expect(page.getByRole('table', { name: 'Requests' }).or(page.getByRole('region', { name: 'Requests' })).first()).toBeVisible()
+    await cause(page, 'offline')
+    await visit(page, '/settings/audit')
+    await expect(page.getByText("Can't reach Lumenar. Check your connection and try again.")).toBeVisible({ timeout: 10_000 })
+    await cause(page, 'none')
+    await button(page, 'Try again').click()
+    await expect(page.getByRole('region', { name: 'Audit log' })).toBeVisible()
+    await cause(page, 'server_error')
+    await visit(page, '/settings/keys')
+    await expect(page.getByText('Something went wrong on the server. Try again in a moment.')).toBeVisible({ timeout: 10_000 })
+    await cause(page, 'forbidden')
+    await button(page, 'Try again').click()
+    await expect(page.getByText("You don't have access to this.")).toBeVisible()
+  })
+  test('a busy server keeps the work and says when to try again', async ({ page }) => {
+    await start(page)
+    await cause(page, 'rate_limited')
+    const box = page.getByRole('textbox', { name: 'What should be done?' })
+    await box.fill('Every Friday, check the stock sheet and send it to me')
+    await button(page, 'Show me the steps').click()
+    await expect(page.getByText('Too many requests at once. Try again in 12 seconds.')).toBeVisible()
+    await expect(box).toHaveValue(/stock sheet/)
+  })
+  test('sleeping engines are explained', async ({ page }) => {
+    await start(page)
+    await cause(page, 'engine_down')
+    await page.evaluate(() => dispatchEvent(new Event('visibilitychange')))
+    await visit(page, '/settings/engines')
+    await expect(page.getByText('No model is answering right now')).toBeVisible({ timeout: 35_000 })
+  })
+  test('an ended session returns to sign-in and leaves nothing behind', async ({ page }) => {
+    await start(page)
+    await button(page, /Jordan Lee/).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+    await expect(page.getByText('Monday sales brief')).toHaveCount(0)
+  })
+  test('an unknown address is not a blank page', async ({ page }) => {
+    await start(page)
+    await page.goto('/agents/nobody')
+    await expect(page.getByText("This agent isn't here")).toBeVisible()
+    await page.goto('/nowhere')
+    await expect(page.getByText('There is no page here')).toBeVisible()
+  })
+})
+
+const PAGES = ['/', '/inbox', '/library', '/guide', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/setup', '/settings/connections', '/settings/people', '/settings/policies', '/settings/rules', '/settings/exceptions', '/settings/pause', '/settings/audit', '/settings/engines', '/settings/usage', '/settings/requests', '/settings/keys', '/components']
+for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
+  test(`every page works and can be read: ${look}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 1280, height: 860 })
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+    const wrong = await start(page), bad: string[] = []
+    await page.setViewportSize({ width, height })
+    await page.evaluate(axe.source)
+    for (const path of PAGES) {
+      await visit(page, path)
+      await expect(page.getByText('Loading', { exact: true })).toHaveCount(0)
+      await page.waitForTimeout(250)
+      if (await page.getByText('This page ran into a problem').count()) bad.push(`${path}: crashed`)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      if (wide > 1) bad.push(`${path}: ${wide}px too wide`)
+      const found = await page.evaluate(async () => { const r = await (globalThis as unknown as { axe: typeof axe }).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] }); return r.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target.join(' ')}`) })
+      bad.push(...found.map((x) => `${path}: ${x}`))
+    }
+    expect(bad).toEqual([])
+    expect(wrong).toEqual([])
+  })

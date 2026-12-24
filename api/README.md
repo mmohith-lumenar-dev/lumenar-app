@@ -3,12 +3,37 @@
 This is the web app only. The backend is yours. `openapi.yaml` lists every call the screens make and the fields they read,
 so you can see what to connect. If your names or shapes differ, say so: the change is made in `src/api/`, not in the screens.
 
+## Connect it
+
+1. Copy `.env.example` to `.env.local` and set `LUMENAR_API=http://localhost:8080` (your server). Run `npm run dev`.
+   The app now uses your server for everything. Without that line it runs on sample data.
+2. Start with `GET /me`, `/workspace` and `/agents`. With those three the app opens. Any list that isn't there yet is named in
+   a notice at the top, and pages without a route say "This part isn't connected yet".
+3. Then add the rest in any order.
+
+To see only the platform pages with a real Inferstack, set `INFERSTACK_URL` and `INFERSTACK_KEY` instead. The key stays in the
+development process and never reaches the browser.
+
+**Deploy:** `npm run build` makes plain files in `dist/`. Serve them from the same address as `/api`, and answer unknown paths
+with `index.html`. The page allows calls to its own address only.
+
+## Four routes to pass through
+
+The app reads Inferstack's own field names, so these need no work beyond adding the key.
+
+| The app calls | Inferstack |
+|---|---|
+| `GET /api/inferstack/health` | `GET /health` (leave out each engine's `url`) |
+| `GET /api/inferstack/models` | `GET /v1/models` |
+| `GET /api/inferstack/ledger?limit=` | `GET /v1/inferstack/ledger` |
+| `GET /api/inferstack/stats` | `GET /v1/inferstack/stats` |
+
 ## How a request travels
 
-    browser --session cookie--> your backend (/api) --sk-lmn key--> Inferstack gateway (/v1)
+    browser --session cookie--> your backend (/api) --sk-lmn key--> Inferstack
 
-The browser never sees an `sk-lmn` key or the gateway's address. The backend picks the key for the person's company,
-and forwards only the routes in this file. A general "forward anything" proxy would open the whole gateway to every member.
+The browser never sees an `sk-lmn` key or the gateway's address. Pass on only the routes the app uses: a general "forward
+anything" rule would open the whole gateway to every member.
 
 - **Session:** cookie `lumenar_session`, set with HttpOnly, Secure and SameSite=Lax.
 - **Changes:** anything but GET must carry `X-Lumenar-App: 1`. Refuse it otherwise.

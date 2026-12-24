@@ -377,7 +377,7 @@ export const act = {
 
   /* signing in */
   async signIn(provider: 'microsoft' | 'google' | 'okta') {
-    if (!demo) return location.assign(`/api/auth/${provider}/start?return_to=${encodeURIComponent(location.pathname + location.search)}`)
+    if (!demo) return location.assign(`/api/auth/${provider}/start?return_to=${encodeURIComponent(pathOf(route()))}`)
     demo.signIn()
     await client.resetQueries()
   },

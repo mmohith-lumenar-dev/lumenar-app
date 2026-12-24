@@ -12,12 +12,11 @@ import { Badge, Drawer, Empty, Facts, IconButton, Segmented, Select, Table } fro
 const POLICY: Record<string, string> = { balanced: 'Automatic', cost: 'Lowest cost', quality: 'Best quality' }
 /** Newest first. `from` is the agent's name, or what we know about the caller. */
 export const CallTable = ({ rows, from, onOpen }: { rows: Call[]; from: (c: Call) => string; onOpen: (i: number) => void }) => (
-  <Table label="Requests" head={['When', 'From', 'Engine', 'Read', 'Time', 'Cost']}>
+  <Table label="Requests" head={['When', 'From', 'Read', 'Time', 'Cost']}>
     {rows.map((c, i) => (
       <tr key={c.at + i} className="transition-colors duration-120 hover:bg-layer">
         <td className="whitespace-nowrap"><button type="button" onClick={() => onOpen(i)} aria-label={`Open the request from ${moment(c.at)}`} className="rounded-in hover:underline hover:decoration-control hover:underline-offset-3">{moment(c.at)}</button></td>
-        <td className="max-w-56"><span className="block truncate">{from(c)}</span>{!c.ok && <span className="mt-1 block"><Badge tone="stop" icon={CircleAlert}>Failed</Badge></span>}</td>
-        <td className="whitespace-nowrap text-muted">{c.engine}</td>
+        <td className="max-w-56"><span className="block truncate">{from(c)}</span><span className="block text-sm text-muted">{c.engine} engine</span>{!c.ok && <span className="mt-1 block"><Badge tone="stop" icon={CircleAlert}>Failed</Badge></span>}</td>
         <td className="whitespace-nowrap text-muted tabular-nums">{count(c.read)}<span className="block text-sm">{percent(c.hit)} from memory</span></td>
         <td className="whitespace-nowrap text-muted tabular-nums">{seconds(c.ms)}</td>
         <td className="whitespace-nowrap tabular-nums">{usd(c.cost)}</td>

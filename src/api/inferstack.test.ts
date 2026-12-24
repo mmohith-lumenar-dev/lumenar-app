@@ -3,8 +3,10 @@ import { agentIn, callFrom, enginesFrom, totalsFrom } from './inferstack'
 
 /* Shapes as the published Lumenar Console reads them. */
 test('health and the model list become one row per engine', () => {
+  // The gateway also sends each engine's address. The app has to ignore it.
+  const health = { status: 'ok', version: '0.4.1', uptime_s: 3600, engines: { cheap: { up: true, url: 'http://10.0.0.5:8000', model: 'qwen-7b', tier: 'cheap' }, strong: { up: false, model: 'qwen-14b', tier: 'strong', error: 'connection refused' } } }
   const e = enginesFrom(
-    { status: 'ok', version: '0.4.1', uptime_s: 3600, engines: { cheap: { up: true, url: 'http://10.0.0.5:8000', model: 'qwen-7b', tier: 'cheap' }, strong: { up: false, model: 'qwen-14b', tier: 'strong', error: 'connection refused' } } },
+    health,
     { data: [{ id: 'auto', inferstack: { kind: 'session_aware_router', default_policy: 'balanced' } }, { id: 'cheap', inferstack: { engine: 'cheap', ctx: 8192, precision: 'FP8', hourly_cost_usd: 0.3, eval: { suite: 'core', score: 18, total: 20 } } }] },
   )
   expect(e.policy).toBe('balanced')

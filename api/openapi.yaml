@@ -33,7 +33,7 @@ paths:
       security: []
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string, enum: [microsoft, google, okta] } }
-        - { name: return_to, in: query, description: A path inside the app. The server refuses full addresses, schema: { type: string } }
+        - { name: return_to, in: query, description: 'A path inside the app: one slash first, and no second slash or backslash after it. Refuse anything else', schema: { type: string } }
       responses: { '302': { description: To the provider }, '4XX': { $ref: '#/components/responses/Error' } }
   /auth/email:
     post:
@@ -444,7 +444,7 @@ paths:
         '4XX': { $ref: '#/components/responses/Error' }
 
   # ---------- Inferstack, passed through ----------
-  # The backend adds the key and forwards. It changes nothing in the answer.
+  # The backend adds the key and forwards. The app reads the gateway's own field names.
   /inferstack/stats:
     get:
       tags: [platform]
@@ -465,6 +465,7 @@ paths:
       tags: [platform]
       operationId: getHealth
       summary: Which engines answer. Members may read it, so the app can explain a wait
+      description: Leave out each engine's `url`, and for members also `error`. The app doesn't read the first and shows the second to admins only; both can hold addresses inside your network.
       x-inferstack: { route: GET /health, status: confirmed }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GatewayHealth' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /inferstack/models:
@@ -999,7 +1000,7 @@ components:
         status: { type: string, examples: [ok] }
         version: { type: string }
         uptime_s: { type: number }
-        engines: { type: object, additionalProperties: { type: object, properties: { up: { type: boolean }, url: { type: string }, model: { type: string }, tier: { type: string }, error: { type: [string, 'null'] } } } }
+        engines: { type: object, additionalProperties: { type: object, properties: { up: { type: boolean }, model: { type: string }, tier: { type: string }, error: { type: [string, 'null'] } } } }
     GatewayModels:
       type: object
       required: [data]

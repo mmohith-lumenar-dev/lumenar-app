@@ -10,15 +10,15 @@ const policy: Plugin = {
 }
 
 export default defineConfig(({ command, mode }) => {
-  const env = loadEnv(mode, '.', ''), demo = mode === 'demo', dev = command === 'serve', server = env.LUMENAR_API
+  const env = loadEnv(mode, import.meta.dirname, ''), demo = mode === 'demo', check = mode === 'e2e', dev = command === 'serve', server = env.LUMENAR_API
   const gateway = dev && !server ? env.INFERSTACK_URL : undefined
   return {
     base: demo ? './' : '/',
-    // Sample data only without a server to talk to. A normal build never has any.
-    define: { __MOCK__: JSON.stringify(demo || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway) },
+    // Sample data only without a server to talk to, or for the browser tests. A normal build never has any.
+    define: { __MOCK__: JSON.stringify(demo || check || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway) },
     // The demo is one file with everything inside, to open from disk or send to someone.
     plugins: [react(), tailwindcss(), ...(demo ? [viteSingleFile()] : dev ? [] : [policy])],
-    build: { outDir: demo ? 'dist-demo' : 'dist' },
+    build: { outDir: demo ? 'dist-demo' : check ? 'dist-e2e' : 'dist' },
     server: {
       proxy: {
         ...(server && { '/api': { target: server, changeOrigin: true } }),

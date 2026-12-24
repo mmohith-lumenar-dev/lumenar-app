@@ -16,7 +16,7 @@ export function Failed({ error, retry, full }: { error: unknown; retry: () => vo
   const none = error instanceof ApiError && (error.status === 404 || error.status === 501), icon = none ? Unplug : CloudOff
   return (
     <div className={`flex flex-1 flex-col items-center justify-center ${full ? 'h-dvh bg-canvas' : ''}`}>
-      <div role={none ? undefined : 'alert'}><Empty icon={icon} title={none ? "This part isn't connected yet" : "This didn't load"} action={!none && <Button icon={RotateCw} onClick={retry}>Try again</Button>}>{none ? 'It appears here as soon as your server offers it.' : words(error)}</Empty></div>
+      <div role={none ? undefined : 'alert'}><Empty icon={icon} title={none ? (full ? 'No server is connected yet' : "This part isn't connected yet") : "This didn't load"} action={!none && <Button icon={RotateCw} onClick={retry}>Try again</Button>}>{none ? (full ? 'The app is ready. It needs a server that answers at /api.' : 'It appears here as soon as your server offers it.') : words(error)}</Empty></div>
     </div>
   )
 }
