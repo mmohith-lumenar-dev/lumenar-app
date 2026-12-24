@@ -7,17 +7,23 @@
     "dev": "vite --port 5190 --strictPort",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api": "npx -y -p typescript@5.9 -p openapi-typescript@7.13.0 openapi-typescript api/openapi.yaml -o src/api/schema.ts",
+    "api:lint": "npx -y @redocly/cli@2.98.0 lint api/openapi.yaml",
+    "api:check": "npm run api:lint && npm run api && git diff --exit-code src/api/schema.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@tanstack/react-query": "^5.108.9",
     "lucide-react": "^1.94.0",
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
