@@ -1,0 +1,138 @@
+@import 'tailwindcss';
+
+/* Latin only. Bundled, because the app must never ask an outside server for anything. */
+@font-face { font-family: 'Geist Variable'; font-weight: 100 900; font-display: swap; src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Geist Variable'; font-weight: 100 900; font-display: swap; src: url('@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: 'Geist Mono Variable'; font-weight: 100 900; font-display: swap; src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2'); }
+
+/* Neutral graphite, and one warm light. The light means "this needs a person" and nothing else.
+   Agents are silver, like the star. Red means stopped or blocked. */
+:root {
+  color-scheme: light;
+  --canvas: #fefefe; --chrome: #f5f5f6; --layer: #f0f0f2; --layer2: #e8e8eb; --float: #fefefe;
+  --ink: #1b1c1f; --muted: #5d6066; --faint: #62656c;
+  --line: rgb(20 22 30 / 0.1); --line2: rgb(20 22 30 / 0.17); --control: #7d8087;
+  --main: #1b1c1f; --mainhover: #34363b; --onmain: #fefefe;
+  --pill: #fefefe; --agent: #70757d; --light: #e9ac26; --dark: #1b1c1f; --ondark: #f1f1f0;
+  --wait: #875600; --waitbg: #fff9ea; --waitline: #f0dfb2;
+  --stop: #b0271f; --stopbg: #fef4f3; --stopline: #f1cdca;
+  --sh1: 0 1px 2px rgb(20 22 30 / 0.05);
+  --sh2: 0 1px 2px rgb(20 22 30 / 0.04), 0 8px 24px -8px rgb(20 22 30 / 0.12);
+  --sh3: 0 2px 6px rgb(20 22 30 / 0.05), 0 24px 56px -16px rgb(20 22 30 / 0.26);
+  --shade: rgb(20 22 30 / 0.28);
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #18191c; --chrome: #0f1012; --layer: #212226; --layer2: #2a2c30; --float: #1f2024;
+  --ink: #f1f1f0; --muted: #a9acb2; --faint: #969aa1;
+  --line: rgb(255 255 255 / 0.085); --line2: rgb(255 255 255 / 0.16); --control: #7f838a;
+  --main: #f1f1f0; --mainhover: #d9dadb; --onmain: #18191c;
+  --pill: #3a3c42; --agent: #d6d9de; --light: #f4c564; --dark: #08090a; --ondark: #d3d5d9;
+  --wait: #f4c564; --waitbg: #262218; --waitline: #4a4027;
+  --stop: #ff9a8f; --stopbg: #2b1f1f; --stopline: #573533;
+  /* on dark, height is a lit top edge first and a shadow second */
+  --sh1: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --sh2: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  --sh3: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 24px 56px -8px rgb(0 0 0 / 0.7);
+  --shade: rgb(0 0 0 / 0.55);
+}
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --color-*: initial;
+  --color-canvas: var(--canvas); --color-chrome: var(--chrome); --color-layer: var(--layer); --color-layer2: var(--layer2); --color-float: var(--float);
+  --color-ink: var(--ink); --color-muted: var(--muted); --color-faint: var(--faint);
+  --color-line: var(--line); --color-line2: var(--line2); --color-control: var(--control);
+  --color-main: var(--main); --color-mainhover: var(--mainhover); --color-onmain: var(--onmain);
+  --color-pill: var(--pill); --color-agent: var(--agent); --color-light: var(--light); --color-dark: var(--dark); --color-ondark: var(--ondark); --color-shade: var(--shade);
+  --color-wait: var(--wait); --color-waitbg: var(--waitbg); --color-waitline: var(--waitline);
+  --color-stop: var(--stop); --color-stopbg: var(--stopbg); --color-stopline: var(--stopline);
+  --color-transparent: transparent; --color-current: currentColor;
+  /* Five sizes for reading. xs is only for counts and key hints. */
+  --text-*: initial;
+  --text-xs: 12px; --text-xs--line-height: 16px;
+  --text-sm: 13px; --text-sm--line-height: 20px;
+  --text-base: 14px; --text-base--line-height: 22px;
+  --text-read: 15px; --text-read--line-height: 24px;
+  --text-title: 20px; --text-title--line-height: 28px;
+  --text-hero: 28px; --text-hero--line-height: 36px;
+  /* Corners nest: a card with 4px of padding holds controls exactly. */
+  --radius-in: 6px; --radius-ctl: 8px; --radius-card: 12px; --radius-panel: 16px;
+  --shadow-raised: var(--sh1); --shadow-float: var(--sh2); --shadow-overlay: var(--sh3);
+  --breakpoint-*: initial; --breakpoint-md: 820px; --breakpoint-lg: 1100px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@layer base {
+  * { border-color: var(--line); }
+  html, body, #app { height: 100%; }
+  body { background: var(--chrome); color: var(--ink); font: 14px/22px var(--font-sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow: hidden; accent-color: var(--ink); caret-color: var(--ink); }
+  button { cursor: default; text-align: inherit; }
+  h1, h2, h3 { font-weight: 600; letter-spacing: -0.012em; text-wrap: balance; }
+  h1.text-hero { letter-spacing: -0.022em; }
+  p, dd { text-wrap: pretty; }
+  a { color: inherit; text-decoration-color: var(--control); transition: text-decoration-color 120ms; }
+  a:hover { text-decoration-color: currentColor; }
+  ::selection { background: var(--ink); color: var(--canvas); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  ::placeholder { color: var(--faint); opacity: 1; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+  input:autofill { box-shadow: inset 0 0 0 100px var(--layer); -webkit-text-fill-color: var(--ink); }
+  input[type='search']::-webkit-search-cancel-button { display: none; }
+  svg.lucide { stroke-width: 1.75; }
+}
+/* Anything you can press: one step darker on hover, two when pressed. */
+@utility press {
+  transition: background-color 120ms, color 120ms, border-color 120ms;
+  &:hover { background-color: var(--layer); }
+  &:active { background-color: var(--layer2); }
+}
+/* A long list fades only on the side that has more to show. Without scroll timelines it simply doesn't fade. */
+@property --top { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --end { syntax: '<number>'; inherits: false; initial-value: 1; }
+@keyframes edges { 0% { --top: 1; --end: 0; } 6%, 94% { --top: 0; --end: 0; } 100% { --top: 0; --end: 1; } }
+@utility fades {
+  mask-image: linear-gradient(rgb(0 0 0 / var(--top)), #000 20px, #000 calc(100% - 20px), rgb(0 0 0 / var(--end)));
+  animation: edges linear both;
+  animation-timeline: scroll(self);
+}
+/* Everything that opens uses the same short fade and rise. */
+@utility pop {
+  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
+  &[data-starting-style], &[data-ending-style] { opacity: 0; transform: translateY(4px) scale(0.985); }
+}
+@utility slide-in {
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  &[data-starting-style], &[data-ending-style] { opacity: 0; transform: translateX(24px); }
+}
+@utility slide-left {
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  &[data-starting-style], &[data-ending-style] { opacity: 0; transform: translateX(-24px); }
+}
+@utility fade {
+  transition: opacity 140ms var(--ease-out);
+  &[data-starting-style], &[data-ending-style] { opacity: 0; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@utility rise { animation: rise 180ms var(--ease-out); }
+/* The Gate. Every stop starts its own column, so the line, the dots and the words share one left edge. */
+.gate { container-type: inline-size; }
+.gate-in {
+  --c: 5; --bay: calc(100% * (var(--c) - 2) / var(--c)); --door: calc(var(--bay) + 30px); --out: calc(100% * (var(--c) - 1) / var(--c));
+  position: relative; display: grid; grid-template-columns: repeat(var(--c), minmax(0, 1fr)); padding-top: 32px;
+}
+.gate-in[data-inside] { --c: 4; } /* nothing goes out, so there is no gate to draw */
+@container (max-width: 480px) { .gate-in { --c: 4; } .gate-in[data-inside] { --c: 3; } .gate-wide { display: none; } }
+.gate-star { left: -4px; transition: left 700ms var(--ease-out); }
+.gate-star[data-at='bay'] { left: var(--bay); }
+.gate-star[data-at='door'] { left: calc(var(--door) - 9px); }
+.gate-star[data-at='out'] { left: calc(var(--out) - 4px); }
+@keyframes gate-arrive { from { left: -4px; } }
+@keyframes gate-pass { from { left: var(--bay); } }
+@keyframes gate-drop { from { transform: translateY(-200px); } }
+.gate-star[data-play='arrive'] { animation: gate-arrive 1100ms 200ms cubic-bezier(0.6, 0, 0.2, 1) backwards; }
+.gate-star[data-play='pass'] { animation: gate-pass 700ms var(--ease-out); }
+.gate-drop { animation: gate-drop 1000ms 150ms cubic-bezier(0.6, 0, 0.2, 1) backwards; }
+.still * { transition: none !important; }
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) { .tap { min-height: 44px; } .tap-sq { min-height: 44px; min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }

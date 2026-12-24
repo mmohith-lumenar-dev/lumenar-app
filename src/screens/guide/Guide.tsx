@@ -1,0 +1,42 @@
+import { Check, ChevronDown, Compass, Search } from 'lucide-react'
+import { useState } from 'react'
+import { GUIDE, type Topic } from '../../model/guide'
+import { act, canAdvance, isAdmin, useStore } from '../../model/store'
+import type { State } from '../../model/types'
+import { Page, PageHead } from '../../parts/Page'
+import { Button, Empty, List, SearchBox, Section } from '../../ui'
+
+export const topicsFor = (s: State) => GUIDE.filter((t) => !t.only || (t.only === 'admin' ? isAdmin(s) : canAdvance(s)))
+
+/** A title you can open. Inside: three lines on how to use it, and a button that goes to the real thing. */
+export const TopicRow = ({ t, done, open, onOpen, onShow }: { t: Topic; done: boolean; open: boolean; onOpen: () => void; onShow: () => void }) => (
+  <li>
+    <h3 className="font-medium tracking-normal"><button type="button" aria-expanded={open} aria-controls={'topic-' + t.id} onClick={onOpen} className="press flex w-full items-center gap-3 px-4 py-3 -outline-offset-2">
+      <span className="flex-1">{t.title}</span>
+      {done && <span className="flex items-center gap-1 text-sm font-normal text-muted"><Check size={14} aria-hidden />Tried</span>}
+      <ChevronDown size={16} className={`shrink-0 text-faint transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
+    </button></h3>
+    <div id={'topic-' + t.id} hidden={!open} className="rise px-4 pt-1 pb-4">
+      <ol className="grid gap-2 text-muted">{t.how.map((h, i) => <li key={h} className="grid grid-cols-[16px_1fr] gap-2"><span aria-hidden className="text-faint">{i + 1}</span><span>{h}</span></li>)}</ol>
+      <Button size="sm" className="mt-4 ml-6" aria-label={`Show me: ${t.title}`} onClick={onShow}>Show me</Button>
+    </div>
+  </li>
+)
+export function Guide() {
+  const s = useStore(), all = topicsFor(s), [q, setQ] = useState(''), [open, setOpen] = useState<string | null>(null), words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const hits = all.filter((t) => words.every((w) => `${t.title} ${t.how.join(' ')} ${t.group}`.toLowerCase().includes(w))), done = all.filter((t) => s.tour.done.includes(t.id)).length
+  return (
+    <Page>
+      <PageHead title="Guide" hint="Every feature, and a button that takes you there." aside={<Button icon={Compass} onClick={() => act.tour(0)}>Take the tour</Button>} />
+      <div className="-mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SearchBox label="Search the Guide" placeholder="What do you want to do?" value={q} onChange={setQ} />
+        <p role="status" className="text-sm text-muted">{q ? `${hits.length} found` : `${done} of ${all.length} tried`}</p>
+      </div>
+      {(['Build', 'Decide', 'Look after', 'Advanced', 'Admin'] as const).map((g) => {
+        const own = hits.filter((t) => t.group === g)
+        return own.length > 0 && <Section key={g} title={g}><List>{own.map((t) => <TopicRow key={t.id} t={t} done={s.tour.done.includes(t.id)} open={open === t.id || hits.length === 1} onOpen={() => setOpen(open === t.id ? null : t.id)} onShow={() => act.showMe(t.id)} />)}</List></Section>
+      })}
+      {!hits.length && <Empty icon={Search} title={`Nothing matches "${q}"`}>Try one word, like "send" or "undo".</Empty>}
+    </Page>
+  )
+}
