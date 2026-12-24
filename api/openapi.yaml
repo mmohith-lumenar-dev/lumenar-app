@@ -585,7 +585,15 @@ components:
         remind_after_hours: { type: integer, minimum: 1 }
         cancel_after_hours: { type: integer, minimum: 1, description: Working hours. Nothing is ever sent because nobody answered }
         backup_approver_id: { type: [string, 'null'] }
-    HoldRule: { type: object, required: [id, name, description, on], properties: { id: { type: string }, name: { type: string }, description: { type: string }, on: { type: boolean } } }
+    HoldRule:
+      type: object
+      required: [id, name, description, covers, on]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        covers: { type: string, enum: [columns, columns_and_text], description: "What the server really checks. The app says it out loud, so never claim text a rule can't find" }
+        on: { type: boolean }
     ProtectedColumn: { type: object, required: [column, source_id], properties: { column: { type: string }, source_id: { type: [string, 'null'], description: Null means any source } } }
     Workspace:
       type: object
@@ -688,7 +696,9 @@ components:
 
     Check:
       type: object
-      description: The server's answer to "may this leave?" at this moment
+      description: |
+        The server's answer to "may this leave?" at this moment. It looks at the exact words and every real address, also for
+        messages nobody edited, for groups, and for agents with a standing yes. It is `block` while the agent is paused or stopped.
       required: [result, reason, addresses]
       properties:
         result: { type: string, enum: [allow, ask, block] }
@@ -869,11 +879,12 @@ components:
 
     Source:
       type: object
-      required: [id, name, app_id, topic, columns, rows, held_rows, rule, sample]
+      required: [id, name, app_id, read_tool, topic, columns, rows, held_rows, rule, sample]
       properties:
         id: { type: string }
         name: { type: string }
         app_id: { type: string }
+        read_tool: { type: string, description: The one tool of that app needed to read it }
         topic: { type: string, examples: ["last week's sales"] }
         columns: { type: array, items: { type: object, required: [name, held], properties: { name: { type: string }, held: { type: boolean } } } }
         rows: { type: integer }
@@ -892,7 +903,7 @@ components:
       type: object
       required: [id, name, kind, description, on_your_servers, auth, host, tools, approved_tools]
       properties:
-        id: { type: string }
+        id: { type: string, description: 'For an MCP server, made from its exact host, so two servers can never share an approval' }
         name: { type: string }
         kind: { type: string, enum: [app, plugin, mcp] }
         description: { type: string }

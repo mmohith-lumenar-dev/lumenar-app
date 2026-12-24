@@ -945,6 +945,11 @@ export interface components {
             id: string;
             name: string;
             description: string;
+            /**
+             * @description What the server really checks. The app says it out loud, so never claim text a rule can't find
+             * @enum {string}
+             */
+            covers: "columns" | "columns_and_text";
             on: boolean;
         };
         ProtectedColumn: {
@@ -1098,7 +1103,10 @@ export interface components {
             /** @description Fields the person left for the app to choose */
             guessed?: string[];
         };
-        /** @description The server's answer to "may this leave?" at this moment */
+        /**
+         * @description The server's answer to "may this leave?" at this moment. It looks at the exact words and every real address, also for
+         *     messages nobody edited, for groups, and for agents with a standing yes. It is `block` while the agent is paused or stopped.
+         */
         Check: {
             /** @enum {string} */
             result: "allow" | "ask" | "block";
@@ -1347,6 +1355,8 @@ export interface components {
             id: string;
             name: string;
             app_id: string;
+            /** @description The one tool of that app needed to read it */
+            read_tool: string;
             /** @example last week's sales */
             topic: string;
             columns: {
@@ -1371,6 +1381,7 @@ export interface components {
             rule: "free" | "ask" | "block";
         };
         App: {
+            /** @description For an MCP server, made from its exact host, so two servers can never share an approval */
             id: string;
             name: string;
             /** @enum {string} */
