@@ -1,8 +1,8 @@
 import { ShieldAlert, Smartphone } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import type { Check } from '../../model/logic'
-import { audience, sendLabel, toText } from '../../model/logic'
-import type { Approval } from '../../model/types'
+import type { Schemas } from '../../api/client'
+import { since } from '../../model/format'
+import { type World, audience, headcount, sendLabel, toText } from '../../model/rules'
 import { DecisionBar, UnusualFacts } from '../../parts/Decide'
 import { MessagePreview, WordDiff } from '../../parts/Message'
 import { Button, Field, Fold, Input, Notice, Textarea } from '../../ui'
@@ -25,25 +25,26 @@ export const CardFrame = ({ agent, wait, title, line, children, bar }: { agent: 
 )
 
 export type ApprovalActions = {
-  onSend: (always?: boolean) => void; onSendEdited: (body: string) => void; onReject: (reason: string) => void; onSendRest: (drop: string[]) => void
-  onSaw: () => void; onPhone: () => void; onRule: () => void
+  onSend: (always?: boolean) => unknown; onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
+  onSaw?: () => void; onPhone?: () => void; onRule: () => void
 }
-type P = ApprovalActions & { line?: ReactNode; p: Approval; agent: string; subject: string; source: string; rows: number; check: Check; admin: boolean; canAlways: boolean; timeout: { remind: string; backup: string; expire: string } }
+type P = ApprovalActions & { line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; timeout: { remind: string; backup: string; expire: string } }
 
 /** Unusual facts, exact recipients, the message, the evidence. Then the decision, with no answer highlighted. */
-export function ApprovalCard({ line, p, agent, subject, source, rows, check, admin, canAlways, timeout, ...on }: P) {
+export function ApprovalCard({ line, w, p, source, rows, signedOut, admin, canAlways, timeout, ...on }: P) {
+  const { check, agent_name: agent, recipients: to } = p
   const [mode, setMode] = useState<'read' | 'edit' | 'reject'>('read'), [body, setBody] = useState(p.body), [reason, setReason] = useState('')
-  const blocked = check.kind === 'block', rest = blocked && check.drop ? { team: p.team, extra: p.extra.filter((x) => !check.drop!.includes(x)) } : null
+  const blocked = check.result === 'block', bad = check.addresses, rest = blocked && bad.length && (headcount(w, to) ?? 0) > bad.length ? { ...to, extra: to.extra.filter((x) => !bad.includes(x)) } : null
   const bar = blocked ? (
     <DecisionBar status="No one can approve past this rule.">
       <Button size="lg" onClick={() => on.onReject('')}>Don't send</Button>
-      {(admin || /Reconnect/.test(check.why)) && <Button size="lg" onClick={on.onRule}>{/Reconnect/.test(check.why) ? 'Open the agent' : 'See the rule'}</Button>}
-      {rest && <Button size="lg" onClick={() => on.onSendRest(check.drop!)}>Send to the other {audience(rest)}</Button>}
+      {(admin || signedOut) && <Button size="lg" onClick={on.onRule}>{signedOut ? 'Open the agent' : 'See the rule'}</Button>}
+      {rest && <Button size="lg" onClick={() => on.onSendRest(bad)}>Send to the other {audience(w, rest)}</Button>}
     </DecisionBar>
   ) : mode === 'edit' ? (
     <DecisionBar status={body.trim() === p.body ? 'No changes yet' : 'Your changes are marked above'}>
       <Button size="lg" look="quiet" onClick={() => { setMode('read'); setBody(p.body) }}>Cancel</Button>
-      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={() => on.onSendEdited(body)}>{sendLabel(p).replace('Send', 'Send my version')}</Button>
+      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={() => on.onSendEdited(body)}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
     </DecisionBar>
   ) : mode === 'reject' ? (
     <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={`The owner of ${agent} sees it.`}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>
@@ -54,14 +55,14 @@ export function ApprovalCard({ line, p, agent, subject, source, rows, check, adm
     <DecisionBar status="You can undo for 20 seconds after sending.">
       <Button size="lg" onClick={() => setMode('reject')}>Don't send</Button>
       <Button size="lg" onClick={() => setMode('edit')}>Edit first</Button>
-      <Button size="lg" onClick={() => on.onSend()}>{sendLabel(p)}</Button>
+      <Button size="lg" onClick={() => on.onSend()}>{sendLabel(w, to)}</Button>
     </DecisionBar>
   )
   return (
-    <CardFrame line={line} agent={agent} wait={p.wait} title={p.q} bar={bar}>
-      {blocked && <Notice tone="stop" icon={ShieldAlert} title="This can't be sent">{check.why} {/Reconnect/.test(check.why) ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
-      <UnusualFacts facts={p.odd ?? []} />
-      <MessagePreview to={p} subject={subject} body={p.body}>
+    <CardFrame line={line} agent={agent} wait={since(p.asked_at)} title={p.question} bar={bar}>
+      {blocked && <Notice tone="stop" icon={ShieldAlert} title="This can't be sent">{check.reason} {signedOut ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
+      <UnusualFacts facts={p.notices} />
+      <MessagePreview w={w} to={to} subject={agent} body={p.body}>
         {mode === 'edit' && (
           <div className="grid gap-3">
             <Textarea autoFocus aria-label="Edit the message" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
@@ -69,16 +70,16 @@ export function ApprovalCard({ line, p, agent, subject, source, rows, check, adm
           </div>
         )}
       </MessagePreview>
-      <p className="-mt-2 text-sm text-muted">{p.facts && <>{p.facts}. </>}From {rows} rows in {source}. <button type="button" data-tour="saw" onClick={on.onSaw} className="rounded-in text-ink underline decoration-control underline-offset-3 hover:decoration-ink">What the AI saw</button></p>
+      <p className="-mt-2 text-sm text-muted">{p.facts && <>{p.facts}. </>}{source && <>From {rows} rows in {source}. </>}{on.onSaw && <button type="button" data-tour="saw" onClick={on.onSaw} className="rounded-in text-ink underline decoration-control underline-offset-3 hover:decoration-ink">What the AI saw</button>}</p>
       <div className="grid justify-items-start gap-2 border-t border-line pt-4">
         {canAlways && !blocked && mode === 'read' && (
           <Fold title="Stop asking me about this one">
-            <p>It will send without asking, but <strong>only</strong> to {toText(p)}, and only for 30 days. If the steps change, it asks again.</p>
+            <p>It will send without asking, but <strong>only</strong> to {toText(w, to)}, and only for 30 days. If the steps change, it asks again.</p>
             <Button className="mt-2" onClick={() => on.onSend(true)}>Send, and allow for 30 days</Button>
           </Fold>
         )}
         <Fold title="What happens if nobody answers?"><p className="text-muted">After {timeout.remind} there's a reminder, then it goes to {timeout.backup}. Still nothing after {timeout.expire}: it's cancelled, and nothing is sent.</p></Fold>
-        <button type="button" onClick={on.onPhone} className="tap flex min-h-7 items-center gap-2 rounded-in text-sm text-muted transition-colors duration-120 hover:text-ink"><span className="flex w-2.5 justify-center"><Smartphone size={14} className="shrink-0" aria-hidden /></span>See it on a phone</button>
+        {on.onPhone && <button type="button" onClick={on.onPhone} className="tap flex min-h-7 items-center gap-2 rounded-in text-sm text-muted transition-colors duration-120 hover:text-ink"><span className="flex w-2.5 justify-center"><Smartphone size={14} className="shrink-0" aria-hidden /></span>See it on a phone</button>}
       </div>
     </CardFrame>
   )

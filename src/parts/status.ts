@@ -1,74 +1,75 @@
-import { appOf, readLink } from '../model/access'
-import { runDates, sendCheck, toText, when } from '../model/logic'
-import { agentOf, checkFor, isAdmin } from '../model/store'
-import type { Agent, Approval, Core, Run, State } from '../model/types'
+import type { Schemas } from '../api/client'
+import { date, moment, since } from '../model/format'
+import { type Plan, appOf, isAdmin, needs } from '../model/rules'
+import { runDates } from '../model/schedule'
+import type { State } from '../model/store'
 
+type Agent = Schemas['Agent']
+type Approval = Schemas['Approval']
 export type Status = 'live' | 'working' | 'waiting' | 'paused' | 'stopped'
 export const statusWord: Record<Status, string> = { live: 'On', working: 'Working', waiting: 'Waiting for a yes', paused: 'Paused', stopped: 'Stopped' }
-export function statusOf(s: State, a: Agent): Status {
-  if (a.status === 'failed') return 'stopped'
-  if (s.pausedAll || a.status === 'paused') return 'paused'
-  return s.approvals.some((p) => p.ag === a.id && p.st === 'waiting') ? 'waiting' : 'live'
+export function statusOf(s: Pick<State, 'workspace' | 'live'>, a: Agent): Status {
+  if (a.status === 'stopped') return 'stopped'
+  if (s.workspace.paused || a.status === 'paused') return 'paused'
+  return Object.values(s.live).some((l) => l.agent === a.id) ? 'working' : a.waiting_approval_id ? 'waiting' : 'live'
 }
-export const nextRun = (s: State, a: Agent) =>
-  s.pausedAll ? 'Paused by an admin' : a.status === 'paused' ? 'No runs until you resume it' : `Next run ${runDates(a, 1, 1)[0]} at ${a.time}`
+export const nextRun = (s: Pick<State, 'workspace'>, a: Agent) =>
+  s.workspace.paused ? 'Paused by an admin' : a.status === 'paused' ? 'No runs until you resume it' : a.next_run_at ? `Next run ${moment(a.next_run_at)}` : `Next run ${runDates(a.plan.schedule, 1, 1)[0] ?? 'not planned'}`
 
 /** Everything that needs a person, most urgent first. */
 export type InboxItem = { key: string; kind: 'yes' | 'stopped' | 'request'; title: string; agent: string; why?: string; wait?: string }
 export function inboxItems(s: State): InboxItem[] {
-  const yes = s.approvals.filter((p) => p.st === 'waiting').map((p): InboxItem => {
-    const c = checkFor(s, p), odd = p.items?.filter((x) => x.odd && !x.st).length
-    return {
-      key: 'a:' + p.id, kind: 'yes', title: p.q, agent: agentOf(s, p.ag)?.name ?? 'Deleted agent', wait: p.wait,
-      why: c.kind === 'block' ? (/Reconnect/.test(c.why) ? 'An account is signed out' : 'Blocked by a company rule') : odd ? `${odd} need${odd === 1 ? 's' : ''} a closer look` : p.odd?.[0],
-    }
+  const yes = s.approvals.filter((p) => p.status === 'waiting').map((p): InboxItem => {
+    const odd = p.items?.filter((x) => x.notice && x.status === 'waiting').length
+    return { key: 'a:' + p.id, kind: 'yes', title: p.question, agent: p.agent_name, wait: since(p.asked_at), why: p.check.result === 'block' ? 'This can\'t be sent as it is' : odd ? `${odd} need${odd === 1 ? 's' : ''} a closer look` : p.notices[0] }
   })
-  const stopped = s.agents.filter((a) => a.status === 'failed').map((a): InboxItem => ({ key: 'f:' + a.id, kind: 'stopped', title: 'It stopped. Nothing was sent.', agent: a.name, why: a.fail?.msg }))
-  if (!isAdmin(s)) return [...yes, ...stopped]
-  return [
-    ...yes, ...stopped,
-    ...s.exc.filter((x) => x.st === 'waiting').map((x): InboxItem => ({ key: 'e:' + x.id, kind: 'request', title: `${x.who} asks to use held-back data`, agent: x.ag, why: x.rule })),
-    ...s.asks.filter((q) => q.st === 'waiting').map((q): InboxItem => { const link = q.url ? readLink(q.url) : null, n = link && typeof link !== 'string' ? link.n : appOf(s, q.app ?? '')?.n; return { key: 'c:' + q.id, kind: 'request', title: `${q.who} asks for ${n}`, agent: 'Connections', why: `For ${q.why}` } }),
-  ]
+  const stopped = s.agents.filter((a) => a.status === 'stopped').map((a): InboxItem => ({ key: 'f:' + a.id, kind: 'stopped', title: 'It stopped. Nothing was sent.', agent: a.plan.name, why: a.stopped?.message }))
+  const asked = !isAdmin(s) ? [] : s.requests.filter((q) => q.status === 'waiting').map((q): InboxItem => q.kind === 'app'
+    ? { key: 'q:' + q.id, kind: 'request', title: `${q.by.name} asks for ${q.title}`, agent: 'Connections', why: `For ${q.reason}`, wait: since(q.asked_at) }
+    : { key: 'q:' + q.id, kind: 'request', title: `${q.by.name} asks to use held-back data`, agent: s.agents.find((a) => a.id === q.agent_id)?.plan.name ?? 'Held-back data', why: q.title, wait: since(q.asked_at) })
+  return [...yes, ...stopped, ...asked]
 }
-export const sendRule = (s: State, a?: Agent) =>
-  s.policies.send === 'Block' ? 'Blocked by your company' : a?.always && s.policies.always && a.always.to === toText(a) ? `Sends without asking until ${a.always.until}` : s.policies.send === 'Ask' ? 'Asks first' : 'Allowed to send'
+/** True when a yes is needed before anything leaves. */
+export const asksFirst = (a: Pick<Agent, 'check' | 'plan'>) => a.plan.sends && a.check.result === 'ask'
 
 /* ---------- the gate ---------- */
 /** Where the agent is on its way out. `none` means the result never leaves Lumenar, so there is no gate to draw. */
 export type GateKind = 'none' | 'asks' | 'waiting' | 'opening' | 'sent' | 'unsent' | 'allowed' | 'blocked' | 'paused' | 'stopped' | 'test'
 export type Gate = { kind: GateKind; note: string }
 export const TEST_GATE: Gate = { kind: 'test', note: 'Shut during a test' }
+const OPENING: Gate = { kind: 'opening', note: 'Sending soon. You can undo' }, BLOCKED: Gate = { kind: 'blocked', note: 'Blocked by a company rule' }, NONE: Gate = { kind: 'none', note: 'Shown to you, in Lumenar' }
 
-/** An agent or a draft, as it stands now. Asks the same rules that decide every real send. */
-export function gateOf(s: State, a: Core & Partial<Agent>): Gate {
-  if (!a.sends) return { kind: 'none', note: 'Shown to you, in Lumenar' }
-  const agent = a.runs ? (a as Agent) : undefined, st = agent && statusOf(s, agent)
+/** A plan that isn't running yet, from the server's own answer. */
+export const gateOfPlan = (p: Pick<Plan, 'sends'>, check: Schemas['Check']): Gate =>
+  !p.sends ? NONE : check.result === 'block' ? BLOCKED : check.result === 'ask' ? { kind: 'asks', note: 'Stops here for a yes' } : { kind: 'allowed', note: 'Already allowed by your company' }
+export function gateOf(s: State, a: Agent): Gate {
+  const st = statusOf(s, a)
+  if (!a.plan.sends) return NONE
   if (st === 'stopped') return { kind: 'stopped', note: 'Stopped. Nothing goes out' }
   if (st === 'paused') return { kind: 'paused', note: 'Paused. Nothing goes out' }
-  if (agent && s.hold && s.approvals.some((p) => p.id === s.hold!.id && p.ag === agent.id)) return { kind: 'opening', note: 'Sending soon. You can undo' }
-  const c = sendCheck(s, a, a.always)
-  if (c.kind === 'block' || (agent && checkFor(s, { ...a, ag: agent.id }).kind === 'block')) return { kind: 'blocked', note: 'Blocked by a company rule' }
-  if (st === 'waiting') return { kind: 'waiting', note: 'Waiting for a yes' }
-  if (c.kind === 'ask') return { kind: 'asks', note: 'Stops here for a yes' }
-  return { kind: 'allowed', note: s.policies.always && a.always?.to === toText(a) ? `Already allowed until ${a.always.until}` : 'Already allowed by your company' }
+  if (s.approvals.some((p) => p.agent_id === a.id && p.send_at)) return OPENING
+  if (a.check.result === 'block') return BLOCKED
+  if (a.waiting_approval_id) return { kind: 'waiting', note: 'Waiting for a yes' }
+  return a.check.result === 'allow' && a.standing_yes ? { kind: 'allowed', note: `Already allowed until ${date(a.standing_yes.until)}` } : gateOfPlan(a.plan, a.check)
 }
-export function gateOfApproval(s: State, p: Approval): Gate {
-  if (p.st === 'holding' || s.hold?.id === p.id) return { kind: 'opening', note: 'Sending soon. You can undo' }
-  if (p.st === 'rejected' || p.st === 'expired' || /^0 sent/.test(p.note ?? '')) return { kind: 'unsent', note: p.st === 'expired' ? 'Nobody answered. Nothing was sent' : 'Not sent' }
-  if (p.st !== 'waiting') return { kind: 'sent', note: p.by ? `Yes from ${p.by}` : 'Sent after a yes' }
-  if (s.pausedAll) return { kind: 'paused', note: 'All agents are paused' }
-  return checkFor(s, p).kind === 'block' ? { kind: 'blocked', note: /Reconnect/.test((checkFor(s, p) as { why: string }).why) ? 'An account is signed out' : 'Blocked by a company rule' } : { kind: 'waiting', note: 'Waiting for a yes' }
+export function gateOfApproval(s: Pick<State, 'workspace'>, p: Approval): Gate {
+  if (p.send_at) return OPENING
+  if (p.status === 'rejected') return { kind: 'unsent', note: 'Not sent' }
+  if (p.status === 'expired') return { kind: 'unsent', note: 'Nobody answered. Nothing was sent' }
+  if (p.status === 'sent') return { kind: 'sent', note: p.decided_by ? `Yes from ${p.decided_by.name}` : 'Sent after a yes' }
+  if (s.workspace.paused) return { kind: 'paused', note: 'All agents are paused' }
+  return p.check.result === 'block' ? BLOCKED : { kind: 'waiting', note: 'Waiting for a yes' }
 }
 /** One past run, read from its own record. */
-export function gateOfRun(r: Run): Gate {
-  const sent = r.sent ?? '', appr = r.appr ?? ''
-  if (!r.ok) return { kind: 'stopped', note: 'Stopped before the gate' }
-  if (/test/i.test(sent)) return { kind: 'test', note: 'Shut, because this was a test' }
-  if (/^Shown/.test(sent)) return { kind: 'none', note: 'Shown to you, in Lumenar' }
-  if (/blocked/i.test(r.sum + appr)) return { kind: 'blocked', note: 'Blocked by a company rule' }
-  if (appr === 'Waiting') return { kind: 'waiting', note: 'Waiting for a yes' }
-  if (/^Sent to (?!0 )/.test(sent)) return { kind: 'sent', note: appr }
-  return { kind: 'unsent', note: /^Rejected|^Decided/.test(appr) ? appr : 'Nothing to send' }
+export function gateOfRun(r: Schemas['Run']): Gate {
+  const { state, by, at } = r.approval
+  if (r.status === 'failed') return { kind: 'stopped', note: 'Stopped before the gate' }
+  if (r.trigger === 'test') return { kind: 'test', note: 'Shut, because this was a test' }
+  if (r.delivery.state === 'shown') return NONE
+  if (state === 'blocked') return BLOCKED
+  if (state === 'waiting') return { kind: 'waiting', note: 'Waiting for a yes' }
+  if (r.delivery.state === 'sent') return { kind: 'sent', note: by ? `${state === 'standing' ? 'Allowed ahead by' : 'Yes from'} ${by.name}${at ? `, ${moment(at)}` : ''}${state === 'edited' ? ', with edits' : ''}` : 'Already allowed' }
+  return { kind: 'unsent', note: state === 'rejected' ? `No from ${by?.name ?? 'someone'}` : state === 'expired' ? 'Nobody answered' : 'Nothing to send' }
 }
-export { when }
+/** The apps a plan is waiting for, by name. */
+export const waitsFor = (s: Pick<State, 'sources' | 'apps'>, p: Plan, ids: string[]) => ids.map((id) => appOf(s, id)?.name ?? needs(s, p).find((n) => n.app === id)?.app ?? id)

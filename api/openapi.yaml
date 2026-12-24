@@ -21,7 +21,7 @@ tags:
   - { name: approvals, description: The gate before anything leaves }
   - { name: connections, description: Accounts and apps an agent may use }
   - { name: safety, description: 'Held-back data, exceptions and the audit log' }
-  - { name: platform, description: 'Inferstack: keys, cost, requests and engines. Admins only' }
+  - { name: platform, description: 'Inferstack, passed through unchanged' }
 
 paths:
   # ---------- account ----------
@@ -443,60 +443,59 @@ paths:
             text/csv: { schema: { type: string } }
         '4XX': { $ref: '#/components/responses/Error' }
 
-  # ---------- platform ----------
-  /platform/keys:
+  # ---------- Inferstack, passed through ----------
+  # The backend adds the key and forwards. It changes nothing in the answer.
+  /inferstack/stats:
+    get:
+      tags: [platform]
+      operationId: getStats
+      summary: Totals since the gateway began recording. Admins only
+      x-inferstack: { route: GET /v1/inferstack/stats, status: confirmed }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GatewayStats' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /inferstack/ledger:
+    get:
+      tags: [platform]
+      operationId: listCalls
+      summary: The latest model calls, newest first. Admins only
+      x-inferstack: { route: GET /v1/inferstack/ledger, status: confirmed }
+      parameters: [{ name: limit, in: query, schema: { type: integer } }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/GatewayCall' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /inferstack/health:
+    get:
+      tags: [platform]
+      operationId: getHealth
+      summary: Which engines answer. Members may read it, so the app can explain a wait
+      x-inferstack: { route: GET /health, status: confirmed }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GatewayHealth' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /inferstack/models:
+    get:
+      tags: [platform]
+      operationId: listModels
+      summary: What each engine is
+      x-inferstack: { route: GET /v1/models, status: confirmed }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GatewayModels' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /inferstack/keys:
     get:
       tags: [platform]
       operationId: listKeys
-      summary: API keys, never their secrets
-      x-inferstack: { route: GET /v1/inferstack/keys, status: proposed }
+      summary: API keys, never their secrets. Admins only
+      x-inferstack: { status: proposed }
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ApiKey' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
       tags: [platform]
       operationId: createKey
-      summary: Make a key. The secret is in this answer and nowhere else
-      x-inferstack: { route: POST /v1/inferstack/keys, status: proposed }
+      summary: Make a key. The page shows the secret once and does not keep it. Admins only
+      x-inferstack: { status: proposed }
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 }, expires_at: { type: [string, 'null'], format: date-time } } } } } }
-      responses:
-        '201': { description: 'Created. Sent with Cache-Control: no-store', content: { application/json: { schema: { type: object, required: [key, secret], properties: { key: { $ref: '#/components/schemas/ApiKey' }, secret: { type: string } } } } } }
-        '4XX': { $ref: '#/components/responses/Error' }
-  /platform/keys/{id}:
+      responses: { '201': { description: Created, content: { application/json: { schema: { type: object, required: [key, secret], properties: { key: { $ref: '#/components/schemas/ApiKey' }, secret: { type: string } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /inferstack/keys/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     delete:
       tags: [platform]
       operationId: revokeKey
-      summary: Stop a key working at once. It stays in the list as revoked
-      x-inferstack: { route: 'DELETE /v1/inferstack/keys/{id}', status: proposed }
+      summary: Stop a key working. Admins only
+      x-inferstack: { status: proposed }
       responses: { '204': { description: Revoked }, '4XX': { $ref: '#/components/responses/Error' } }
-  /platform/usage:
-    get:
-      tags: [platform]
-      operationId: getUsage
-      summary: Cost and cache use over a period
-      description: Totals and the split by engine come from the gateway's stats. The split by day and by agent has to be summed from the ledger.
-      x-inferstack: { route: GET /v1/inferstack/stats and /ledger, status: confirmed }
-      parameters: [{ name: days, in: query, schema: { type: integer, enum: [7, 30, 90], default: 30 } }]
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Usage' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
-  /platform/requests:
-    get:
-      tags: [platform]
-      operationId: listLedger
-      summary: One row per model call, newest first
-      x-inferstack: { route: GET /v1/inferstack/ledger, status: confirmed }
-      parameters:
-        - { name: engine, in: query, schema: { type: string } }
-        - { name: session_id, in: query, schema: { type: string } }
-        - { name: failed, in: query, description: Only calls that failed, schema: { type: boolean } }
-        - { $ref: '#/components/parameters/Cursor' }
-        - { $ref: '#/components/parameters/Limit' }
-      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data, next_cursor], properties: { data: { type: array, items: { $ref: '#/components/schemas/LedgerRow' } }, next_cursor: { type: [string, 'null'] } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
-  /platform/engines:
-    get:
-      tags: [platform]
-      operationId: getEngines
-      summary: Which models are there, and whether they answer. Members may read it, so the app can explain a wait
-      x-inferstack: { route: GET /health and /v1/models, status: confirmed }
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Engines' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
 components:
   securitySchemes:
@@ -723,13 +722,14 @@ components:
           oneOf:
             - { type: 'null' }
             - type: object
-              required: [code, message, detail, attempts, connection_id]
+              required: [code, message, detail, attempts, connection_id, suggested_source_id]
               properties:
                 code: { type: string, enum: [source_missing, account_signed_out, budget_reached, engine_unavailable, other] }
                 message: { type: string }
                 detail: { type: string, description: For the admin }
                 attempts: { type: array, items: { type: string, format: date-time } }
                 connection_id: { type: [string, 'null'] }
+                suggested_source_id: { type: [string, 'null'], description: 'With source_missing: the same file under a new name, found by its id and not by its name' }
         shares: { type: array, items: { type: object, required: [person, role], properties: { person: { $ref: '#/components/schemas/PersonRef' }, role: { $ref: '#/components/schemas/ShareRole' } } } }
         spent_usd: { type: number }
         reference_spent_usd: { type: number }
@@ -750,7 +750,7 @@ components:
         - { type: object, required: [agent_id, reason], additionalProperties: false, properties: { agent_id: { type: string }, reason: { type: string, enum: [change, fix] } } }
     Draft:
       type: object
-      required: [id, request, agent_id, reason, plan, guessed, questions, blockers, preview, test]
+      required: [id, request, agent_id, reason, plan, guessed, questions, blockers, check, changes, preview, test]
       properties:
         id: { type: string }
         request: { type: [string, 'null'] }
@@ -965,49 +965,62 @@ components:
         last_used_at: { type: [string, 'null'], format: date-time }
         expires_at: { type: [string, 'null'], format: date-time }
         revoked_at: { type: [string, 'null'], format: date-time }
-    UsageSum:
+
+    # ---------- Inferstack's own shapes, as its Console reads them ----------
+    GatewayStats:
       type: object
-      required: [requests, cost_usd, reference_cost_usd, cache_hit_ratio]
-      properties: { requests: { type: integer }, cost_usd: { type: number }, reference_cost_usd: { type: number }, cache_hit_ratio: { type: number, minimum: 0, maximum: 1 } }
-    Usage:
-      type: object
-      required: [totals, by_day, by_engine, by_agent]
+      required: [totals]
       properties:
-        totals:
-          allOf:
-            - { $ref: '#/components/schemas/UsageSum' }
-            - { type: object, required: [savings_usd, avg_latency_ms, errors], properties: { savings_usd: { type: number }, avg_latency_ms: { type: number }, errors: { type: integer } } }
-        by_day: { type: array, items: { allOf: [{ $ref: '#/components/schemas/UsageSum' }, { type: object, required: [day], properties: { day: { type: string, format: date } } }] } }
-        by_engine: { type: array, items: { allOf: [{ $ref: '#/components/schemas/UsageSum' }, { type: object, required: [engine], properties: { engine: { type: string } } }] } }
-        by_agent: { type: array, items: { allOf: [{ $ref: '#/components/schemas/UsageSum' }, { type: object, required: [agent_id, name, budget_usd], properties: { agent_id: { type: [string, 'null'], description: Null for calls made with an API key }, name: { type: string }, budget_usd: { type: [number, 'null'] } } }] } }
-    LedgerRow:
-      allOf:
-        - { $ref: '#/components/schemas/EngineUse' }
-        - type: object
-          required: [id, created_at, session_id, status, error]
-          properties:
-            id: { type: string }
-            created_at: { type: string, format: date-time }
-            session_id: { type: string, examples: ['agent:ag_123'] }
-            status: { type: string, enum: [ok, error] }
-            error: { type: [string, 'null'] }
-    Engine:
+        totals: { type: object, properties: { requests: { type: number }, sessions: { type: number }, cost_usd: { type: number }, reference_cost_usd: { type: number }, savings_usd: { type: number }, cache_hit_ratio: { type: number }, avg_latency_ms: { type: number }, errors: { type: number } } }
+        by_engine: { type: array, items: { type: object, additionalProperties: true } }
+        recent: { type: array, items: { $ref: '#/components/schemas/GatewayCall' } }
+    GatewayCall:
       type: object
-      required: [name, tier, model, state, error, context, precision, hourly_cost_usd]
       properties:
-        name: { type: string }
-        tier: { type: string, examples: [cheap, strong] }
-        model: { type: string }
-        state: { type: string, enum: [up, starting, down] }
-        error: { type: [string, 'null'] }
-        context: { type: [integer, 'null'], description: Tokens }
-        precision: { type: [string, 'null'] }
-        hourly_cost_usd: { type: [number, 'null'] }
-    Engines:
+        ts: { type: number, description: Unix seconds }
+        session_id: { type: string, examples: ['agent:ag_123'] }
+        engine: { type: string }
+        task: { type: [string, 'null'] }
+        policy: { type: [string, 'null'] }
+        status: { type: string, description: 'ok, or what went wrong' }
+        failover: { type: [string, 'null'] }
+        route: { type: [string, 'null'], description: Not seen in the ledger yet. Shown when it is there }
+        prompt_n: { type: number }
+        cache_n: { type: number }
+        predicted_n: { type: number }
+        ttft_ms: { type: number }
+        latency_ms: { type: number }
+        cost_usd: { type: number }
+        reference_cost_usd: { type: number }
+    GatewayHealth:
       type: object
-      required: [status, version, uptime_s, data]
+      required: [status]
       properties:
-        status: { type: string, enum: [ok, degraded, down] }
+        status: { type: string, examples: [ok] }
         version: { type: string }
         uptime_s: { type: number }
-        data: { type: array, items: { $ref: '#/components/schemas/Engine' } }
+        engines: { type: object, additionalProperties: { type: object, properties: { up: { type: boolean }, url: { type: string }, model: { type: string }, tier: { type: string }, error: { type: [string, 'null'] } } } }
+    GatewayModels:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              inferstack:
+                type: object
+                properties:
+                  kind: { type: string, examples: [session_aware_router] }
+                  default_policy: { type: string }
+                  engine: { type: string }
+                  tier: { type: string }
+                  architecture: { type: string }
+                  precision: { type: string }
+                  ctx: { type: number }
+                  hourly_cost_usd: { type: number }
+                  model_sha256: { type: string }
+                  eval: { type: object, required: [suite, score, total], properties: { suite: { type: string }, score: { type: number }, total: { type: number }, checksum: { type: string }, ts: { type: number } } }

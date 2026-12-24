@@ -1,52 +1,57 @@
-import { beforeEach, expect, test } from 'vitest'
-import { makeDraft } from '../model/logic'
-import { HOLD, act, agentOf, apprOf, get, set, tick } from '../model/store'
-import { gateOf, gateOfApproval, gateOfRun } from './status'
+import { expect, test } from 'vitest'
+import type { Schemas } from '../api/client'
+import { runWords, usd } from '../model/format'
+import { wordDiff } from '../model/diff'
+import { keyOf, pathOf } from '../model/nav'
+import { practiceDraft } from '../model/practice'
+import type { State } from '../model/store'
+import { gateOf, gateOfApproval, gateOfPlan, gateOfRun, statusOf } from './status'
 
-beforeEach(() => act.reset())
-const agent = (id: string) => gateOf(get(), agentOf(get(), id)!).kind
-const appr = (id: string) => gateOfApproval(get(), apprOf(get(), id)!).kind
-const lastRun = (id: string) => gateOfRun(agentOf(get(), id)!.runs[0]).kind
+const { plan } = practiceDraft('ready'), ask = { result: 'ask' as const, reason: null, addresses: [] }, jordan = { id: 'p', name: 'Jordan Lee' }
+const agent = (x: Partial<Schemas['Agent']> = {}): Schemas['Agent'] => ({ id: 'a', owner: jordan, my_role: 'owner', status: 'on', version: 1, plan, next_run_at: null, check: ask, waiting_approval_id: null, standing_yes: null, style: 'none', stopped: null, shares: [], spent_usd: 0, reference_spent_usd: 0, ...x })
+const world = (x: object = {}) => ({ workspace: { paused: null }, live: {}, approvals: [], ...x }) as unknown as State
+const run = (delivery: Schemas['Run']['delivery']['state'], approval: Schemas['Run']['approval']['state'], x: Partial<Schemas['Run']> = {}) => ({ ...practiceDraft('test').test!.runs[0], trigger: 'schedule' as const, delivery: { state: delivery, people: 8 }, approval: { state: approval, by: jordan, at: null }, ...x })
 
-test('the gate shows where each agent stands', () => {
-  expect(['sales', 'stock', 'sup'].map(agent)).toEqual(['waiting', 'blocked', 'stopped'])
-  act.pause('sales')
-  expect(agent('sales')).toBe('paused')
+test('the gate shows where an agent stands', () => {
+  const kind = (x: Partial<Schemas['Agent']>, w = world()) => gateOf(w, agent(x)).kind
+  expect(kind({})).toBe('asks')
+  expect(kind({ waiting_approval_id: 'x' })).toBe('waiting')
+  expect(kind({ status: 'paused' })).toBe('paused')
+  expect(kind({ status: 'stopped' })).toBe('stopped')
+  expect(kind({}, world({ workspace: { paused: { by: jordan } } }))).toBe('paused')
+  expect(kind({ check: { result: 'block', reason: 'x', addresses: [] } })).toBe('blocked')
+  expect(kind({ plan: { ...plan, sends: false } })).toBe('none')
+  expect(kind({}, world({ approvals: [{ agent_id: 'a', send_at: '2026-01-01T00:00:00Z' }] }))).toBe('opening')
+  expect(gateOf(world(), agent({ check: { ...ask, result: 'allow' }, standing_yes: { until: '2027-01-03T10:00:00Z' } })).note).toMatch(/until 3 Jan/)
+  expect(gateOfPlan(plan, { ...ask, result: 'allow' }).kind).toBe('allowed')
+  expect(statusOf(world({ live: { r: { agent: 'a' } } }), agent())).toBe('working')
 })
-
-test('a plan asks unless the company or a person already said yes to exactly these people', () => {
-  const d = makeDraft('Every Monday at 9 email a summary of sales to the sales team', 'x')
-  expect(gateOf(get(), d).kind).toBe('asks')
-  const always = { to: 'Sales team (8)', until: '3 Jan' }
-  expect(gateOf(get(), { ...d, always })).toEqual({ kind: 'allowed', note: 'Already allowed until 3 Jan' })
-  expect(gateOf(get(), { ...d, always, extra: ['Priya'] }).kind).toBe('asks')
-  set((s) => { s.policies.send = 'Block' })
-  expect(gateOf(get(), { ...d, always }).kind).toBe('blocked')
-  expect(gateOf(get(), { ...d, sends: false }).kind).toBe('none')
+test('a question never looks sent before it is', () => {
+  const p = (x: object) => gateOfApproval(world(), { status: 'waiting', send_at: null, check: ask, ...x } as unknown as Schemas['Approval']).kind
+  expect([p({}), p({ status: 'sending', send_at: 'x' }), p({ status: 'sent' }), p({ status: 'rejected' }), p({ status: 'expired' }), p({ check: { result: 'block' } })]).toEqual(['waiting', 'opening', 'sent', 'unsent', 'unsent', 'blocked'])
 })
-
-test('a yes opens the gate, undo shuts it, and it only counts as sent when the undo time is over', () => {
-  act.approve('a1')
-  expect([appr('a1'), agent('sales'), lastRun('sales')]).toEqual(['opening', 'opening', 'waiting'])
-  act.undo()
-  expect(appr('a1')).toBe('waiting')
-  act.approve('a1')
-  tick(Date.now() + HOLD + 1)
-  expect([appr('a1'), agent('sales'), lastRun('sales')]).toEqual(['sent', 'asks', 'sent'])
-})
-
-test('a no keeps it inside', () => {
-  act.reject('a1')
-  expect([appr('a1'), lastRun('sales')]).toEqual(['unsent', 'unsent'])
-})
-
 test('past runs never look sent when they were not', () => {
-  const r = { when: '', ok: true, sum: '' }
-  expect(gateOfRun({ ...r, appr: 'Test, so nothing needed your yes', sent: 'Nothing (test)' }).kind).toBe('test')
-  expect(gateOfRun({ ...r, appr: 'Not needed', sent: 'Shown in Lumenar' }).kind).toBe('none')
-  expect(gateOfRun({ ...r, appr: 'Decided by Jordan Lee', sent: 'Sent to 0 customers' }).kind).toBe('unsent')
-  expect(gateOfRun({ ...r, appr: 'Not needed: already allowed', sent: 'Sent to Support team (5)' }).kind).toBe('sent')
-  expect(gateOfRun({ ...r, sum: 'Skipped: "x" wasn\'t true', appr: 'Not needed', sent: 'Nothing' }).kind).toBe('unsent')
-  expect(gateOfRun({ ...r, ok: false }).kind).toBe('stopped')
-  expect(lastRun('stock')).toBe('blocked')
+  const both = (r: Schemas['Run']) => [gateOfRun(r).kind, runWords(r)]
+  expect(both(run('test', 'not_needed', { trigger: 'test' }))).toEqual(['test', 'Test. Nothing was sent'])
+  expect(both(run('shown', 'not_needed'))).toEqual(['none', 'Shown in Lumenar'])
+  expect(both(run('sent', 'edited'))).toEqual(['sent', 'Sent with edits'])
+  expect(both(run('sent', 'standing'))).toEqual(['sent', 'Sent, already allowed'])
+  expect(both(run('not_sent', 'blocked'))).toEqual(['blocked', 'Not sent: blocked by a company rule'])
+  expect(both(run('not_sent', 'rejected'))).toEqual(['unsent', 'Jordan Lee chose not to send it'])
+  expect(both(run('not_sent', 'expired'))).toEqual(['unsent', 'Nobody answered. Nothing was sent'])
+  expect(both(run('skipped', 'not_needed'))).toEqual(['unsent', "Skipped, because its condition wasn't true"])
+  expect(both(run('none', 'not_needed', { status: 'failed', attempts: ['a', 'b', 'c'] }))).toEqual(['stopped', 'Failed after 3 tries'])
+  expect(runWords(run('pending', 'not_needed', { status: 'queued' }))).toBe('Waiting for a model')
+})
+test('addresses and pages match both ways, and odd ones are not found', () => {
+  for (const r of ['home', 'approvals', 'templates', 'guide', 'agent-a b/c', 'draft-d1', 'keys', 'policies']) expect(keyOf(pathOf(r))).toBe(r)
+  expect(['/settings', '/settings/nope', '/agents', '/x', '/agents/%', '/inbox/?a=1'].map(keyOf)).toEqual(['preferences', 'lost', 'lost', 'lost', 'lost', 'approvals'])
+})
+test('tiny amounts keep the digits that matter', () => {
+  expect([0, 0.000086, 0.0123, 0.5, 12.3, 1234.5].map(usd)).toEqual(['$0', '$0.000086', '$0.012', '$0.50', '$12.30', '$1,234.50'])
+})
+test('the word compare keeps every word', () => {
+  const d = wordDiff('Two big orders moved.', 'One big order moved.')
+  expect(d.filter((x) => x.k !== 'add').map((x) => x.t).join('')).toBe('Two big orders moved.')
+  expect(d.filter((x) => x.k !== 'del').map((x) => x.t).join('')).toBe('One big order moved.')
 })

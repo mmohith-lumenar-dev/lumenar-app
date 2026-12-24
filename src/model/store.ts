@@ -1,651 +1,403 @@
-import { useSyncExternalStore } from 'react'
-import {
-  accessState, accountsFor, appOf, clampTools, connOf, isAdmin, mayConnect, mayManage, missing, needs, offered, readLink, ruleOf, settle, useOf,
-} from './access'
-import { MEMBERS, SETTINGS, SUG, seed } from './data'
+/* What the screens read (`useStore`) and what a person can do (`act`). The server owns the data. This page only owns how it looks. */
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
+import { ApiError, type Schemas, api, ok, onSignedOut } from '../api/client'
+import { demo } from '../api/demo'
+import type { Engines } from '../api/inferstack'
+import { Q, type Topic, client, drop, put, refresh } from '../api/queries'
+import { runEvents } from '../api/stream'
+import { runWords } from './format'
 import { GUIDE, type Place, TOUR } from './guide'
-import {
-  type Check, applyChange, badVars, changesIn, coreOf, groupCount, headcount, heldText, ifNow, ifText, makeDraft, mask, needsOdd, runDates, sendCheck, src,
-  stamp, tested, toText, triesFor, unanswered, when, writeOut,
-} from './logic'
-import type { Agent, App, Approval, Auth, Case, Conn, Core, Draft, Key, State } from './types'
+import { go, open, pathOf, route, search } from './nav'
+import { PRACTICE, practiceDraft, practiceWorld } from './practice'
+import { type Use, accountsFor, appOf, connOf, isAdmin, mayConnect, mayManage, needs, toText } from './rules'
 
-export { isAdmin }
-
-/* ---------- the store ---------- */
-const KEY = 'lumenar-app-2'
-export const HOLD = 20_000
-const slow = typeof matchMedia === 'undefined' || !matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** Only agents and drafts open tabs. Pages live in the sidebar. */
-const isTab = (r: string) => /^(agent|draft)-/.test(r)
-/** Starting an agent happens on Home, so old links to its own page land there. */
-export const pageOf = (hash: string) => (!hash || hash === 'create' ? 'home' : hash)
-/** Sample agents plus what each earlier version looked like, so going back really changes something. */
-function fresh(): State {
-  const s = seed()
-  const earlier: Record<string, Partial<Core>> = {
-    'sales-2': { write: 'Write one line' }, 'sales-1': { write: 'Write one line', time: '08:00' }, 'sup-1': { write: 'Write bullet points' },
-  }
-  s.agents.forEach((a) => settle(s, a))
-  // The stock check may also look things up in the order system.
-  s.agents.find((a) => a.id === 'stock')!.uses!.push(useOf(s, connOf(s, 'c-orders')!, ['Check deliveries'], true))
-  for (const a of s.agents) for (const v of a.versions) v.core = { ...coreOf(a), ...earlier[`${a.id}-${v.v}`] }
-  // Newest first. Sample dates move with today, so their order can't be typed in by hand.
-  const at = (t: string) => { const y = new Date().getFullYear(), d = Date.parse(t.replace(',', ` ${y}`)); return d > Date.now() + 2 * 864e5 ? Date.parse(t.replace(',', ` ${y - 1}`)) : d }
-  s.audit.sort((a, b) => at(b.t) - at(a.t))
-  return s
+export { go, isAdmin }
+type S = Schemas
+export type Theme = 'Light' | 'Dark' | 'System'
+export type Question = 'schedule' | 'source_id' | 'recipients' | 'write'
+type Bench = { stage: 'connect' | 'plan' | 'test'; open: Question | null; advanced: boolean; app?: string }
+export type Ui = {
+  theme: Theme; side: boolean; tabs: string[]; agentTab: Record<string, string>
+  sel: string | null; decided: boolean; justOn: string | null; bench: Record<string, Bench>
+  tour: { at: number | null; tip: string | null; done: string[] }; practice: { kind: NonNullable<Place['practice']>; draft: S['Draft'] } | null
+  /** What came back from a sign-in with another service, when it didn't work. */
+  connected: { app: string; how: 'cancelled' | 'failed' } | null
+  /** Runs being followed right now, with the words so far. */
+  live: Record<string, { agent: string; status: S['RunStatus']; text: string }>
 }
-/** Pages used to open tabs of their own. Older saved data still has them. */
-export const tidy = (s: State): State => ({ ...s, tabs: s.tabs.filter(isTab) })
-function load(): State {
-  try {
-    const t = localStorage.getItem(KEY)
-    if (t) return tidy(JSON.parse(t))
-  } catch { /* storage is off or damaged: start with the sample data */ }
-  return fresh()
+export type Data = {
+  me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
+  templates: S['Template'][]; sources: S['Source'][]; apps: S['App'][]; connections: S['Connection'][]; requests: S['AdminRequest'][]; engines: Engines
 }
+export type State = Data & Ui
 
-let S = load()
+/* ---------- how this page looks: kept on this device ---------- */
+const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour'] as const
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {} }
+let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
-export const get = () => S
-export function set(fn: (s: State) => void) {
-  const n = structuredClone(S)
+function setUi(fn: (u: Ui) => void) {
+  const n = structuredClone(ui)
   fn(n)
-  S = n
-  try { localStorage.setItem(KEY, JSON.stringify(S)) } catch { /* works without saving */ }
+  ui = n
+  try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(LASTS.map((k) => [k, k === 'tour' ? { ...ui.tour, at: null, tip: null } : ui[k]])))) } catch { /* works without saving */ }
   subs.forEach((f) => f())
 }
-const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
-export const useStore = () => useSyncExternalStore(subscribe, get)
+export const useUi = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => ui)
 
-/* ---------- small messages and moving around ---------- */
+/* ---------- everything the shell needs, loaded once and kept fresh ---------- */
+const NAMES = ['workspace', 'agents', 'drafts', 'approvals', 'decided', 'people', 'teams', 'templates', 'sources', 'apps', 'connections', 'requests', 'engines'] as const
+type Name = (typeof NAMES)[number]
+const NO_ENGINES: Engines = { status: 'ok', version: '', uptime_s: 0, policy: null, data: [] }
+const shape = (me: S['Me'], got: Record<Name, unknown>): Data => {
+  const { decided, engines, ...rest } = got
+  const lists = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? []]))
+  return { me, ...lists, decided_list: decided ?? [], engines: engines ?? NO_ENGINES } as unknown as Data
+}
+/** The practice agent of the tour sits next to the real drafts, but only in this page. */
+const withPractice = (d: Data, u: Ui): State => ({ ...d, ...u, drafts: u.practice ? [...d.drafts, u.practice.draft] : d.drafts })
+export type Boot = { is: 'loading' } | { is: 'signed-out' } | { is: 'failed'; error: unknown; retry: () => void } | { is: 'ready'; state: State; partly: string[]; retry: () => void }
+export function useBoot(): Boot {
+  const u = useUi(), me = useQuery(Q.me)
+  const rest = useQueries({ queries: NAMES.map((n) => ({ ...(Q[n] as unknown as typeof Q.me), enabled: !!me.data })) })
+  const bits = rest.map((r) => r.data)
+  const data = useMemo(() => (me.data ? shape(me.data, Object.fromEntries(NAMES.map((n, i) => [n, bits[i]])) as Record<Name, unknown>) : null), [me.data, ...bits])
+  const state = useMemo(() => data && withPractice(data, u), [data, u])
+  const retry = () => { if (me.error) void me.refetch(); rest.forEach((r) => { if (r.error) void r.refetch() }) }
+  if (me.error instanceof ApiError && me.error.status === 401) return { is: 'signed-out' }
+  // Without these two nothing can be drawn. The others leave a gap that the page explains.
+  const broken = me.error ?? rest.slice(0, 2).find((r) => r.error && !r.data)?.error
+  if (broken && !(me.data && rest[0].data && rest[1].data)) return { is: 'failed', error: broken, retry }
+  if (!state || rest.some((r) => r.isPending)) return { is: 'loading' }
+  return { is: 'ready', state, retry, partly: NAMES.filter((_, i) => rest[i].error && !rest[i].data) }
+}
+export const Store = createContext<State | null>(null)
+export function useStore(): State {
+  const s = useContext(Store)
+  if (!s) throw new Error('useStore needs the Store around it')
+  return s
+}
+/** For the builder: the real workspace, or the small sample one for the practice agent. */
+export function useWorld(id: string): State {
+  const s = useStore(), kind = id === PRACTICE ? s.practice?.kind : undefined
+  return useMemo(() => (kind ? { ...s, ...practiceWorld(kind) } : s), [s, kind])
+}
+/** The same picture for `act`, straight from the cache. */
+export const get = (): State => {
+  const read = (n: 'me' | Name) => client.getQueryData((Q[n] as { queryKey: readonly unknown[] }).queryKey)
+  return withPractice(shape(read('me') as S['Me'], Object.fromEntries(NAMES.map((n) => [n, read(n)])) as Record<Name, unknown>), ui)
+}
+
+/* ---------- small helpers ---------- */
 type Notice = (text: string, undo?: () => void) => void
 let notice: Notice = () => {}
 export const onNotice = (f: Notice) => void (notice = f)
+export const words = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+export const agentOf = (s: Pick<State, 'agents'>, id: string) => s.agents.find((a) => a.id === id)
+export const draftOf = (s: Pick<State, 'drafts'>, id: string) => s.drafts.find((d) => d.id === id)
+export const approvalOf = (s: Pick<State, 'approvals' | 'decided_list'>, id: string) => s.approvals.find((p) => p.id === id) ?? s.decided_list.find((p) => p.id === id)
+export const canAdvance = (s: State) => isAdmin(s) || s.workspace.policies.members_advanced
+export const benchOf = (s: Pick<Ui, 'bench'>, d: S['Draft']): Bench => s.bench[d.id] ?? { stage: d.test ? 'test' : 'plan', open: d.questions[0] ?? null, advanced: false }
+/** Only agents and drafts open tabs. Pages live in the sidebar. */
+export const tabOf = (r: string) => (/^(agent|draft)-/.test(r) ? r : null)
+export function openTab(r: string) { const t = tabOf(r); if (t && !ui.tabs.includes(t)) setUi((u) => { u.tabs.push(t) }) }
 
-const hasPage = typeof location !== 'undefined'
-export const route = () => pageOf(hasPage ? location.hash.slice(1) : '')
-export const go = (to: string) => { if (hasPage) location.hash = to }
-export const useRoute = () =>
-  useSyncExternalStore((f) => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), route)
-
-const settingsIds = SETTINGS.flatMap((g) => g.pages.map((p) => p.id))
-export const isSettings = (r: string) => settingsIds.includes(r)
-/** The place in the sidebar or the tab that is lit up for a page. */
-export const tabOf = (r: string) => (isSettings(r) ? 'settings' : /^(agent|draft)-|^(approvals|templates|guide)$/.test(r) ? r : null)
-export function openTab(r: string) {
-  const t = isTab(r)
-  if ((t && !S.tabs.includes(r)) || (isSettings(r) && S.settings !== r))
-    set((s) => {
-      if (t && !s.tabs.includes(r)) s.tabs.push(r)
-      if (isSettings(r)) s.settings = r
-    })
-}
-const closeIn = (s: State, t: string) => { s.tabs = s.tabs.filter((x) => x !== t) }
-
-/* ---------- helpers that change a draft of the state ---------- */
-export const agentOf = (s: State, id: string) => s.agents.find((a) => a.id === id)
-export const apprOf = (s: State, id: string) => s.approvals.find((a) => a.id === id)
-export const draftOf = (s: State, id: string) => s.drafts.find((d) => d.id === id)
-export const canAdvance = (s: State) => isAdmin(s) || s.policies.advanced
-const log = (s: State, type: string, text: string, who = s.me) => void s.audit.unshift({ t: stamp(), who, type, text })
-const uid = (p: string) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-
-/** The company rules, plus whether the agent can still open the account it sends from. */
-export function checkFor(s: State, p: { team: string | null; extra: string[]; ag?: string }): Check {
-  const a = p.ag ? agentOf(s, p.ag) : undefined, down = a && missing(s, a)[0]
-  return down ? { kind: 'block', why: `${a.name} can't open ${appOf(s, down)?.n} any more. Reconnect it first.` } : sendCheck(s, p)
-}
-/** Everything that must be true before a message may leave. Asked again at the moment of sending. */
-export function gate(s: State, p: { team: string | null; extra: string[]; ag?: string }, body?: string): string | null {
-  if (s.pausedAll) return `All agents are paused by ${s.pausedAll.by}.`
-  const c = checkFor(s, p)
-  if (c.kind === 'block') return c.why
-  const bad = body ? mask(body, s.rules).find((x) => x.rule) : null
-  return bad ? `The message contains something the "${bad.rule}" rule holds back. Take it out first.` : null
-}
-
-/* ---------- approvals ---------- */
-function decide(s: State, p: Approval, how: 'sent' | 'edited' | 'rejected', extra?: string) {
-  const a = agentOf(s, p.ag)
-  const to = toText(p)
-  p.st = how
-  p.by = s.me
-  p.at = stamp()
-  if (how === 'edited') {
-    p.body = extra || p.body
-    if (a) { a.edits++; if (a.edits >= 3 && a.learn === 'none') a.learn = 'offer' }
+/** Asks the server to do something and refreshes what it touches. When it fails, says why and answers null. */
+async function call<T>(work: () => Promise<T>, ...touches: Topic[]): Promise<T | null> {
+  try {
+    const out = await work()
+    void refresh(...touches, 'audit')
+    return out
+  } catch (e) {
+    notice(words(e))
+    void refresh(...touches)
+    return null
   }
-  if (how === 'rejected') p.reason = extra || ''
-  if (a && p.pendAlways && how !== 'rejected') {
-    const end = new Date(Date.now() + 30 * 864e5)
-    a.always = { to, until: end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), ends: end.getTime() }
-    log(s, 'Agent change', `${a.name} may send to ${to} without asking until ${a.always.until}`)
-  }
-  const run = a?.runs.find((r) => r.appr === 'Waiting')
-  if (run) {
-    run.appr = how === 'rejected' ? `Rejected by ${s.me}` : `Approved by ${s.me}${how === 'edited' ? ' with edits' : ''}`
-    run.sent = how === 'rejected' ? 'Nothing was sent' : `Sent to ${to}`
-    run.sum = how === 'rejected' ? 'You chose not to send it' : how === 'edited' ? 'Sent with edits' : 'Sent after approval'
-    if (how === 'edited') run.wrote = p.body
-  }
-  if (how !== 'rejected') s.results.unshift({ ag: p.ag, when: 'Just now', text: p.body })
-  log(s, 'Approval', `${how === 'rejected' ? 'Rejected' : how === 'edited' ? 'Approved with edits' : 'Approved'}: ${a?.name} to ${to}${p.reason ? ` (reason: ${p.reason})` : ''}`)
 }
-function groupDone(s: State, p: Approval) {
-  const { odd, same } = groupCount(p)
-  if (!p.bulk || odd.some((x) => !x.st) || s.hold?.id === p.id) return
-  const sent = (p.bulk.startsWith('Sent') ? same.length : 0) + odd.filter((x) => x.st !== 'Not sent').length
-  p.st = 'sent'
-  p.by = s.me
-  p.at = stamp()
-  p.note = `${sent} sent, ${p.items!.length - sent} not sent. ${s.me}, ${p.at}.`
-  const run = agentOf(s, p.ag)?.runs.find((x) => x.appr === 'Waiting')
-  if (run) { run.appr = `Decided by ${s.me}`; run.sent = `Sent to ${sent} customers`; run.sum = 'Sent after approval' }
-  if (sent) s.results.unshift({ ag: p.ag, when: 'Just now', text: `${sent} reminders sent after your approval.` })
+const byId = (id: string) => ({ params: { path: { id } } })
+const onAgent = async (work: () => Promise<S['Agent']>, ...touches: Topic[]) => { const a = await call(work, ...touches); if (a) put(Q.agents.queryKey, a); return a }
+const onApproval = async (work: () => Promise<S['Approval']>) => { const p = await call(work, 'approvals', 'agents', 'runs'); if (p && (p.status === 'waiting' || p.status === 'sending')) put(Q.approvals.queryKey, p); return p }
+/** Company rules change on screen at once, and go back if the server says no. */
+async function rules(body: S['WorkspacePatch'], ...touches: Topic[]) {
+  const key = Q.workspace.queryKey, was = client.getQueryData(key)
+  await client.cancelQueries({ queryKey: key })
+  client.setQueryData(key, (w: S['Workspace'] | undefined) => w && ({ ...w, ...body, policies: { ...w.policies, ...body.policies }, setup: w.setup.map((x) => (body.setup_done?.includes(x.id) ? { ...x, status: 'done' as const } : x)) }))
+  try { client.setQueryData(key, await ok(api.PATCH('/workspace', { body }))); void refresh('agents', 'approvals', 'audit', ...touches) } catch (e) { client.setQueryData(key, was); notice(words(e)) }
 }
-/** Puts a held message back exactly as it was. Nothing has left yet. */
-function release(s: State) {
-  const h = s.hold
-  s.hold = null
-  const p = h && apprOf(s, h.id)
-  if (!h || !p) return
-  if (h.part === null) p.st = 'waiting'
-  delete p.pendAlways
-  if (p.dropped) { p.extra = [...p.extra, ...p.dropped]; delete p.dropped }
+
+/* ---------- drafts ---------- */
+/** Changes to one draft go one after another, so a slow answer can't undo a newer one. */
+const queue = new Map<string, Promise<unknown>>()
+function inOrder<T>(id: string, work: () => Promise<T>): Promise<T> {
+  const next = (queue.get(id) ?? Promise.resolve()).then(work, work)
+  queue.set(id, next.catch(() => {}))
+  return next
 }
-/** The undo time is over: check the rules once more, then it counts as sent. */
-function finish(s: State): string {
-  const h = s.hold!
-  const p = apprOf(s, h.id)
-  if (!p) { s.hold = null; return '' }
-  const why = gate(s, p, h.extra)
-  if (why) {
-    release(s)
-    log(s, 'Approval', `Blocked just before sending: ${h.label}`)
-    return `Not sent. ${why}`
-  }
-  s.hold = null
-  if (h.part === null) decide(s, p, h.how, h.extra)
-  else {
-    const a = agentOf(s, p.ag), { odd, same } = groupCount(p)
-    if (h.part === 'bulk') { p.bulk = `Sent to ${same.length} customers`; log(s, 'Approval', `Approved ${same.length} reminders as a group: ${a?.name}`) }
-    else {
-      const x = odd[h.part]
-      if (h.extra) x.body = h.extra
-      x.st = h.how === 'edited' ? 'Edited, sent' : 'Sent'
-      log(s, 'Approval', `Approved${h.how === 'edited' ? ' with edits' : ''}: ${a?.name} to ${x.n}`)
+const bench = (id: string, x: Partial<Bench>) => setUi((u) => { const d = draftOf(get(), id); u.bench[id] = { ...(u.bench[id] ?? (d ? benchOf(u, d) : { stage: 'plan', open: null, advanced: false })), ...x } })
+async function edit(id: string, body: S['PlanPatch']): Promise<S['Draft'] | null> {
+  if (id === PRACTICE) { setUi((u) => { const { guessed: _, ...plan } = body; if (u.practice) { Object.assign(u.practice.draft.plan, plan); u.practice.draft.questions = []; u.practice.draft.blockers = [] } }); return ui.practice?.draft ?? null }
+  const d = await call(() => inOrder(id, () => ok(api.PATCH('/drafts/{id}', { ...byId(id), body }))))
+  if (d) put(Q.drafts.queryKey, d)
+  return d
+}
+async function openDraft(body: S['DraftCreate'], x: Partial<Bench>) {
+  const d = await call(() => ok(api.POST('/drafts', { body })))
+  if (!d) return
+  put(Q.drafts.queryKey, d)
+  setUi((u) => { u.bench[d.id] = { stage: 'plan', open: d.questions[0] ?? null, advanced: false, ...x } })
+  go('draft-' + d.id)
+}
+const newUses = (d: S['Draft'], u: Use) => [...d.plan.uses.filter((x) => x.app_id !== u.app_id), u]
+
+/** Follows a run to its end, word by word, and then says how it went. */
+async function follow(run: S['Run'], agent: string) {
+  setUi((u) => { u.live[run.id] = { agent, status: run.status, text: '' } })
+  try {
+    for await (const e of runEvents(run.id, new AbortController().signal)) {
+      if (e.type === 'done') { notice(`${agentOf(get(), agent)?.plan.name ?? 'The agent'} finished. ${runWords(e.run)}.`); break }
+      setUi((u) => { const l = u.live[run.id]; if (!l) return; if (e.type === 'snapshot') { l.text = e.output; l.status = e.status } else if (e.type === 'status') l.status = e.status; else { l.text += e.text; l.status = 'running' } })
     }
-    groupDone(s, p)
-  }
-  return `Sent: ${h.label}.`
-}
-type Part = number | 'bulk' | null
-function hold(id: string, part: Part, how: 'sent' | 'edited', label: string, extra?: string, before?: (p: Approval) => void) {
-  const now = apprOf(S, id)
-  if (!now || now.st !== 'waiting') return
-  if (S.hold) act.sendNow()
-  const probe = structuredClone(now)
-  before?.(probe)
-  const why = gate(S, probe, extra)
-  if (why) return notice(`Not sent. ${why}`)
-  set((s) => {
-    const p = apprOf(s, id)!
-    before?.(p)
-    s.hold = { id, part, how, extra, label, until: Date.now() + HOLD }
-    s.sel = 'a:' + id
-    if (part === null) p.st = 'holding'
-  })
-}
-/** Called often. Sends the held message once its undo time is over. */
-export function tick(now = Date.now()) { if (S.hold && now >= S.hold.until) act.sendNow() }
-
-/* ---------- tests run one past week at a time ---------- */
-const timers = new Map<string, ReturnType<typeof setTimeout>>()
-function step(id: string) {
-  clearTimeout(timers.get(id))
-  timers.set(id, setTimeout(() => {
-    const d = draftOf(S, id)
-    if (!d || d.stage !== 'test' || tested(d)) return
-    set((s) => { draftOf(s, id)!.prog++ })
-    step(id)
-  }, slow ? 700 : 40))
-}
-/** Any change to the plan makes earlier test results worthless, so it goes back to "needs a test". */
-const edit = (id: string, fn: (d: Draft, s: State) => void) =>
-  set((s) => {
-    const d = draftOf(s, id)
-    if (!d) return
-    fn(d, s)
-    settle(s, d)
-    if (d.stage === 'test') d.stage = 'plan'
-    d.prog = 0
-  })
-/** Why this draft can't be tested yet, in words. Null when it can. */
-export function notReady(s: State, d: Draft): string | null {
-  const n = unanswered(d).length
-  if (n) return `${n} question${n > 1 ? 's' : ''} left`
-  const wait = missing(s, d).map((x) => appOf(s, x)?.n)
-  if (wait.length) return `${wait.join(' and ')} ${wait.length > 1 ? "aren't" : "isn't"} connected yet`
-  if (badVars(d).length) return 'Fix the instructions in Advanced first'
-  if (d.sends) { const c = sendCheck(s, d); if (c.kind === 'block') return c.why }
-  return null
-}
-
-/* ---------- accounts ---------- */
-const ownerOf = (s: State, c: Conn) => (c.owner === 'company' ? "the company's" : c.owner === s.me ? 'your' : `${c.owner}'s`)
-const idOf = (url: string) => { const a = readLink(url); return typeof a === 'string' ? '' : a.id }
-function stop(s: State, a: Agent, app: string, conn?: Conn) {
-  const n = appOf(s, app)?.n
-  if (s.hold && apprOf(s, s.hold.id)?.ag === a.id) release(s)
-  if (a.status === 'paused') { a.prev = 'failed' } else a.status = 'failed'
-  a.fail = { msg: `Lumenar can't open ${conn ? ownerOf(s, conn) : ''} ${n} any more. Reconnect it.`.replace('  ', ' '), tries: `Stopped ${stamp()}, when the account was disconnected`, tech: `account_off · app=${app}`, conn: conn?.id }
-  log(s, 'Run', `Stopped: can't open ${n}. Nothing was sent.`, a.name)
-}
-const stopUsers = (s: State, c: Conn) => s.agents.filter((a) => a.status !== 'failed' && a.uses?.some((u) => u.conn === c.id)).forEach((a) => stop(s, a, c.app, c))
-function stopIfMissing(s: State, a: Agent) {
-  const app = a.status === 'failed' ? undefined : missing(s, a)[0]
-  if (app) stop(s, a, app, connOf(s, a.uses?.find((u) => u.app === app)?.conn ?? ''))
-}
-/** Points a draft at an account. An app the job doesn't need is an extra, with only its look-up tools switched on. */
-function attach(s: State, d: Draft, c: Conn) {
-  const app = appOf(s, c.app)!, need = needs(d).find((n) => n.app === c.app), had = d.uses?.find((u) => u.app === c.app)
-  const looks = app.tools.filter((t) => t.does === 'look' && c.tools.includes(t.n)).map((t) => t.n)
-  const u = useOf(s, c, had?.tools ?? need?.tools ?? looks, !need)
-  u.tools = clampTools(s, u, u.tools, need)
-  d.uses = [...(d.uses ?? []).filter((x) => x.app !== c.app), u]
-}
-/** A finished sign-in: the account is there, agents waiting for it carry on, and the draft that asked uses it. */
-function join(s: State, a: Auth): number {
-  const app = appOf(s, a.app)!, blocked = app.tools.filter((t) => ruleOf(s, t) === 'block').map((t) => t.n)
-  const tools = a.tools.filter((t) => !blocked.includes(t))
-  let c = connOf(s, a.conn ?? ''), back = 0
-  if (c) { c.st = 'on'; c.tools = [...new Set([...c.tools, ...tools])] }
-  else { c = { id: uid('c'), app: a.app, owner: a.owner, tools, st: 'on' }; s.conns.push(c) }
-  for (const g of s.agents) if (g.fail?.conn === c.id && accessState(s, g.uses?.find((u) => u.conn === c!.id)) === 'ok') { delete g.fail; if (g.status === 'failed') g.status = 'live'; else g.prev = 'live'; back++ }
-  const d = a.draft ? draftOf(s, a.draft) : undefined
-  if (d) { attach(s, d, c); settle(s, d); if (d.stage === 'test') d.stage = 'plan' }
-  s.drafts.forEach((x) => settle(s, x))
-  if (a.owner === 'company') s.asks.forEach((q) => { if (q.app === a.app) q.st = 'done' })
-  log(s, a.owner === 'company' ? 'Admin change' : 'Agent change', `Connected ${ownerOf(s, c)} ${app.n}: ${tools.join(', ').toLowerCase()}`)
-  return back
+  } catch (e) { notice(words(e)) }
+  await refresh('runs', 'agents', 'approvals', 'stats', 'ledger')
+  setUi((u) => { delete u.live[run.id] })
 }
 
 /* ---------- the tour and the Guide ---------- */
-const PRACTICE = 'practice'
-/** Needs an app that isn't connected at first, so the Connect stop shows what connecting looks like. */
-const LEADS = 'Every weekday at 8, list new leads from HubSpot and send them to me.'
-const leave = () => set((s) => { s.tour.at = null; s.tour.tip = null; s.drafts = s.drafts.filter((d) => !d.practice); closeIn(s, 'draft-' + PRACTICE) })
-/** Opens the real page a stop talks about. Building stops use a practice agent that is thrown away afterwards. */
+const closeIn = (u: Ui, t: string) => { u.tabs = u.tabs.filter((x) => x !== t) }
+const leave = () => setUi((u) => { u.tour.at = null; u.tour.tip = null; u.practice = null; delete u.bench[PRACTICE]; closeIn(u, 'draft-' + PRACTICE) })
+/** Opens the real page a stop talks about, with something real on it when there is something. */
 function visit(p: Place) {
-  set((s) => {
-    s.drafts = s.drafts.filter((d) => !d.practice)
+  const s = get(), waiting = s.approvals.filter((x) => x.status === 'waiting')
+  const pick = p.sel === 'group' ? waiting.find((x) => x.items) : p.sel ? waiting.find((x) => !x.items && x.check.result !== 'block') : undefined
+  const agent = p.to === 'agent-stopped' ? s.agents.find((a) => a.status === 'stopped') : p.to === 'agent-any' ? s.agents[0] : undefined
+  const to = p.to.startsWith('agent-') ? (agent ? 'agent-' + agent.id : 'home') : p.to
+  setUi((u) => {
     if (p.practice) {
-      const d: Draft = { ...makeDraft(p.practice === 'connect' ? LEADS : SUG, PRACTICE), name: 'Practice agent', practice: true }
-      if (p.practice !== 'plan' && p.practice !== 'connect') { d.team = 'Sales team (8)'; d.from.team = 'said'; d.open = null }
-      if (p.practice === 'connect') d.stage = 'connect'
-      if (p.practice === 'test' || p.practice === 'ready') { d.stage = 'test'; d.prog = 3 }
-      if (p.practice === 'ready') d.odd = 'Send nothing'
-      d.advanced = p.practice === 'advanced'
-      settle(s, d)
-      s.drafts.push(d)
-    } else closeIn(s, 'draft-' + PRACTICE)
-    if (p.tab) s.agentTab[p.to.slice(6)] = p.tab
-    if (p.sel) { s.decided = false; s.sel = p.sel }
+      u.practice = { kind: p.practice, draft: practiceDraft(p.practice) }
+      u.bench[PRACTICE] = { stage: p.practice === 'connect' ? 'connect' : u.practice.draft.test ? 'test' : 'plan', open: null, advanced: p.practice === 'advanced' }
+    } else { u.practice = null; closeIn(u, 'draft-' + PRACTICE) }
+    if (p.tab && agent) u.agentTab[agent.id] = p.tab
+    if (p.sel) { u.decided = false; u.sel = pick ? 'a:' + pick.id : null }
   })
-  go(p.to)
+  if ((p.sel && !pick) || (p.to.startsWith('agent-') && !agent)) notice("You don't have one of these yet. This is where it will be.")
+  go(to)
 }
 
 /* ---------- everything a person can do ---------- */
 export const act = {
+  say: (text: string, undo?: () => void) => notice(text, undo),
+  /** Only for how this page looks. */
+  look: setUi,
+  refreshAll: () => client.invalidateQueries(),
+
   /* tabs */
   closeTab(t: string) {
-    const at = S.tabs.indexOf(t), d = t.startsWith('draft-') ? draftOf(S, t.slice(6)) : undefined
-    const here = (tabOf(route()) ?? 'home') === t
-    set((s) => { closeIn(s, t); if (d) s.drafts = s.drafts.filter((x) => x.id !== d.id) })
-    if (here) { const next = S.tabs[Math.min(at, S.tabs.length - 1)]; go(next ?? 'home') }
-    if (d) notice(`Closed the draft "${d.name}".`, () => { set((s) => { s.drafts.push(d); s.tabs.splice(at, 0, t) }); go(t) })
+    const at = ui.tabs.indexOf(t), here = route() === t
+    if (t === 'draft-' + PRACTICE) leave(); else setUi((u) => closeIn(u, t))
+    if (here) go(ui.tabs[Math.min(at, ui.tabs.length - 1)] ?? 'home')
   },
   /** Home, with the job box ready to type in. */
   newAgent() { go('home'); setTimeout(() => document.querySelector<HTMLElement>('[data-tour=composer] textarea')?.focus(), 60) },
-  toggleSide: () => set((s) => { s.side = !s.side }),
+  toggleSide: () => setUi((u) => { u.side = !u.side }),
 
   /* drafts */
-  describe(text: string) {
-    const d = makeDraft(text.trim(), uid('d')), taken = new Set([...S.agents, ...S.drafts].map((x) => x.name)), name = d.name
-    for (let n = 2; taken.has(d.name); n++) d.name = `${name} ${n}`
-    d.stage = 'connect'
-    set((s) => { settle(s, d); s.drafts.push(d) })
-    go('draft-' + d.id)
+  describe: (text: string) => openDraft({ request: text.trim() }, { stage: 'connect' }),
+  change: (agent: string, advanced = false, stage: 'connect' | 'plan' = 'plan') => openDraft({ agent_id: agent, reason: 'change' }, { stage, advanced }),
+  async fix(agent: string) {
+    const lost = agentOf(get(), agent)?.stopped?.connection_id
+    if (lost && connOf(get(), lost)) return act.reconnect(lost)
+    await openDraft({ agent_id: agent, reason: 'fix' }, {})
   },
-  change(agent: string, advanced = false, stage: 'connect' | 'plan' = 'plan') {
-    const a = agentOf(S, agent)!, had = S.drafts.find((d) => d.editing === agent && !d.fixing)
-    if (had) { set((s) => { const d = draftOf(s, had.id)!; if (advanced) d.advanced = true; if (stage === 'connect') { d.stage = stage; d.prog = 0 } }); return go('draft-' + had.id) }
-    const id = uid('d')
-    set((s) => { s.drafts.push({ ...coreOf(a), id, request: '', from: {}, editing: agent, oddKnown: !!a.odd, stage, prog: 0, open: null, asks: [], advanced }) })
-    go('draft-' + id)
+  ask: (id: string, q: Question | null) => bench(id, { open: q }),
+  async answer(id: string, body: S['PlanPatch'], guessed?: string) {
+    const d = await edit(id, guessed ? { ...body, guessed: [guessed] } : body)
+    if (d) bench(id, { open: d.questions[0] ?? null, stage: 'plan' })
   },
-  fix(agent: string) {
-    const a = agentOf(S, agent)!, had = S.drafts.find((d) => d.editing === agent && d.fixing), lost = a.fail?.conn && connOf(S, a.fail.conn)
-    if (lost) return act.reconnect(lost.id)
-    if (had) return go('draft-' + had.id)
-    const id = uid('d')
-    set((s) => { s.drafts.push({ ...coreOf(a), id, source: null, request: '', from: {}, editing: agent, fixing: true, oddKnown: true, stage: 'plan', prog: 0, open: null, asks: ['source'] }) })
-    go('draft-' + id)
+  async dropExtra(id: string, x: string) { const d = draftOf(get(), id); if (d) await edit(id, { recipients: { ...d.plan.recipients, extra: d.plan.recipients.extra.filter((y) => y !== x) } }) },
+  /** False when nothing in the sentence could be understood. */
+  async sayChange(id: string, text: string): Promise<boolean> {
+    const before = draftOf(get(), id)
+    if (id === PRACTICE || !before) return true
+    try {
+      const d = await inOrder(id, () => ok(api.POST('/drafts/{id}/say', { ...byId(id), body: { text } })))
+      put(Q.drafts.queryKey, d)
+      bench(id, { open: d.questions[0] ?? null, stage: 'plan' })
+      const { name, schedule, recipients } = before.plan
+      notice('Changed the plan.', () => void edit(id, { name, schedule, recipients }))
+      return true
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'not_understood') return false
+      notice(words(e))
+      return true
+    }
   },
-  ask: (id: string, key: Key | null) => set((s) => { const d = draftOf(s, id); if (d) d.open = key }),
-  answer(id: string, patch: Partial<Pick<Core, Key>>, how: 'said' | 'guess' = 'said') {
-    edit(id, (d) => {
-      if (patch.source && patch.source !== d.source) { d.odd = ''; d.oddKnown = false }
-      Object.assign(d, patch)
-      for (const k of Object.keys(patch) as Key[]) d.from[k] = how
-      d.open = unanswered(d)[0] ?? null
-    })
+  async rename(id: string, name: string) { const d = draftOf(get(), id); if (d && name.trim() && name.trim() !== d.plan.name) await edit(id, { name: name.trim() }) },
+  advanced: (id: string, on: boolean) => bench(id, { advanced: on }),
+  edit,
+  stage: (id: string, to: 'connect' | 'plan') => { bench(id, { stage: to, open: to === 'plan' ? (draftOf(get(), id)?.questions[0] ?? null) : null }); setUi((u) => { u.connected = null }) },
+  async test(id: string) {
+    if (id === PRACTICE) return visit({ to: 'draft-practice', at: 'tests', practice: 'test' })
+    const d = await call(() => inOrder(id, () => ok(api.POST('/drafts/{id}/test', byId(id)))))
+    if (d) { put(Q.drafts.queryKey, d); bench(id, { stage: 'test', open: null }) }
   },
-  dropExtra: (id: string, x: string) => edit(id, (d) => { d.extra = d.extra.filter((y) => y !== x) }),
-  sayChange(id: string, text: string) {
-    const before = structuredClone(draftOf(S, id)!)
-    let n = 0
-    const probe = structuredClone(before)
-    n = applyChange(probe, text)
-    if (!n) return false
-    edit(id, (d) => { applyChange(d, text); d.open = unanswered(d)[0] ?? null })
-    notice(`Changed ${n} thing${n > 1 ? 's' : ''} in the plan.`, () => set((s) => { s.drafts = s.drafts.map((d) => (d.id === id ? before : d)) }))
-    return true
+  async turnOn(id: string) {
+    if (id === PRACTICE) return notice('This is a practice agent, so nothing is turned on.')
+    const was = draftOf(get(), id), a = await onAgent(() => ok(api.POST('/drafts/{id}/publish', byId(id))), 'versions', 'runs', 'approvals')
+    if (!a) return
+    setUi((u) => { u.justOn = a.id; u.agentTab[a.id] = 'results'; delete u.bench[id]; u.tabs = [...new Set(u.tabs.map((t) => (t === 'draft-' + id ? 'agent-' + a.id : t)))] })
+    go('agent-' + a.id, true)
+    drop(Q.drafts.queryKey, id)
+    notice(was?.reason === 'fix' ? `${a.plan.name} is back on.` : was?.reason === 'change' ? `Version ${a.version} is on.` : `${a.plan.name} is on.`)
   },
-  rename: (id: string, name: string) => set((s) => { const d = draftOf(s, id); if (d && name.trim()) d.name = name.trim() }),
-  advanced: (id: string, on: boolean) => set((s) => { draftOf(s, id)!.advanced = on }),
-  /** Advanced changes carry the name of the person who made them. */
-  customise(id: string, key: 'instr' | 'onlyIf' | 'model', value: Core['instr'] | Core['onlyIf']) {
-    edit(id, (d, s) => {
-      Object.assign(d, { [key]: value })
-      d.custom = { ...d.custom }
-      if (key === 'model') return
-      if (value) d.custom[key] = s.me
-      else delete d.custom[key]
-    })
+  async discard(id: string) {
+    if (id === PRACTICE) return act.closeTab('draft-' + id)
+    if ((await call(() => ok(api.DELETE('/drafts/{id}', byId(id))).then(() => true))) === null) return
+    act.closeTab('draft-' + id)
+    drop(Q.drafts.queryKey, id)
   },
-  addCase: (id: string, c: Case) => edit(id, (d, s) => { d.cases = [...(d.cases ?? []), c]; d.custom = { ...d.custom, cases: s.me } }),
-  dropCase: (id: string, i: number) => edit(id, (d) => { d.cases = d.cases?.filter((_, k) => k !== i) }),
-  stage: (id: string, to: 'connect' | 'plan') => set((s) => { const d = draftOf(s, id); if (d) { d.stage = to; d.prog = 0; d.open = to === 'plan' ? (unanswered(d)[0] ?? null) : null; s.authSaid = null } }),
-  test(id: string) {
-    const d = draftOf(S, id)
-    if (!d || notReady(S, d)) return
-    set((s) => { const x = draftOf(s, id)!; x.stage = 'test'; x.prog = 0; x.open = null })
-    step(id)
-  },
-  oddAnswer: (id: string, v: string) => set((s) => { draftOf(s, id)!.odd = v }),
-  turnOn(id: string) {
-    const d0 = draftOf(S, id)
-    if (d0?.practice) return notice('This is a practice agent, so nothing is turned on.')
-    if (!d0 || !tested(d0) || needsOdd(d0) || notReady(S, d0)) return
-    let msg = '', to = ''
-    set((s) => {
-      const d = draftOf(s, id)!, c = src(d.source), core = coreOf(d)
-      const run = {
-        when: stamp(), ok: true, sum: 'Test passed', read: `Read ${c.rows} rows from ${d.source}`, skip: c.skip, rule: c.rule,
-        wrote: writeOut(c.past[0], d), appr: 'Test, so nothing needed your yes', sent: 'Nothing (test)',
-      }
-      const a = d.editing ? agentOf(s, d.editing) : undefined
-      if (a) {
-        const note = d.fixing ? `Fixed: now reads ${d.source}` : changesIn(a, d).join('. ') || 'No changes', had = a.always
-        Object.assign(a, core)
-        a.v++
-        a.versions.unshift({ v: a.v, when: stamp(), note, by: s.me, core })
-        a.runs.unshift(run)
-        if (d.fixing) { a.status = 'live'; delete a.fail } else a.always = null
-        log(s, 'Agent change', `${a.name} version ${a.v}: ${note}`)
-        msg = d.fixing ? `${a.name} is back on.` : `Version ${a.v} is on.${had ? ' It will ask before sending again.' : ''}`
-        to = a.id
-      } else {
-        to = uid('a')
-        s.agents.push({
-          ...core, id: to, owner: s.me, status: 'live', always: null, learn: 'none', edits: 0, v: 1, share: [], runs: [run],
-          versions: [{ v: 1, when: stamp(), note: 'First version', by: s.me, core }],
-        })
-        log(s, 'Agent change', `Turned on ${d.name}`)
-        msg = `${d.name} is on.`
-      }
-      s.justOn = to
-      s.agentTab[to] = 'results'
-      s.drafts = s.drafts.filter((x) => x.id !== id)
-      s.tabs = [...new Set(s.tabs.map((t) => (t === 'draft-' + id ? 'agent-' + to : t)))]
-    })
-    notice(msg)
-    go('agent-' + to)
-  },
+  compare: (id: string) => ok(api.POST('/drafts/{id}/compare', byId(id))).then((r) => r.data),
 
   /* agents */
-  clearJustOn: () => { if (S.justOn) set((s) => { s.justOn = null }) },
-  agentTab: (id: string, t: string) => set((s) => { s.agentTab[id] = t }),
-  pause(id: string) {
-    set((s) => { const a = agentOf(s, id)!; a.prev = a.status; a.status = 'paused'; log(s, 'Agent change', `Paused ${a.name}`) })
-    notice(`${agentOf(S, id)!.name} is paused.`, () => act.resume(id))
+  clearJustOn: () => { if (ui.justOn) setUi((u) => { u.justOn = null }) },
+  agentTab: (id: string, t: string) => setUi((u) => { u.agentTab[id] = t }),
+  async does(id: string, action: 'pause' | 'resume' | 'ask-again' | 'learn-style' | 'forget-style') {
+    const a = await onAgent(() => ok(api.POST('/agents/{id}/{action}', { params: { path: { id, action } } })), 'approvals')
+    if (a && action === 'pause') notice(`${a.plan.name} is paused.`, () => void act.does(id, 'resume'))
   },
-  resume: (id: string) => set((s) => { const a = agentOf(s, id)!; a.status = a.prev === 'failed' ? 'failed' : 'live'; stopIfMissing(s, a); log(s, 'Agent change', `Resumed ${a.name}`) }),
-  runNow(id: string) {
-    const a0 = agentOf(S, id)!
-    if (S.pausedAll || a0.status !== 'live') return notice('This agent is paused, so it did not run.')
-    let msg = ''
-    if (missing(S, a0).length) { set((s) => stopIfMissing(s, agentOf(s, id)!)); return notice(`${a0.name} stopped. Nothing was sent.`) }
-    set((s) => {
-      const a = agentOf(s, id)!, c = src(a.source), wrote = writeOut(c.past[0], a), to = toText(a)
-      const base = { when: stamp(), ok: true, read: `Read ${c.rows} rows from ${a.source}`, skip: c.skip, rule: c.rule, wrote }
-      if (a.onlyIf && !ifNow(a.onlyIf, c).ok) {
-        a.runs.unshift({ ...base, wrote: 'Nothing', sum: `Skipped: "${ifText(a.onlyIf)}" wasn't true`, appr: 'Not needed', sent: 'Nothing' })
-        log(s, 'Run', `${a.name} skipped its run`, a.name)
-        msg = 'Skipped, because its condition was not true.'
-        return
-      }
-      log(s, 'Run', `${a.name} ran by hand`, a.name)
-      if (c.skip) log(s, 'Held back', `${c.skip} rows held back (${c.rule})`, a.name)
-      const check = a.sends ? sendCheck(s, a, a.always) : null
-      if (check && check.kind !== 'allow') {
-        const blocked = check.kind === 'block', n = headcount(a)
-        // A block that only concerns some people still goes to the inbox, so the rest can be sent.
-        if (!blocked || (check.drop && n && n > check.drop.length)) {
-          const same = s.approvals.find((p) => blocked && p.ag === a.id && p.st === 'waiting' && toText(p) === to)
-          if (!same) {
-            const odd = a.runs.some((r) => /^Sent to/.test(r.sent || '')) ? [] : [`This is the first time ${a.name} sends to ${to}.`]
-            if (/customer/.test(a.team || '')) odd.push('These people are outside your company.')
-            s.approvals.unshift({ id: uid('p'), ag: a.id, q: `Email this to ${n === null ? a.team : n === 1 ? 'you' : n + ' people'}?`, team: a.team!, extra: [...a.extra], body: wrote, facts: c.facts, odd: blocked ? [] : odd, wait: 'just now', st: 'waiting' })
-          }
-        }
-        a.runs.unshift({ ...base, sum: blocked ? 'Not sent: blocked by a company rule' : 'Waiting for approval', appr: blocked ? 'Blocked by a company rule' : 'Waiting', sent: blocked ? 'Nothing was sent' : 'Not yet' })
-        log(s, 'Approval', blocked ? `Blocked: ${a.name} tried to email ${to}` : `Asked before emailing ${to}`, a.name)
-        msg = blocked ? `Not sent. ${check.why}` : "Run finished. It's waiting for a yes in the Inbox."
-        return
-      }
-      a.runs.unshift({ ...base, sum: a.sends ? 'Sent, already allowed' : 'Shown in Lumenar', appr: a.sends ? 'Not needed: already allowed' : 'Not needed', sent: a.sends ? `Sent to ${to}` : 'Shown in Lumenar' })
-      s.results.unshift({ ag: a.id, when: 'Just now', text: wrote })
-      msg = 'Run finished.'
-    })
-    notice(msg)
+  async runNow(id: string) {
+    const r = await call(() => ok(api.POST('/agents/{id}/runs', { params: { path: { id }, header: { 'Idempotency-Key': crypto.randomUUID() } } })), 'runs', 'agents')
+    if (r) { act.agentTab(id, 'results'); void follow(r, id) }
   },
-  restore(id: string, v: number) {
-    set((s) => {
-      const a = agentOf(s, id)!, old = a.versions.find((x) => x.v === v)
-      if (!old?.core) return
-      Object.assign(a, structuredClone(old.core))
-      settle(s, a)
-      a.always = null
-      stopIfMissing(s, a)
-      a.v++
-      a.versions.unshift({ v: a.v, when: stamp(), note: `Went back to version ${v}`, by: s.me, core: structuredClone(old.core) })
-      log(s, 'Agent change', `Restored ${a.name} to version ${v}`)
-    })
-    notice(`Back to version ${v}, saved as version ${agentOf(S, id)!.v}.`)
+  async cancelRun(id: string) { await call(() => ok(api.POST('/runs/{id}/cancel', byId(id))), 'runs') },
+  async deleteAgent(id: string) {
+    const name = agentOf(get(), id)?.plan.name
+    if ((await call(() => ok(api.DELETE('/agents/{id}', byId(id))).then(() => true), 'approvals')) === null) return
+    act.closeTab('agent-' + id)
+    drop(Q.agents.queryKey, id)
+    notice(`${name} is deleted.`)
   },
-  share: (id: string, n: string, r: string) => set((s) => { const a = agentOf(s, id)!; a.share.push({ n, r }); log(s, 'Agent change', `Shared ${a.name} with ${n} as ${r}`) }),
-  shareRole: (id: string, n: string, r: string) => set((s) => { const a = agentOf(s, id)!; a.share.find((x) => x.n === n)!.r = r; log(s, 'Agent change', `${n} is now ${r} on ${a.name}`) }),
-  unshare: (id: string, n: string) => set((s) => { const a = agentOf(s, id)!; a.share = a.share.filter((x) => x.n !== n); log(s, 'Agent change', `Removed ${n} from ${a.name}`) }),
-  saveTemplate(id: string) {
-    set((s) => { const a = agentOf(s, id)!; s.teamT.unshift({ n: a.name, by: s.me, r: `${when(a)}, read the ${a.source}, ${a.write.toLowerCase()} and ${a.sends ? `email it to ${a.team}` : 'show it to me'}.` }) })
-    notice('Saved to the Library for your team.')
-  },
-  learn(id: string, on: boolean) {
-    set((s) => { const a = agentOf(s, id)!; a.learn = on ? 'learning' : 'none'; a.edits = 0 })
-    if (on) setTimeout(() => set((s) => { const a = agentOf(s, id); if (a?.learn === 'learning') { a.learn = 'on'; log(s, 'Agent change', `${a.name} learned the team's style`) } }), slow ? 1800 : 40)
-  },
-  askAgain: (id: string) => set((s) => { const a = agentOf(s, id)!; a.always = null; log(s, 'Agent change', `${a.name} asks before sending again`) }),
-  requestException(id: string, why: string) {
-    set((s) => {
-      const a = agentOf(s, id)!
-      s.exc.unshift({ id: uid('e'), who: s.me, ag: a.name, rule: heldText(src(a.source)) || 'Protected data', why, st: 'waiting' })
-      log(s, 'Agent change', `Requested an exception for ${a.name}`)
-    })
-    notice('Request sent to your admin.')
-  },
+  async restore(id: string, version: number) { const a = await onAgent(() => ok(api.POST('/agents/{id}/versions/{version}/restore', { params: { path: { id, version } } })), 'versions', 'approvals'); if (a) notice(`Back to version ${version}, saved as version ${a.version}.`) },
+  async budget(id: string, budget_usd: number | null) { await onAgent(() => ok(api.PUT('/agents/{id}/budget', { ...byId(id), body: { budget_usd } }))) },
+  async share(id: string, person_id: string, role: S['ShareRole']) { await onAgent(() => ok(api.PUT('/agents/{id}/shares/{person_id}', { params: { path: { id, person_id } }, body: { role } }))) },
+  async unshare(id: string, person_id: string) { await onAgent(() => ok(api.DELETE('/agents/{id}/shares/{person_id}', { params: { path: { id, person_id } } }))) },
+  async saveTemplate(agent_id: string) { if (await call(() => ok(api.POST('/templates', { body: { agent_id } })), 'templates')) notice('Saved to the Library for your team.') },
 
   /* inbox */
-  select: (key: string | null) => set((s) => { s.sel = key }),
-  decided: (on: boolean) => set((s) => { s.decided = on; s.sel = null }),
-  approve: (id: string, always = false) => hold(id, null, 'sent', `email to ${toText(apprOf(S, id)!)}`, undefined, always ? (p) => { p.pendAlways = true } : undefined),
-  approveEdited: (id: string, body: string) => (body.trim() ? hold(id, null, 'edited', `your version to ${toText(apprOf(S, id)!)}`, body.trim()) : notice("The message is empty. Write something, or choose Don't send.")),
-  approveRest(id: string, drop: string[]) {
-    const p = apprOf(S, id)!
-    hold(id, null, 'sent', `email to ${toText({ team: p.team, extra: p.extra.filter((x) => !drop.includes(x)) })}`, undefined, (x) => {
-      x.extra = x.extra.filter((y) => !drop.includes(y))
-      x.dropped = drop
-    })
+  select: (key: string | null) => setUi((u) => { u.sel = key }),
+  decided: (on: boolean) => setUi((u) => { u.decided = on; u.sel = null }),
+  async decide(id: string, body: Omit<S['Decision'], 'revision'>) {
+    const p = approvalOf(get(), id)
+    if (!p) return
+    const out = await onApproval(() => ok(api.POST('/approvals/{id}/decision', { params: { path: { id }, header: { 'Idempotency-Key': crypto.randomUUID() } }, body: { ...body, revision: p.revision } })))
+    if (out) { setUi((u) => { u.sel = 'a:' + id }); if (body.action === 'reject') notice('Nothing was sent.') }
   },
-  reject(id: string, reason = '') {
-    set((s) => { const p = apprOf(s, id)!; s.sel = 'a:' + id; if (p.st === 'waiting') decide(s, p, 'rejected', reason.trim()) })
-    notice('Nothing was sent.')
-  },
-  item(id: string, i: number, how: 'sent' | 'edited' | 'no', body?: string) {
-    const x = groupCount(apprOf(S, id)!).odd[i]
-    if (how !== 'no') return hold(id, i, how, `1 reminder to ${x.n}`, body?.trim())
-    set((s) => { const p = apprOf(s, id)!, y = groupCount(p).odd[i]; y.st = 'Not sent'; log(s, 'Approval', `Not sent: ${agentOf(s, p.ag)?.name} to ${y.n}`); groupDone(s, p) })
-  },
-  bulk(id: string, send: boolean) {
-    const n = groupCount(apprOf(S, id)!).same.length
-    if (send) return hold(id, 'bulk', 'sent', `${n} reminders`)
-    set((s) => { const p = apprOf(s, id)!; p.bulk = 'Not sent'; log(s, 'Approval', `Not sent: ${n} reminders`); groupDone(s, p) })
-  },
-  undo() {
-    const h = S.hold
-    if (!h) return
-    set((s) => { release(s); s.sel = 'a:' + h.id; log(s, 'Approval', `Took back before sending: ${h.label}`) })
-    notice('Taken back. Nothing was sent.')
-  },
-  sendNow() { if (!S.hold) return; let m = ''; set((s) => { m = finish(s) }); if (m) notice(m) },
+  async undo(id: string) { if (await onApproval(() => ok(api.POST('/approvals/{id}/undo', byId(id))))) { setUi((u) => { u.sel = 'a:' + id }); notice('Taken back. Nothing was sent.') } },
+  async sendNow(id: string) { await onApproval(() => ok(api.POST('/approvals/{id}/send', byId(id)))) },
 
-  /* settings */
-  say: (text: string, undo?: () => void) => notice(text, undo),
-  patch: set,
-  admin(text: string, fn: (s: State) => void) { set((s) => { fn(s); log(s, 'Admin change', text) }) },
+  /* company */
+  rules,
+  async pauseAll(reason: string) { const w = await call(() => ok(api.PUT('/workspace/pause', { body: { reason } })), 'agents', 'approvals'); if (w) client.setQueryData(Q.workspace.queryKey, w) },
+  async resumeAll() { const w = await call(() => ok(api.DELETE('/workspace/pause')), 'agents', 'approvals'); if (w) client.setQueryData(Q.workspace.queryKey, w) },
+  async setRole(id: string, role: S['Role']) { await call(() => ok(api.PATCH('/people/{id}', { ...byId(id), body: { role } })), 'people', 'me') },
+  /** Throws, so the form can show what is wrong next to the field. */
+  async invite(email: string, role: S['Role']) { await ok(api.POST('/people', { body: { email, role } })); void refresh('people', 'audit'); notice(`Invite sent to ${email}.`) },
+  async updateMe(body: S['MePatch']) {
+    const was = client.getQueryData(Q.me.queryKey)
+    client.setQueryData(Q.me.queryKey, (m) => m && ({ ...m, ...body } as S['Me']))
+    try { client.setQueryData(Q.me.queryKey, await ok(api.PATCH('/me', { body }))) } catch (e) { client.setQueryData(Q.me.queryKey, was); notice(words(e)) }
+  },
 
   /* connections */
-  /** Leaves for the sign-in page and remembers exactly where to come back to. */
-  signInTo(a: Omit<Auth, 'back'>) {
-    const app = appOf(S, a.app)
-    if (!app || !mayConnect(S, app, a.owner)) return notice('Only an admin can connect that. You can ask from here.')
-    const auth = { ...a, tools: a.tools.filter((t) => offered(S, app).includes(t)), back: route() }
-    if (app.auth === 'none') return set((s) => { join(s, auth) })
-    set((s) => { s.auth = auth; s.authSaid = null })
-    go('auth')
+  /** Leaves for the sign-in page. The server brings the person straight back to where they were. */
+  async signInTo(x: { app: string; owner: 'me' | 'company'; tools: string[]; conn?: string; draft?: string }) {
+    if (x.draft === PRACTICE) return notice('This is a practice agent, so nothing is connected.')
+    const s = get(), app = appOf(s, x.app)
+    if (!app || (!x.conn && !mayConnect(s, app, x.owner))) return notice('Only an admin can connect that. You can ask from here.')
+    const r = await call(() => ok(api.POST('/connections', { body: { app_id: x.app, owner: x.owner, tools: x.tools, connection_id: x.conn, draft_id: x.draft, return_to: pathOf(route()) } })))
+    if (!r) return
+    if (r.redirect_url) open(r.redirect_url)
+    else await refresh('connections', 'drafts', 'agents', 'requests')
   },
-  signInDone(how: 'ok' | 'cancelled' | 'failed') {
-    const a = S.auth
-    if (!a) return go('home')
-    let n = 0
-    set((s) => { s.auth = null; if (how === 'ok') n = join(s, a); else s.authSaid = { app: a.app, how } })
-    go(a.back)
-    if (how === 'ok') notice(`${appOf(S, a.app)?.n} is connected.${n ? ` ${n} agent${n > 1 ? 's are' : ' is'} back on.` : ''}`)
+  async reconnect(id: string) {
+    const c = connOf(get(), id)
+    if (!c || !mayManage(get(), c)) return notice('Only an admin can reconnect a company account.')
+    await act.signInTo({ app: c.app_id, owner: c.owner ? 'me' : 'company', tools: c.tools, conn: c.id })
   },
-  reconnect(id: string) {
-    const c = connOf(S, id)
-    if (!c || !mayManage(S, c)) return notice('Only an admin can reconnect a company account.')
-    act.signInTo({ app: c.app, owner: c.owner, tools: c.tools, conn: c.id })
+  /** Reads the answer the server put in the address, once. */
+  cameBack() {
+    const q = search(), how = q.get('connected')
+    if (how !== 'ok' && how !== 'cancelled' && how !== 'failed') return
+    const app = appOf(get(), q.get('app') ?? '')?.name ?? 'The app'
+    open(pathOf(route()), true)
+    setUi((u) => { u.connected = how === 'ok' ? null : { app, how } })
+    if (how === 'ok') notice(`${app} is connected.`)
+    else if (!route().startsWith('draft-')) notice(how === 'cancelled' ? `You cancelled the ${app} sign-in. Nothing changed.` : `${app} didn't connect. Nothing changed. Try again.`)
+    void refresh('connections', 'drafts', 'agents', 'requests')
   },
   /** Signs an account out. Every agent that used it stops, and nothing it was about to send goes. */
-  disconnect(id: string) {
-    const c0 = connOf(S, id)
-    if (!c0 || !mayManage(S, c0)) return
-    set((s) => { const c = connOf(s, id)!; c.st = 'off'; stopUsers(s, c); log(s, c.owner === 'company' ? 'Admin change' : 'Agent change', `Disconnected ${ownerOf(s, c)} ${appOf(s, c.app)?.n}`) })
+  async disconnect(id: string) { await call(() => ok(api.DELETE('/connections/{id}', byId(id))), 'connections', 'agents', 'approvals', 'drafts') },
+  personalAccounts: (on: boolean) => rules({ policies: { personal_accounts: on } }, 'connections', 'drafts'),
+  /** Which account this draft uses for an app. An app the job doesn't need is an extra, with only its look-up tools on. */
+  async useAccount(draft: string, conn: string) {
+    const s = get(), d = draftOf(s, draft), c = connOf(s, conn)
+    if (!d || !c || !accountsFor(s, c.app_id).includes(c)) return
+    const need = needs(s, d.plan).find((n) => n.app === c.app_id), had = d.plan.uses.find((u) => u.app_id === c.app_id)
+    const looks = appOf(s, c.app_id)!.tools.filter((t) => t.does === 'look' && c.tools.includes(t.name)).map((t) => t.name)
+    await edit(draft, { uses: newUses(d, { connection_id: c.id, app_id: c.app_id, tools: had?.tools ?? need?.tools ?? looks, extra: !need }) })
   },
-  personalAccounts(on: boolean) {
-    if (!isAdmin(S)) return
-    set((s) => { s.policies.personal = on; if (!on) s.conns.filter((c) => c.owner !== 'company').forEach((c) => stopUsers(s, c)); log(s, 'Admin change', `${on ? 'Allowed' : 'Stopped'} personal accounts`) })
-  },
-  /** Which account this agent uses for an app. */
-  useAccount(draft: string, conn: string) {
-    edit(draft, (d, s) => {
-      const c = connOf(s, conn)
-      if (!c || !accountsFor(s, c.app).includes(c)) return
-      attach(s, d, c)
-    })
-  },
-  setTools: (draft: string, app: string, tools: string[]) => edit(draft, (d, s) => { const u = d.uses?.find((x) => x.app === app); if (u) u.tools = clampTools(s, u, tools, needs(d).find((n) => n.app === app)) }),
-  dropApp: (draft: string, app: string) => edit(draft, (d) => { d.uses = d.uses?.filter((u) => u.app !== app) }),
-  pickApp: (draft: string, app: string) => edit(draft, (d) => { d.app = app; if (app === 'hubspot') { d.source = 'HubSpot'; d.from.source = 'said' } d.asks = [...new Set([...d.asks, ...unanswered(d)])] }),
-  askFor(a: { app?: string; url?: string }, why: string) {
-    const link = a.url ? readLink(a.url) : null
-    if (typeof link === 'string') return
-    set((s) => { s.asks.unshift({ id: uid('q'), ...a, who: s.me, why, st: 'waiting' }); log(s, 'Agent change', `Asked an admin for ${link?.n ?? appOf(s, a.app!)?.n}`) })
-    notice("Asked your admin. We'll tell you when it's ready.")
-  },
-  declineAsk: (id: string) => { if (isAdmin(S)) set((s) => { const q = s.asks.find((x) => x.id === id)!; q.st = 'declined'; log(s, 'Admin change', `Declined a request from ${q.who}`) }) },
-  /** Lets the company use a plugin or MCP server, with only the tools the admin ticked. */
-  approveApp(app: App, tools: string[]) {
-    if (!isAdmin(S) || app.kind === 'app') return
-    set((s) => {
-      if (!appOf(s, app.id)) s.mcp.push(app)
-      s.approved[app.id] = app.tools.map((t) => t.n).filter((t) => tools.includes(t))
-      if (app.auth === 'none' && !s.conns.some((c) => c.app === app.id)) s.conns.push({ id: uid('c'), app: app.id, owner: 'company', tools: [...s.approved[app.id]], st: 'on' })
-      for (const q of s.asks) if (q.st === 'waiting' && (q.app === app.id || (q.url && idOf(q.url) === app.id))) q.st = 'done'
-      log(s, 'Admin change', `Approved ${app.n} for the company`)
-    })
-    notice(`${app.n} is approved.${app.auth === 'none' ? '' : ' It still needs an account.'}`)
-  },
-  unapprove(id: string) {
-    if (!isAdmin(S)) return
-    set((s) => { const app = appOf(s, id); s.conns.filter((c) => c.app === id).forEach((c) => { c.st = 'off'; stopUsers(s, c) }); s.conns = s.conns.filter((c) => c.app !== id); delete s.approved[id]; log(s, 'Admin change', `Removed ${app?.n}`) })
-  },
+  async setTools(draft: string, app: string, tools: string[]) { const d = draftOf(get(), draft), u = d?.plan.uses.find((x) => x.app_id === app); if (d && u) await edit(draft, { uses: newUses(d, { ...u, tools }) }) },
+  async dropApp(draft: string, app: string) { const d = draftOf(get(), draft); if (d) await edit(draft, { uses: d.plan.uses.filter((u) => u.app_id !== app) }) },
+  /** Where the data is, when the request didn't say. With only one thing to read there, that is chosen too. */
+  async pickApp(draft: string, app: string) { bench(draft, { app }); const all = get().sources.filter((x) => x.app_id === app); if (all.length === 1) await edit(draft, { source_id: all[0].id }) },
+  async askFor(x: { app_id?: string; url?: string }, reason: string) { if (await call(() => ok(api.POST('/requests', { body: { kind: 'app', reason, ...x } })), 'requests')) notice("Asked your admin. We'll tell you when it's ready.") },
+  async requestException(agent_id: string, reason: string) { if (await call(() => ok(api.POST('/requests', { body: { kind: 'held_data', agent_id, reason } })), 'requests')) notice('Request sent to your admin.') },
+  async answerRequest(id: string, status: 'allowed_once' | 'allowed' | 'declined') { const q = await call(() => ok(api.PATCH('/requests/{id}', { ...byId(id), body: { status } })), 'requests'); if (q) notice(`${{ allowed_once: 'Allowed once', allowed: 'Allowed', declined: 'Declined' }[status]}. ${q.by.name} was told.`) },
+  /** Throws, so the form can show what is wrong with the link. */
+  async inspect(url: string) { const a = await ok(api.POST('/apps', { body: { url } })); void refresh('apps'); return a },
+  async approveApp(app: S['App'], tools: string[]) { if (await call(() => ok(api.PUT('/apps/{id}/approval', { ...byId(app.id), body: { tools } })), 'apps', 'connections', 'requests')) notice(`${app.name} is approved.${app.auth === 'none' ? '' : ' It still needs an account.'}`) },
+  async unapprove(id: string) { await call(() => ok(api.DELETE('/apps/{id}/approval', byId(id))), 'apps', 'connections', 'agents') },
 
-  /* sign-up, tour and Guide */
-  signUp(name: string, role: string) {
-    set((s) => {
-      // The sample workspace becomes theirs, so the first thing they see isn't somebody else's name.
-      if (name.trim() && name.trim() !== s.me) Object.assign(s, JSON.parse(JSON.stringify(s).replaceAll(JSON.stringify(s.me).slice(1, -1), JSON.stringify(name.trim()).slice(1, -1))))
-      s.role = role
-      s.tour.seen = false
-    })
-    act.signIn()
-  },
+  /* keys */
+  /** Throws, so the form can show it. The secret goes straight to the page and is never kept. */
+  async createKey(name: string, expires_at: string | null) { const r = await ok(api.POST('/inferstack/keys', { body: { name, expires_at } })); void refresh('keys', 'audit'); return r },
+  async revokeKey(id: string) { await call(() => ok(api.DELETE('/inferstack/keys/{id}', byId(id))), 'keys') },
+
+  /* tour and Guide */
   tour(at: number | null) {
-    if (at === null || at >= TOUR.length) { leave(); return go('home') }
-    set((s) => { s.tour.seen = true; s.tour.at = at; s.tour.tip = null })
+    if (at === null || at >= TOUR.length) { leave(); if (!get().me.onboarded) void act.updateMe({ onboarded: true }); return go('home') }
+    setUi((u) => { u.tour.at = at; u.tour.tip = null })
     visit(TOUR[at].place)
   },
   showMe(id: string) {
-    set((s) => { s.tour.at = null; s.tour.tip = id; if (!s.tour.done.includes(id)) s.tour.done.push(id) })
+    setUi((u) => { u.tour.at = null; u.tour.tip = id; if (!u.tour.done.includes(id)) u.tour.done.push(id) })
     visit(GUIDE.find((g) => g.id === id)!.place)
   },
-  tipDone(back: boolean) { const practice = route() === 'draft-practice'; leave(); if (back || practice) go('guide') },
-  exception(id: string, verdict: 'Allowed once' | 'Allowed for this agent' | 'Declined') {
-    set((s) => { const x = s.exc.find((y) => y.id === id)!; x.st = verdict; log(s, 'Admin change', `${verdict}: ${x.who}, ${x.ag}`) })
-    notice(`${verdict}. ${S.exc.find((y) => y.id === id)!.who} was told.`)
+  tipDone(back: boolean) { const practice = route() === 'draft-' + PRACTICE; leave(); if (back || practice) go('guide') },
+
+  /* signing in */
+  async signIn(provider: 'microsoft' | 'google' | 'okta') {
+    if (!demo) return location.assign(`/api/auth/${provider}/start?return_to=${encodeURIComponent(location.pathname + location.search)}`)
+    demo.signIn()
+    await client.resetQueries()
   },
-  pauseAll(why: string) {
-    set((s) => {
-      if (s.hold) { log(s, 'Approval', `Took back before sending: ${s.hold.label}`); release(s) }
-      s.pausedAll = { by: s.me, at: stamp(), why }
-      log(s, 'Admin change', `Paused all agents: ${why}`)
-    })
+  /** Throws, so the form can say what is wrong. */
+  emailLink: (email: string) => ok(api.POST('/auth/email', { body: { email, return_to: pathOf(route()) } })),
+  async signOut() {
+    try { await ok(api.POST('/auth/logout')) } catch (e) { return notice(words(e)) }
+    leftThisPage()
   },
-  resumeAll: () => set((s) => { s.pausedAll = null; log(s, 'Admin change', 'Resumed all agents') }),
-  signIn: () => { set((s) => { s.signedIn = true }); if (S.tour.seen) go('home'); else act.tour(0) },
-  signOut: () => set((s) => { s.signedIn = false }),
-  /** Back to the sample data. Used by the tests and by Preferences. */
-  reset: () => { timers.forEach(clearTimeout); set((s) => { const { signedIn, tour } = s; Object.assign(s, fresh(), { signedIn, tour: { ...tour, at: null, tip: null } }) }) },
 }
+/** Nothing of one person's work stays on the page for the next. */
+function leftThisPage() {
+  setUi((u) => { Object.assign(u, structuredClone({ ...blank, theme: u.theme, side: u.side })) })
+  client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+  void client.resetQueries({ queryKey: ['me'] })
+}
+onSignedOut(() => { if (client.getQueryData(Q.me.queryKey)) leftThisPage() })
 
-/** Who exactly gets a message, name by name where we know them. */
-export const namesIn = (d: { team: string | null; extra: string[] }) => [...(MEMBERS[d.team ?? ''] ?? []), ...d.extra]
-export const firstRun = (a: Pick<Agent, 'day' | 'time'>) => `${runDates(a, 1, 1)[0]} at ${a.time}`
-
-// A test that was running when the page closed carries on.
-S.drafts.filter((d) => d.stage === 'test' && d.prog < triesFor(d).length).forEach((d) => step(d.id))
+/** What is about to go, in words, for the undo bar. */
+export function goingWords(s: State, p: S['Approval']) {
+  const going = p.items?.filter((i) => i.status === 'sending')
+  return !going ? `email to ${toText(s, p.recipients)}` : going.length === 1 ? `1 message to ${going[0].name}` : `${going.length} messages`
+}

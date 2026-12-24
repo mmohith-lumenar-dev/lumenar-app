@@ -76,3 +76,14 @@ export const VARS = ['last_week', 'region', 'owner_name']
 export const badVars = (text: string | null) => [...(text ?? '').matchAll(/\{(\w*)\}/g)].map((x) => x[1]).filter((x) => !VARS.includes(x))
 export const standardInstructions = (w: Pick<World, 'sources'>, p: Pick<Plan, 'write' | 'source_id'>) =>
   `${p.write} of ${sourceOf(w, p.source_id)?.topic ?? 'your data'}. Four sentences at most. Only use numbers from the data. Don't guess what happens next.`
+
+/** The whole plan as text, for people who want to read it that way. */
+export function planText(w: World, p: Plan): string {
+  const s = sourceOf(w, p.source_id), held = heldColumns(s), d = dayWords(p.schedule.days), send = w.workspace.policies.send
+  return [
+    `when:     ${d ? `every ${d.toLowerCase()} ${p.schedule.time} (${p.schedule.timezone})` : '(not chosen yet)'}`, `read:     ${s?.name ?? '(not chosen yet)'}`,
+    ...(held.length ? [`          # ${held.join(', ')}: held back by company rule`] : []), ...(p.only_if ? [`only_if:  ${p.only_if.field} ${p.only_if.op === 'gt' ? '>' : '<'} ${p.only_if.value}`] : []),
+    'write: |', ...(p.instructions || standardInstructions(w, p)).split('\n').map((x) => '          ' + x), `model:    ${p.engine ?? `auto (${p.routing})`}`, ...(p.budget_usd ? [`stop_at:  $${p.budget_usd}`] : []),
+    ...(p.sends ? [`send:     email to ${toText(w, p.recipients) || '(not chosen yet)'}`, `          # ${send === 'ask' ? 'approval required' : send === 'block' ? 'blocked' : 'allowed'} by company rule, can't be changed here`] : ['show:     in Lumenar']),
+  ].join('\n')
+}

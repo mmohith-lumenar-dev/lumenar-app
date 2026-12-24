@@ -1,8 +1,9 @@
 import { Server } from 'lucide-react'
+import type { Engine } from '../api/inferstack'
 import { Button, Popover, PopoverClose } from '../ui'
 
 /** Where everything runs, and the emergency stop. */
-export function ServerStatus({ paused, gpu, next, admin, onHealth, onPause }: { paused: boolean; gpu: { n: string; v: number }[]; next: string; admin: boolean; onHealth: () => void; onPause: () => void }) {
+export function ServerStatus({ paused, engines, next, admin, onEngines, onPause }: { paused: boolean; engines: Engine[]; next: string; admin: boolean; onEngines: () => void; onPause: () => void }) {
   return (
     <Popover
       side="top" title="Runs on your company's servers"
@@ -13,12 +14,12 @@ export function ServerStatus({ paused, gpu, next, admin, onHealth, onPause }: { 
       }
     >
       <dl className="grid gap-2 text-sm">
-        {gpu.map((g) => <div key={g.n} className="flex justify-between"><dt className="text-muted">{g.n}</dt><dd>{g.v}%</dd></div>)}
-        <div className="mt-1 border-t border-line pt-2"><dt className="text-muted">Scheduler</dt><dd>{next}</dd></div>
+        {engines.map((e) => <div key={e.name} className="flex justify-between gap-4"><dt className="text-muted">{e.model}</dt><dd>{e.up ? 'Ready' : 'Not answering'}</dd></div>)}
+        <div className="mt-1 border-t border-line pt-2"><dt className="text-muted">Next up</dt><dd>{next}</dd></div>
       </dl>
       {admin && (
         <div className="mt-3 flex gap-2">
-          <PopoverClose render={<Button size="sm" onClick={onHealth} />}>System health</PopoverClose>
+          <PopoverClose render={<Button size="sm" onClick={onEngines} />}>Engines</PopoverClose>
           <PopoverClose render={<Button size="sm" onClick={onPause} />}>{paused ? 'Resume all' : 'Pause all'}</PopoverClose>
         </div>
       )}

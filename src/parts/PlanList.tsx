@@ -1,15 +1,17 @@
 import { CircleHelp, X } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { audience, heldText, ifText, src } from '../model/logic'
-import type { Core, Draft, Key } from '../model/types'
+import { heldText, ifText } from '../model/plan'
+import { type Plan, type World, appOf, audience, sourceOf, teamOf, toText } from '../model/rules'
+import { dayWords } from '../model/schedule'
+import type { Question } from '../model/store'
 import { cx } from '../ui'
 import { DarkBar, GateRow } from './Gate'
 import type { Gate } from './status'
 
-export const ASK: Record<Key, string> = { day: 'Which day?', time: 'What time?', source: 'Which data?', team: 'Who gets it?', write: 'What should it write?' }
+export const ASK: Record<Question, string> = { schedule: 'Which day?', source_id: 'Which data?', recipients: 'Who gets it?', write: 'What should it write?' }
 
 /** One changeable word in the plan. Three states: you said it, we guessed it, or you need to choose. */
-export function PlanChip({ k, text, state, open, onOpen }: { k: Key; text: string | null; state: 'said' | 'guess' | 'choose'; open?: boolean; onOpen: (k: Key) => void }) {
+export function PlanChip({ k, text, state, open, onOpen }: { k: Question; text: string | null; state: 'said' | 'guess' | 'choose'; open?: boolean; onOpen: (k: Question) => void }) {
   return (
     <button
       type="button" ref={open ? (e) => e?.scrollIntoView({ block: 'nearest' }) : undefined} aria-expanded={!!open} onClick={() => onOpen(k)}
@@ -42,33 +44,33 @@ function Step({ label, children, note, out, end }: { label: string; children: Re
   )
 }
 
-type P = { d: Core & Partial<Pick<Draft, 'from' | 'open'>>; gate: Gate; onOpen?: (k: Key) => void; onDrop?: (x: string) => void; sourceNote?: ReactNode; gateAside?: ReactNode; play?: boolean }
+type P = { w: Pick<World, 'sources' | 'teams' | 'apps'>; plan: Plan; guessed?: string[]; open?: Question | null; gate: Gate; onOpen?: (k: Question) => void; onDrop?: (x: string) => void; sourceNote?: ReactNode; gateAside?: ReactNode; play?: boolean }
 /** The job as short sentences along the agent's line, with the gate before anything goes out. With onOpen the chips can be changed; without it, it is plain text. */
-export function PlanList({ d, gate, onOpen, onDrop, sourceNote, gateAside, play }: P) {
-  const s = src(d.source), extras = d.uses?.filter((u) => u.extra) ?? []
-  const chip = (k: Key, text = d[k]) =>
-    onOpen ? <PlanChip k={k} text={d[k] && text} state={!d[k] ? 'choose' : d.from?.[k] === 'guess' ? 'guess' : 'said'} open={d.open === k} onOpen={onOpen} />
-      : <strong className="font-medium">{d[k] ? text : 'You choose'}</strong>
+export function PlanList({ w, plan: p, guessed = [], open, gate, onOpen, onDrop, sourceNote, gateAside, play }: P) {
+  const s = sourceOf(w, p.source_id), extras = p.uses.filter((u) => u.extra), days = dayWords(p.schedule.days)
+  const chip = (k: Question, text: string | null, guess: string = k) =>
+    onOpen ? <PlanChip k={k} text={text} state={!text ? 'choose' : guessed.includes(guess) ? 'guess' : 'said'} open={open === k} onOpen={onOpen} />
+      : <strong className="font-medium">{text ?? 'You choose'}</strong>
   const steps: (() => ReactNode)[] = [
-    () => <Step key="when" label="When it runs">{d.day && <span>Every</span>}{chip('day', d.day === 'Every weekday' ? 'weekday' : d.day)}<span>at</span>{chip('time')}</Step>,
+    () => <Step key="when" label="When it runs">{days && <span>Every</span>}{chip('schedule', days, 'days')}<span>at</span>{chip('schedule', p.schedule.time, 'time')}</Step>,
     () => (
-      <Step key="read" label="What it reads" note={<>{d.source && s.held.length > 0 && <p><DarkBar /> {heldText(s)} by the {s.rule.toLowerCase()} rule. The AI never gets it.</p>}{sourceNote}</>}>
-        <span>Read</span>{chip('source')}
+      <Step key="read" label="What it reads" note={<>{s && heldText(s) && <p><DarkBar /> {heldText(s)}{s.rule && ` by the ${s.rule.toLowerCase()} rule`}. The AI never gets it.</p>}{sourceNote}</>}>
+        <span>Read</span>{chip('source_id', s?.name ?? null)}
       </Step>
     ),
-    () => d.onlyIf && <Step key="if" label="Only if" note={<By name={d.custom?.onlyIf} />}><span>{ifText(d.onlyIf)}</span></Step>,
-    () => extras.length > 0 && <Step key="extra" label="What else it can use"><ul>{extras.map((u) => <li key={u.app}><strong className="font-medium">{u.n}</strong> <span className="text-muted">{u.tools.length ? u.tools.join(', ').toLowerCase() : 'nothing switched on'}</span></li>)}</ul></Step>,
+    () => p.only_if && <Step key="if" label="Only if" note={<By name={p.customised_by?.only_if} />}><span>{ifText(p.only_if)}</span></Step>,
+    () => extras.length > 0 && <Step key="extra" label="What else it can use"><ul>{extras.map((u) => <li key={u.app_id}><strong className="font-medium">{appOf(w, u.app_id)?.name ?? u.app_id}</strong> <span className="text-muted">{u.tools.length ? u.tools.join(', ').toLowerCase() : 'nothing switched on'}</span></li>)}</ul></Step>,
     () => (
-      <Step key="write" label="What it writes" note={d.instr ? <By name={d.custom?.instr} /> : undefined}>
-        {d.instr ? <span>{d.write}, with its own instructions</span> : chip('write')}
+      <Step key="write" label="What it writes" note={p.instructions ? <By name={p.customised_by?.instructions} /> : undefined}>
+        {p.instructions ? <span>{p.write}, with its own instructions</span> : chip('write', p.write)}
       </Step>
     ),
-    () => d.sends && <GateRow key="gate" gate={gate} play={play}>{gateAside}</GateRow>,
-    () => d.sends
+    () => p.sends && <GateRow key="gate" gate={gate} play={play}>{gateAside}</GateRow>,
+    () => p.sends
       ? (
         <Step key="send" end out={gate.kind !== 'sent'} label="Who gets it">
-          <span>Email it to</span>{chip('team')}
-          {d.extra.map((x) => (
+          <span>Email it to</span>{chip('recipients', teamOf(w, p.recipients.team_id) ? toText(w, { ...p.recipients, extra: [] }) : null)}
+          {p.recipients.extra.map((x) => (
             <span key={x} className="inline-flex min-h-7 items-center gap-1 rounded-ctl border border-line bg-layer pl-2 font-medium [&:not(:has(button))]:pr-2">
               {x}
               {onDrop && <button type="button" aria-label={`Remove ${x}`} onClick={() => onDrop(x)} className="tap-sq inline-flex size-7 items-center justify-center rounded-ctl text-muted hover:text-ink"><X size={14} aria-hidden /></button>}
@@ -78,5 +80,5 @@ export function PlanList({ d, gate, onOpen, onDrop, sourceNote, gateAside, play 
       )
       : <Step key="show" end label="Who gets it"><span>Show it to you, in Lumenar</span></Step>,
   ]
-  return <ol data-tour="plan" aria-label={`Steps, for ${audience(d)}`}>{steps.map((f) => f())}</ol>
+  return <ol data-tour="plan" aria-label={`Steps, for ${audience(w, p.recipients)}`}>{steps.map((f) => f())}</ol>
 }

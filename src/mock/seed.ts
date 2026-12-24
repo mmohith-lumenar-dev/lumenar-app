@@ -14,7 +14,7 @@ export type Db = {
   signedIn: boolean; me: S['Me']; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
   connections: S['Connection'][]; signIns: Record<string, S['ConnectionStart']>; templates: S['Template'][]; requests: S['AdminRequest'][]
   agents: StoredAgent[]; versions: Record<string, StoredVersion[]>; drafts: StoredDraft[]; runs: S['Run'][]; jobs: Job[]; approvals: StoredApproval[]
-  audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['LedgerRow'][]; done: Record<string, unknown>; nextId: number
+  audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number
 }
 
 const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -23,9 +23,9 @@ export const JORDAN = who('p-jordan', 'Jordan Lee')
 const RAVI = who('p-ravi', 'Ravi Menon'), PRIYA = who('p-priya', 'Priya Nair'), SAM = who('p-sam', 'Sam Patel'), ANA = who('p-ana', 'Ana Costa')
 const COMPANIES = ['Acorn Print', 'Beacon Dental', 'Birch & Co', 'Bright Foods', 'Calder Tools', 'Cedar Homes', 'Corner Bakery', 'Delta Freight', 'Elm Studio', 'Fern Travel', 'Glenmore', 'Harbour Cafe', 'Hill Farm', 'Indigo Media', 'Juniper Spa', 'Kestrel IT', 'Lakeside Gym', 'Maple Toys', 'Mill Lane', 'Oak Street', 'Orchard Vets', 'Pine Office', 'Quay Books', 'River Cycles', 'Stone Bros', 'Tide Surf', 'Vale Energy', 'Willow Care']
 
-export const ENGINES: S['Engine'][] = [
-  { name: 'cheap', tier: 'cheap', model: 'Qwen2.5 7B Instruct', state: 'up', error: null, context: 8192, precision: 'FP8', hourly_cost_usd: 0.3 },
-  { name: 'strong', tier: 'strong', model: 'Qwen2.5 14B Instruct', state: 'up', error: null, context: 32768, precision: 'FP8', hourly_cost_usd: 0.92 },
+export const ENGINES = [
+  { name: 'cheap', tier: 'cheap', model: 'Qwen2.5 7B Instruct', ctx: 8192, precision: 'FP8', hourly_cost_usd: 0.3 },
+  { name: 'strong', tier: 'strong', model: 'Qwen2.5 14B Instruct', ctx: 32768, precision: 'FP8', hourly_cost_usd: 0.92 },
 ]
 /** One model call, priced the way the gateway does: engine time times the hourly cost, next to a list price for the same tokens. */
 export function call(engine: string, route: string, warm: boolean, n: number, out: number): S['EngineUse'] {
@@ -33,16 +33,17 @@ export function call(engine: string, route: string, warm: boolean, n: number, ou
   const ttft_ms = Math.round(60 + prompt_n * 0.45 + (n % 7) * 9), latency_ms = Math.round(ttft_ms + out * (engine === 'strong' ? 24 : 13))
   return {
     engine: e.name, model: e.model, route, failover: [], prompt_n, cache_n, predicted_n: out, cache_hit_ratio: cache_n / prompt, ttft_ms, latency_ms,
-    cost_usd: (latency_ms / 3.6e6) * e.hourly_cost_usd!, reference_cost_usd: (prompt * 0.6 + out * 2.4) / 1e6,
+    cost_usd: (latency_ms / 3.6e6) * e.hourly_cost_usd, reference_cost_usd: (prompt * 0.6 + out * 2.4) / 1e6,
   }
 }
 const AGENTS: [id: string, engine: string][] = [['sales', 'cheap'], ['inv', 'cheap'], ['stock', 'cheap'], ['sup', 'strong'], ['', 'strong']]
 /** 90 days of calls. The same every time, so numbers on the usage page don't jump about. */
-function history(now: number): S['LedgerRow'][] {
+function history(now: number): S['GatewayCall'][] {
   return Array.from({ length: 420 }, (_, i) => {
     const [agent, usual] = AGENTS[(i * 7 + (i >> 2)) % AGENTS.length], first = i % 11 === 0, up = i % 13 === 0, broke = i % 97 === 5
-    const engine = up ? 'strong' : usual, route = !agent ? (i % 3 ? 'policy:quality' : 'escalated:code') : up ? 'strong:context_upgrade' : first ? 'balanced:' + engine : 'session_sticky:' + engine
-    return { ...call(engine, route, !first && !up, i, broke ? 0 : 40 + (i * 17) % 160), id: `rq-${1000 - i}`, created_at: new Date(now - (i * 5.1 + (i % 5)) * HOUR - 20 * MIN).toISOString(), session_id: agent ? `agent:${agent}` : `sess_${(9000 + (i >> 3)).toString(36)}`, status: broke ? 'error' as const : 'ok' as const, error: broke ? 'The engine stopped answering. Tried again on the other one.' : null }
+    const engine = up ? 'strong' : usual, use = call(engine, '', !first && !up, i, broke ? 0 : 40 + (i * 17) % 160)
+    const { prompt_n, cache_n, predicted_n, ttft_ms, latency_ms, cost_usd, reference_cost_usd } = use
+    return { engine, prompt_n, cache_n, predicted_n, ttft_ms, latency_ms, cost_usd, reference_cost_usd, ts: Math.round((now - (i * 5.1 + (i % 5)) * HOUR - 20 * MIN) / 1000), session_id: agent ? `agent:${agent}` : `sess_${(9000 + (i >> 3)).toString(36)}`, task: agent ? 'summarize' : i % 3 ? 'chat' : 'code', policy: agent ? 'balanced' : i % 3 ? 'quality' : 'balanced', status: broke ? 'engine_error' : 'ok', failover: broke ? 'strong' : null }
   })
 }
 
@@ -121,7 +122,7 @@ export function seed(now = Date.now()): Db {
       { id: 'sales', owner: JORDAN, status: 'on', version: 3, plan: sales, style: 'offered', edits: 3, standing: null, stopped: null, shares: [{ person: PRIYA, role: 'approver' }, { person: SAM, role: 'viewer' }] },
       { id: 'inv', owner: JORDAN, status: 'on', version: 1, plan: inv, style: 'none', edits: 2, standing: null, stopped: null, shares: [{ person: RAVI, role: 'approver' }] },
       { id: 'stock', owner: JORDAN, status: 'on', version: 1, plan: stock, style: 'none', edits: 0, standing: null, stopped: null, shares: [] },
-      { id: 'sup', owner: JORDAN, status: 'stopped', version: 2, plan: sup, style: 'none', edits: 0, standing: { to: 'Support team (5)', until: new Date(now + 13 * DAY).toISOString() }, shares: [{ person: ANA, role: 'viewer' }], stopped: { code: 'source_missing', message: "Couldn't find the 'Support tickets 2026' sheet. It may have been renamed.", detail: 'sheet_not_found · source=Company Drive · path=/Support/Support tickets 2026', attempts: [ago(3 * HOUR), ago(3 * HOUR - 5 * MIN), ago(3 * HOUR - 15 * MIN)], connection_id: null } },
+      { id: 'sup', owner: JORDAN, status: 'stopped', version: 2, plan: sup, style: 'none', edits: 0, standing: { to: 'Support team (5)', until: new Date(now + 13 * DAY).toISOString() }, shares: [{ person: ANA, role: 'viewer' }], stopped: { code: 'source_missing', message: "Couldn't find the 'Support tickets 2026' sheet. It may have been renamed.", detail: 'sheet_not_found · source=Company Drive · path=/Support/Support tickets 2026', attempts: [ago(3 * HOUR), ago(3 * HOUR - 5 * MIN), ago(3 * HOUR - 15 * MIN)], connection_id: null, suggested_source_id: 's-tickets' } },
     ],
     versions: {
       sales: [version(3, 13, 'Now it will write a short summary', sales), version(2, 27, 'Moved to 09:00', { ...sales, write: 'Write one line' }), version(1, 52, 'First version', { ...sales, write: 'Write one line', schedule: at(['mon'], '08:00') })],

@@ -1,0 +1,38 @@
+/* Where the person is. Pages have short names inside the app and real addresses outside it. */
+import { useSyncExternalStore } from 'react'
+import { isSettings } from './settings'
+
+/** The one-file demo opens from disk or inside a frame, where only the part after # may change. */
+const HASH = import.meta.env.MODE === 'demo'
+const PATHS: Record<string, string> = { home: '/', approvals: '/inbox', templates: '/library', guide: '/guide', components: '/components' }
+const KINDS: Record<string, string> = { agent: '/agents/', draft: '/drafts/', connect: '/connect/' }
+
+export function pathOf(r: string): string {
+  const [, kind, id] = /^(agent|draft|connect)-(.+)$/.exec(r) ?? []
+  return kind ? KINDS[kind] + encodeURIComponent(id) : isSettings(r) ? `/settings/${r}` : (PATHS[r] ?? '/')
+}
+export function keyOf(path: string): string {
+  const p = path.replace(/[?#].*$/, '').replace(/(.)\/+$/, '$1') || '/', fixed = Object.entries(PATHS).find(([, v]) => v === p)
+  if (fixed) return fixed[0]
+  const [, kind, id] = /^\/(agents|drafts|connect)\/([^/]+)$/.exec(p) ?? []
+  try { if (kind) return `${{ agents: 'agent', drafts: 'draft', connect: 'connect' }[kind]}-${decodeURIComponent(id)}` } catch { return 'lost' }
+  const page = /^\/settings(?:\/([\w-]+))?$/.exec(p)
+  return page ? (!page[1] ? 'preferences' : isSettings(page[1]) ? page[1] : 'lost') : 'lost'
+}
+
+const inPage = typeof location !== 'undefined', subs = new Set<() => void>()
+const full = () => (!inPage ? '/' : HASH ? location.hash.slice(1) || '/' : location.pathname + location.search)
+export const route = () => keyOf(full())
+export const search = () => new URLSearchParams(full().split('?')[1] ?? '')
+const changed = () => subs.forEach((f) => f())
+/** Opens an address of this app. Anything else is a real page load. */
+export function open(path: string, replace = false) {
+  if (!inPage) return
+  if (!path.startsWith('/')) return location.assign(path)
+  if (path === full()) return
+  if (HASH) { if (replace) history.replaceState(null, '', '#' + path); else location.hash = path } else history[replace ? 'replaceState' : 'pushState'](null, '', path)
+  changed()
+}
+export const go = (r: string, replace = false) => open(pathOf(r), replace)
+if (inPage) { addEventListener('popstate', changed); addEventListener('hashchange', changed) }
+export const useRoute = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), route)

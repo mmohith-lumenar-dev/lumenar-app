@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { src, toText, when } from '../model/logic'
-import type { Core } from '../model/types'
+import type { Job } from '../model/plan'
 import { cx } from '../ui'
 import { StarShape } from './Brand'
 import type { Gate, GateKind } from './status'
@@ -40,13 +39,13 @@ const Stop = ({ children, sub, wide, tone }: { children: ReactNode; sub?: ReactN
 )
 const Choose = () => <span className="text-wait">You choose</span>
 
-type P = { gate: Gate; d: Pick<Core, 'day' | 'time' | 'source' | 'write' | 'team' | 'extra' | 'sends'>; play?: 'arrive' | 'pass'; quiet?: boolean }
+type P = { gate: Gate; job: Job; play?: 'arrive' | 'pass'; quiet?: boolean }
 /** One job as a line, from left to right. The star is the agent. It gets past the gate only when someone says yes. `quiet` leaves out the line underneath. */
-export function GateLine({ gate, d, play, quiet }: P) {
-  const k = gate.kind, look = LOOK[k], at = play !== 'arrive' ? look.at : look.door === 'open' ? 'out' : 'bay', held = src(d.source).held.length, out = k !== 'none', gone = k === 'sent'
-  const to = !out ? 'You, in Lumenar' : d.team ? toText(d) : null, near = out && d.team && d.extra.length ? `${d.team} + ${d.extra.length} more` : to
+export function GateLine({ gate, job, play, quiet }: P) {
+  const k = gate.kind, look = LOOK[k], at = play !== 'arrive' ? look.at : look.door === 'open' ? 'out' : 'bay', held = job.held, out = k !== 'none', gone = k === 'sent'
+  const to = out ? job.to : 'You, in Lumenar', near = out ? job.near : to
   const heldSay = held > 0 && `${held} column${held > 1 ? 's' : ''} held back`
-  const words = `${when(d)}. Reads ${d.source ?? 'data you choose'}${heldSay ? `, with ${heldSay}` : ''}. ${d.write}. ${out ? `Gate: ${gate.note}. Then ${to ?? 'people you choose'}.` : 'Shown to you, in Lumenar. Nothing goes out.'}`
+  const words = `${job.when}. Reads ${job.source ?? 'data you choose'}${heldSay ? `, with ${heldSay}` : ''}. ${job.write}. ${out ? `Gate: ${gate.note}. Then ${to ?? 'people you choose'}.` : 'Shown to you, in Lumenar. Nothing goes out.'}`
   const ink = look.off ? 'bg-control' : 'bg-agent'
   return (
     <figure role="img" aria-label={words} className="gate">
@@ -57,9 +56,9 @@ export function GateLine({ gate, d, play, quiet }: P) {
         {out && <span className={cx('absolute top-[8px] size-[7px] rounded-full', gone ? 'bg-agent' : 'border-[1.5px] border-control')} style={{ left: 'var(--out)' }} />}
         {out && <span className="absolute top-0" style={{ left: 'var(--door)' }}><Posts door={look.door} /></span>}
         <span className={cx('gate-star absolute top-[2px] z-1 flex', look.off ? 'text-control' : 'text-agent')} data-at={at} data-play={play}><StarShape size={20} /></span>
-        <Stop sub={d.day && d.time}>{d.day ? (d.day === 'Every weekday' ? 'Weekdays' : d.day) : <Choose />}</Stop>
-        <Stop>{d.source ?? <Choose />}</Stop>
-        <Stop wide>{short(d.write)}</Stop>
+        <Stop sub={job.day && job.time}>{job.day ?? <Choose />}</Stop>
+        <Stop>{job.source ?? <Choose />}</Stop>
+        <Stop wide>{short(job.write)}</Stop>
         {out && <Stop tone={look.tone}>{look.word}</Stop>}
         <Stop tone={out && !gone ? 'text-muted' : undefined}>{near ?? <Choose />}</Stop>
       </div>

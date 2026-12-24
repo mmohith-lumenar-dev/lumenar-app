@@ -1,8 +1,7 @@
 import { Check, ChevronDown, Compass, Search } from 'lucide-react'
 import { useState } from 'react'
 import { GUIDE, type Topic } from '../../model/guide'
-import { act, canAdvance, isAdmin, useStore } from '../../model/store'
-import type { State } from '../../model/types'
+import { type State, act, canAdvance, isAdmin, useStore } from '../../model/store'
 import { Page, PageHead } from '../../parts/Page'
 import { Button, Empty, List, SearchBox, Section } from '../../ui'
 

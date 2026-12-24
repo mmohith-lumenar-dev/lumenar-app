@@ -760,17 +760,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/keys": {
+    "/inferstack/stats": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** API keys, never their secrets */
+        /** Totals since the gateway began recording. Admins only */
+        get: operations["getStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inferstack/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest model calls, newest first. Admins only */
+        get: operations["listCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inferstack/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which engines answer. Members may read it, so the app can explain a wait */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inferstack/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each engine is */
+        get: operations["listModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inferstack/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** API keys, never their secrets. Admins only */
         get: operations["listKeys"];
         put?: never;
-        /** Make a key. The secret is in this answer and nowhere else */
+        /** Make a key. The page shows the secret once and does not keep it. Admins only */
         post: operations["createKey"];
         delete?: never;
         options?: never;
@@ -778,7 +846,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/keys/{id}": {
+    "/inferstack/keys/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -790,62 +858,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Stop a key working at once. It stays in the list as revoked */
+        /** Stop a key working. Admins only */
         delete: operations["revokeKey"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/platform/usage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Cost and cache use over a period
-         * @description Totals and the split by engine come from the gateway's stats. The split by day and by agent has to be summed from the ledger.
-         */
-        get: operations["getUsage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/platform/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** One row per model call, newest first */
-        get: operations["listLedger"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/platform/engines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Which models are there, and whether they answer. Members may read it, so the app can explain a wait */
-        get: operations["getEngines"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1141,6 +1155,8 @@ export interface components {
                 detail: string;
                 attempts: string[];
                 connection_id: string | null;
+                /** @description With source_missing: the same file under a new name, found by its id and not by its name */
+                suggested_source_id: string | null;
             };
             shares: {
                 person: components["schemas"]["PersonRef"];
@@ -1179,9 +1195,9 @@ export interface components {
             questions: ("schedule" | "source_id" | "recipients")[];
             /** @description Why it can't be tested yet, one sentence each */
             blockers: string[];
-            check?: components["schemas"]["Check"];
+            check: components["schemas"]["Check"];
             /** @description Compared with the running version */
-            changes?: string[];
+            changes: string[];
             /** @description An example from past data */
             preview: string | null;
             test: null | {
@@ -1473,64 +1489,81 @@ export interface components {
             /** Format: date-time */
             revoked_at: string | null;
         };
-        UsageSum: {
-            requests: number;
-            cost_usd: number;
-            reference_cost_usd: number;
-            cache_hit_ratio: number;
-        };
-        Usage: {
-            totals: components["schemas"]["UsageSum"] & {
-                savings_usd: number;
-                avg_latency_ms: number;
-                errors: number;
+        GatewayStats: {
+            totals: {
+                requests?: number;
+                sessions?: number;
+                cost_usd?: number;
+                reference_cost_usd?: number;
+                savings_usd?: number;
+                cache_hit_ratio?: number;
+                avg_latency_ms?: number;
+                errors?: number;
             };
-            by_day: (components["schemas"]["UsageSum"] & {
-                /** Format: date */
-                day: string;
-            })[];
-            by_engine: (components["schemas"]["UsageSum"] & {
-                engine: string;
-            })[];
-            by_agent: (components["schemas"]["UsageSum"] & {
-                /** @description Null for calls made with an API key */
-                agent_id: string | null;
-                name: string;
-                budget_usd: number | null;
-            })[];
+            by_engine?: {
+                [key: string]: unknown;
+            }[];
+            recent?: components["schemas"]["GatewayCall"][];
         };
-        LedgerRow: components["schemas"]["EngineUse"] & {
-            id: string;
-            /** Format: date-time */
-            created_at: string;
+        GatewayCall: {
+            /** @description Unix seconds */
+            ts?: number;
             /** @example agent:ag_123 */
-            session_id: string;
-            /** @enum {string} */
-            status: "ok" | "error";
-            error: string | null;
+            session_id?: string;
+            engine?: string;
+            task?: string | null;
+            policy?: string | null;
+            /** @description ok, or what went wrong */
+            status?: string;
+            failover?: string | null;
+            /** @description Not seen in the ledger yet. Shown when it is there */
+            route?: string | null;
+            prompt_n?: number;
+            cache_n?: number;
+            predicted_n?: number;
+            ttft_ms?: number;
+            latency_ms?: number;
+            cost_usd?: number;
+            reference_cost_usd?: number;
         };
-        Engine: {
-            name: string;
-            /**
-             * @example cheap
-             * @example strong
-             */
-            tier: string;
-            model: string;
-            /** @enum {string} */
-            state: "up" | "starting" | "down";
-            error: string | null;
-            /** @description Tokens */
-            context: number | null;
-            precision: string | null;
-            hourly_cost_usd: number | null;
+        GatewayHealth: {
+            /** @example ok */
+            status: string;
+            version?: string;
+            uptime_s?: number;
+            engines?: {
+                [key: string]: {
+                    up?: boolean;
+                    url?: string;
+                    model?: string;
+                    tier?: string;
+                    error?: string | null;
+                };
+            };
         };
-        Engines: {
-            /** @enum {string} */
-            status: "ok" | "degraded" | "down";
-            version: string;
-            uptime_s: number;
-            data: components["schemas"]["Engine"][];
+        GatewayModels: {
+            data: {
+                id: string;
+                inferstack?: {
+                    /** @example session_aware_router */
+                    kind?: string;
+                    default_policy?: string;
+                    engine?: string;
+                    tier?: string;
+                    architecture?: string;
+                    precision?: string;
+                    ctx?: number;
+                    hourly_cost_usd?: number;
+                    model_sha256?: string;
+                    eval?: {
+                        suite: string;
+                        score: number;
+                        total: number;
+                        checksum?: string;
+                        ts?: number;
+                    };
+                };
+            }[];
         };
     };
     responses: {
@@ -2837,6 +2870,94 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
+    getStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayStats"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listCalls: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GatewayCall"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayHealth"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayModels"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
     listKeys: {
         parameters: {
             query?: never;
@@ -2877,7 +2998,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created. Sent with Cache-Control: no-store */
+            /** @description Created */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -2909,82 +3030,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            "4XX": components["responses"]["Error"];
-        };
-    };
-    getUsage: {
-        parameters: {
-            query?: {
-                days?: 7 | 30 | 90;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Usage"];
-                };
-            };
-            "4XX": components["responses"]["Error"];
-        };
-    };
-    listLedger: {
-        parameters: {
-            query?: {
-                engine?: string;
-                session_id?: string;
-                /** @description Only calls that failed */
-                failed?: boolean;
-                /** @description next_cursor from the page before */
-                cursor?: components["parameters"]["Cursor"];
-                limit?: components["parameters"]["Limit"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["LedgerRow"][];
-                        next_cursor: string | null;
-                    };
-                };
-            };
-            "4XX": components["responses"]["Error"];
-        };
-    };
-    getEngines: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Engines"];
-                };
             };
             "4XX": components["responses"]["Error"];
         };

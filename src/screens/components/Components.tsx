@@ -1,9 +1,12 @@
 import { Bell, CircleAlert, Clock, Inbox, Plus, Settings2, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { APPS, ROLES, SOURCES, SRC, TPL, seed } from '../../model/data'
-import { makeDraft, sendCheck, triesFor } from '../../model/logic'
-import { act, useStore } from '../../model/store'
-import type { Agent } from '../../model/types'
+import type { Schemas } from '../../api/client'
+import type { Engine } from '../../api/inferstack'
+import { ENGINES, seed } from '../../mock/seed'
+import { type Job, jobOf } from '../../model/plan'
+import { practiceDraft, practiceWorld } from '../../model/practice'
+import { checkPeople } from '../../model/rules'
+import { type State, Store, act, go, useUi } from '../../model/store'
 import { AccessEditor } from '../../parts/AccessEditor'
 import { AddDialog } from '../../parts/AddDialog'
 import { AgentMark } from '../../parts/AgentMark'
@@ -26,8 +29,8 @@ import { GUIDE } from '../../model/guide'
 import { AuthCard } from '../auth/AuthHandoff'
 import { TopicRow } from '../guide/Guide'
 import { AgentHeader } from '../agent/AgentHeader'
-import { ExceptionForm, StopAsking, StyleOffer } from '../agent/AgentSettings'
-import { RunList } from '../agent/Runs'
+import { CostLimit, ExceptionForm, StopAsking, StyleOffer } from '../agent/AgentSettings'
+import { RunList, ServedFacts, attemptsWords } from '../agent/Runs'
 import { ShareList } from '../agent/ShareList'
 import { VersionList } from '../agent/Versions'
 import { AdvancedPanel } from '../builder/AdvancedPanel'
@@ -45,25 +48,37 @@ import { GroupReview } from '../inbox/GroupReview'
 import { InboxList } from '../inbox/InboxList'
 import { ConnectRequest, ExceptionRequest, StoppedCard } from '../inbox/RequestCard'
 import { TemplateRow } from '../library/Library'
-import { HealthRow, LogTable, Meter, MonthSummary } from '../settings/Activity'
+import { LogTable } from '../settings/Activity'
+import { EngineRow, RoutingList } from '../settings/platform/Engines'
+import { KeyTable, SecretBox } from '../settings/platform/Keys'
+import { CallTable } from '../settings/platform/Requests'
+import { CostByAgent, TotalFigures } from '../settings/platform/Usage'
+import { callFrom } from '../../api/inferstack'
 import { LimitRow, PauseAll, PolicyRow, RequestCard, RuleRow, RuleTester } from '../settings/Safety'
-import { HardwareLine, InviteBar, ModelRow, PeopleTable, SetupList } from '../settings/Setup'
+import { InviteBar, PeopleTable, SetupList } from '../settings/Setup'
 import { ConnectionRow } from '../settings/Connections'
 import { NotifyGrid, ThemePicker } from '../settings/You'
-import { SignInCard } from '../signin/SignIn'
+import { SignInCard, WelcomeCard } from '../signin/SignIn'
 
 /* Sample data only. Nothing on this page changes the app. */
 const no = () => {}
 const ASKS: Gate = { kind: 'asks', note: 'Stops here for a yes' }
 const GATES: Gate[] = [ASKS, { kind: 'waiting', note: 'Waiting for a yes' }, { kind: 'opening', note: 'Sending soon. You can undo' }, { kind: 'sent', note: 'Yes from Priya Nair' }, { kind: 'unsent', note: 'Not sent' }, { kind: 'allowed', note: 'Already allowed until 3 Jan' }, { kind: 'blocked', note: 'Blocked by a company rule' }, { kind: 'paused', note: 'Paused. Nothing goes out' }, { kind: 'stopped', note: 'Stopped. Nothing goes out' }, { kind: 'test', note: 'Shut during a test' }, { kind: 'none', note: 'Shown to you, in Lumenar' }]
-const S = seed(), [sales, inv, , sup] = S.agents, [a1, a2, a3] = S.approvals
-const said = makeDraft('Every Monday at 9, summarise sales from the Sales 2026 sheet and email it to my team', 'x'), full = { ...said, team: 'Sales team (8)' }
-const tries = triesFor(full).map((t) => ({ n: t.n, text: t.t }))
-const timeout = { remind: '2 hours', backup: 'Ravi Menon', expire: '1 working day' }
+const soon = async () => {}
+const db = seed(), world = practiceWorld('plan'), { apps: APPS, sources: SOURCES } = world, W = { ...world, me: db.me, workspace: db.workspace }
+const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Schemas['Agent'] => ({ ...a, my_role: 'owner', next_run_at: new Date(Date.now() + 864e5).toISOString(), check: checkPeople(W, a.plan.recipients), waiting_approval_id: null, standing_yes: null, spent_usd: [0.021, 0.034, 0.008, 5.02][i], reference_spent_usd: [0.09, 0.12, 0.03, 9.4][i] }))
+const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)!.plan.name, check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group] = approvals
+const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
+const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines } }
+function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {} } }
+const sales = agents[0], sup = agents[3], tested = practiceDraft('test'), said = practiceDraft('plan').plan, full = tested.plan, job: Job = jobOf(W, full), test = tested.test!
+const running = { ...test, status: 'running' as const, runs: test.runs.map((r, i) => ({ ...r, status: (['done', 'running', 'queued'] as const)[i], output: i ? null : r.output })) }
+const stopped = { msg: sup.stopped!.message, tries: attemptsWords(sup.stopped!.attempts), tech: sup.stopped!.detail }
+const timeout = { remind: '2 hours', backup: 'Ravi Menon', expire: '8 hours of work time' }
 const cardActs = { onSend: no, onSendEdited: no, onReject: no, onSendRest: no, onSaw: no, onPhone: no, onRule: no }
-const headActs = { onPause: no, onResume: no, onChange: no, onAdvanced: no, onRunNow: no, onFix: no }
+const headActs = { mayEdit: true, onPause: no, onResume: no, onChange: no, onAdvanced: no, onRunNow: no, onFix: no, onDelete: no }
 
-const card = (p: Partial<ConnectionCardProps>): ConnectionCardProps => ({ app: APPS[0], why: 'To read the Sales 2026 sheet', state: 'ok', owner: 'Company account', tools: ['Read sheets'], allowed: ['Read sheets', 'Find files'], need: ['Read sheets'], rule: (t) => (t.rule === 'del' ? 'block' : t.does === 'change' ? 'ask' : 'free'), mayConnect: true, mayManage: true, onConnect: no, onReconnect: no, onAsk: no, onTools: no, ...p })
+const card = (p: Partial<ConnectionCardProps>): ConnectionCardProps => ({ app: APPS[0], why: 'To read the Sales 2026 sheet', state: 'ok', owner: 'Company account', tools: ['Read sheets'], allowed: ['Read sheets', 'Find files'], need: ['Read sheets'], mayConnect: true, mayManage: true, onConnect: no, onReconnect: no, onAsk: no, onTools: no, ...p })
 const Show = ({ name, children, wide, tall }: { name: string; children: ReactNode; wide?: boolean; tall?: number }) => (
   <figure className={`grid min-w-0 content-start gap-2 ${wide ? 'lg:col-span-2' : ''}`}>
     <figcaption className="font-mono text-xs text-muted">{name}</figcaption>
@@ -110,62 +125,61 @@ function Windows() {
   const [w, setW] = useState<'connect' | 'add' | 'off' | null>(null), shut = () => setW(null)
   return <>
     <div className="flex flex-wrap gap-2"><Button onClick={() => setW('connect')}>ConnectDialog</Button><Button onClick={() => setW('add')}>AddDialog</Button><Button onClick={() => setW('off')}>DisconnectDialog</Button></div>
-    {w === 'connect' && <ConnectDialog app={APPS[3]} me={S.me} owners={['company', S.me]} need={['Read leads']} max={APPS[3].tools.map((t) => t.n)} canAsk={false} onClose={shut} onGo={shut} onAsk={shut} />}
-    {w === 'add' && <AddDialog admin offers={APPS.map((app, i) => ({ app, state: (['added', 'ready', 'connect', 'ask', 'asked', 'approve'] as const)[i % 6] }))} blocked={() => []} onClose={shut} onPick={shut} onAsk={shut} onApprove={shut} />}
+    {w === 'connect' && <ConnectDialog app={APPS[3]} owners={['me', 'company']} need={['Read leads']} max={APPS[3].tools.map((t) => t.name)} canAsk={false} onClose={shut} onGo={shut} onAsk={shut} />}
+    {w === 'add' && <AddDialog admin offers={APPS.map((app, i) => ({ app, state: (['added', 'ready', 'connect', 'ask', 'asked', 'approve'] as const)[i % 6] }))} blocked={() => []} onClose={shut} onPick={shut} onAsk={shut} onApprove={shut} onInspect={async () => APPS[10]} />}
     {w === 'off' && <DisconnectDialog title="Disconnect Company Drive?" action="Disconnect" agents={['Monday sales brief', 'Weekly stock check']} onClose={shut} onGo={shut} />}
   </>
 }
 
 export function Components() {
-  const s = useStore(), [until] = useState(() => Date.now() + 20_000), [theme, setTheme] = useState(s.theme)
-  const agent = (p: Partial<Agent>) => ({ ...sales, ...p })
+  const { theme: now } = useUi(), [until] = useState(() => Date.now() + 20_000), [theme, setTheme] = useState(now), starts = startsFor(sample)
   const items = [{ key: 'a:1', kind: 'yes' as const, title: 'Email this summary to 8 people?', agent: 'Monday sales brief', why: 'Priya Nair and Sam Patel have never received this before.', wait: '20 min' }, { key: 'f:1', kind: 'stopped' as const, title: 'It stopped. Nothing was sent.', agent: 'Daily support digest', why: "Couldn't find the sheet." }, { key: 'e:1', kind: 'request' as const, title: 'Sam Patel asks to use held-back data', agent: 'Payroll check' }]
-  const groups = ['Basics', 'Shell', 'Gate', 'Home', 'Builder', 'Inbox', 'Agent', 'Connections', 'Guide', 'Library', 'Settings', 'Sign-in']
+  const groups = ['Basics', 'Shell', 'Gate', 'Home', 'Builder', 'Inbox', 'Agent', 'Connections', 'Guide', 'Library', 'Settings', 'Platform', 'Sign-in']
   return (
-    <div className="h-dvh overflow-y-auto bg-chrome">
+    <Store.Provider value={sample}><div className="h-dvh overflow-y-auto bg-chrome">
       <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-chrome px-6 py-3">
         <h1 className="text-read">Components</h1>
         <nav aria-label="Groups" className="flex flex-1 gap-1 overflow-x-auto">{groups.map((g) => <Button key={g} size="sm" look="quiet" onClick={() => document.getElementById('c-' + g.toLowerCase())?.scrollIntoView()}>{g}</Button>)}</nav>
-        <ThemePicker value={s.theme} onChange={(t) => act.patch((x) => { x.theme = t })} /><a href="#home" className="text-sm underline underline-offset-3">Back to the app</a>
+        <ThemePicker value={now} onChange={(t) => act.look((u) => { u.theme = t })} /><Button size="sm" onClick={() => go('home')}>Back to the app</Button>
       </header>
       <main className="mx-auto grid max-w-6xl gap-16 px-6 py-12">
         <Basics />
         <Group title="Shell">
           <Show name="Brand"><Row><Star size={32} /><Wordmark height={14} /><StarShape size={32} className="text-agent" /><DarkBar /></Row></Show>
           <Show name="AgentMark · one shape per status"><Row>{(Object.keys(statusWord) as Status[]).map((x) => <span key={x} className="inline-flex items-center gap-2"><AgentMark status={x} named={false} />{statusWord[x]}</span>)}</Row></Show>
-          <Show name="Sidebar, ServerStatus" tall={440}><Sidebar at="agent-2" agents={[{ id: '1', name: 'Daily support digest', status: 'stopped' }, { id: '2', name: 'Monday sales brief', status: 'waiting' }, { id: '3', name: 'Weekly stock check', status: 'live' }, { id: '4', name: 'Friday cash summary', status: 'paused' }]} inbox={6} me="Jordan Lee" viewAs="admin" theme="System" onNew={no} onGo={no} onViewAs={no} onTheme={no} onSignOut={no} server={<ServerStatus paused={false} gpu={S.gpu} next="Weekly stock check, Friday at 15:00." admin onHealth={no} onPause={no} />} /></Show>
+          <Show name="Sidebar, ServerStatus" tall={440}><Sidebar at="agent-2" agents={[{ id: '1', name: 'Daily support digest', status: 'stopped' }, { id: '2', name: 'Monday sales brief', status: 'waiting' }, { id: '3', name: 'Weekly stock check', status: 'live' }, { id: '4', name: 'Friday cash summary', status: 'paused' }]} inbox={6} me="Jordan Lee" role="admin" drafts={[{ id: 'd', name: 'Leads digest' }]} theme="System" onNew={no} onGo={no} onViewAs={no} onTheme={no} onSignOut={no} server={<ServerStatus paused={false} engines={engines} next="Weekly stock check, Friday at 15:00." admin onEngines={no} onPause={no} />} /></Show>
           <div className="grid content-start gap-6"><Show name="TabStrip"><TabStrip at="2" onGo={no} onClose={no} tabs={[{ id: '1', label: 'Daily support digest', status: 'stopped' }, { id: '2', label: 'Monday sales brief', status: 'live' }, { id: 'approvals', label: 'Inbox' }]} /></Show><Show name="UndoBar"><UndoBar label="email to Sales team (8)" until={until} onUndo={no} onSend={no} /></Show></div>
         </Group>
         <Group title="Gate">
-          {GATES.map((g) => <Show key={g.kind} name={`GateLine · ${g.kind}`}><GateLine gate={g} d={{ ...full, sends: g.kind !== 'none' }} /></Show>)}
-          <Show name="GateLine · parts still to choose"><GateLine gate={ASKS} d={{ ...said, day: null }} /></Show>
+          {GATES.map((g) => <Show key={g.kind} name={`GateLine · ${g.kind}`}><GateLine gate={g} job={{ ...job, sends: g.kind !== 'none' }} /></Show>)}
+          <Show name="GateLine · parts still to choose"><GateLine gate={ASKS} job={{ ...job, day: null, when: 'No day chosen yet', to: null, near: null }} /></Show>
           <Show name="GateRow · inside lists" wide><ol className="grid gap-4">{GATES.slice(0, 7).map((g) => <GateRow key={g.kind} gate={g} />)}</ol></Show>
         </Group>
         <Group title="Home">
-          <Show name="Composer, StartingPoints" wide><Composer starts={startsFor('')} all={startsFor('')} onSubmit={no} /></Show>
+          <Show name="Composer, StartingPoints" wide><Composer starts={starts.slice(0, 3)} all={starts} onSubmit={soon} /></Show>
           <Show name="NeedsYou"><NeedsYou items={items} onOpen={no} /></Show>
         </Group>
         <Group title="Builder">
-          <Show name="PlanChip · you said, our guess, choose, open"><Row><PlanChip k="day" text="Monday" state="said" onOpen={no} /><PlanChip k="time" text="09:00" state="guess" onOpen={no} /><PlanChip k="team" text={null} state="choose" onOpen={no} /><PlanChip k="day" text="Monday" state="said" open onOpen={no} /></Row></Show>
-          <Show name="ChangeBox"><ChangeBox hint='"make it Tuesdays and add Priya"' onSay={() => false} /></Show>
-          <Show name="PlanList · editable"><PlanList d={{ ...said, extra: ['Priya'] }} gate={ASKS} onOpen={no} onDrop={no} /></Show>
-          <Show name="PlanList · read only, customised"><PlanList d={{ ...full, instr: 'x', custom: { instr: 'Ravi Menon', onlyIf: 'Ravi Menon' }, onlyIf: { f: 'rows', op: 'more than', v: 0 } }} gate={ASKS} /></Show>
+          <Show name="PlanChip · you said, our guess, choose, open"><Row><PlanChip k="schedule" text="Monday" state="said" onOpen={no} /><PlanChip k="schedule" text="09:00" state="guess" onOpen={no} /><PlanChip k="recipients" text={null} state="choose" onOpen={no} /><PlanChip k="schedule" text="Monday" state="said" open onOpen={no} /></Row></Show>
+          <Show name="ChangeBox"><ChangeBox hint='"make it Tuesdays and add Priya"' onSay={async () => false} /></Show>
+          <Show name="PlanList · editable"><PlanList w={W} plan={{ ...said, recipients: { team_id: null, extra: ['priya.nair@company.com'] } }} guessed={['source_id', 'write']} gate={ASKS} onOpen={no} onDrop={no} /></Show>
+          <Show name="PlanList · read only, customised"><PlanList w={W} plan={{ ...full, instructions: 'x', customised_by: { instructions: 'Ravi Menon', only_if: 'Ravi Menon' }, only_if: { field: 'rows', op: 'gt', value: 0 } }} gate={ASKS} /></Show>
           <Show name="QuestionDock" tall={400}><div className="flex-1" /><QuestionDock title="Who should get it?" left={2} more value={null} onAnswer={no} onSkip={no} onBack={no} onUnsure={{ label: "I'm not sure, just me for now", run: no }} options={[{ v: '1', l: 'Sales team (8)' }, { v: '2', l: 'Support team (5)' }, { v: '3', l: 'Each customer', d: 'People outside your company' }]} /></Show>
-          <Show name="SchedulePicker" tall={400}><div className="flex-1" /><SchedulePicker title="When should it run?" left={1} more={false} day="Monday" time="09:00" onAnswer={no} onSkip={no} /></Show>
-          <Show name="MessagePreview"><MessagePreview to={full} subject="Monday sales brief" body={SRC[SOURCES[0]].past[0]} note="An example from last week's data. Nothing has been sent." /></Show>
-          <Show name="MessagePreview · nothing chosen yet"><MessagePreview to={{ team: null, extra: [] }} subject="Weekly numbers brief" body={null} /></Show>
-          <Show name="TestTimeline · running"><TestTimeline source={SRC[SOURCES[0]]} sourceName={SOURCES[0]} tries={tries} done={1} cases={[]} odd={null} onOdd={no} askOdd /></Show>
-          <Show name="TestTimeline · done, with the odd case"><TestTimeline source={SRC[SOURCES[0]]} sourceName={SOURCES[0]} tries={tries} done={3} cases={[{ n: 'A refund', e: 'Leave it out of the total' }]} odd={null} onOdd={no} askOdd /></Show>
-          <Show name="AdvancedPanel" tall={460}><AdvancedPanel d={full} models={S.models} send="Ask" onClose={no} onSet={no} onAddCase={no} onDropCase={no} /></Show>
-          <Show name="FixCard"><FixCard {...sup.fail!} suggested="Support tickets (2026)" sources={SOURCES.map((v) => ({ v, l: v, d: `${SRC[v].rows} rows` }))} value="Support tickets (2026)" onChoose={no} /></Show>
+          <Show name="SchedulePicker" tall={400}><div className="flex-1" /><SchedulePicker title="When should it run?" left={1} more={false} value={full.schedule} onAnswer={no} onSkip={no} /></Show>
+          <Show name="MessagePreview"><MessagePreview w={W} to={full.recipients} subject="Monday sales brief" body={tested.preview} note="An example from last week's data. Nothing has been sent." /></Show>
+          <Show name="MessagePreview · nothing chosen yet"><MessagePreview w={W} to={{ team_id: null, extra: [] }} subject="Weekly numbers brief" body={null} /></Show>
+          <Show name="TestTimeline · running"><TestTimeline source={SOURCES[0]} test={running} cases={[]} odd={null} onOdd={no} askOdd /></Show>
+          <Show name="TestTimeline · done, with the odd case"><TestTimeline source={SOURCES[0]} test={test} cases={[{ name: 'A refund', expect: 'Leave it out of the total' }]} odd={null} onOdd={no} askOdd /></Show>
+          <Show name="AdvancedPanel" tall={460}><AdvancedPanel w={W} plan={full} engines={engines} blocked={null} onClose={no} onEdit={no} onCompare={async () => []} /></Show>
+          <Show name="FixCard"><FixCard {...stopped} suggested="s-tickets" sources={SOURCES.map((x) => ({ v: x.id, l: x.name, d: `${x.rows} rows` }))} value="s-tickets" onChoose={no} /></Show>
         </Group>
         <Group title="Inbox">
           <Show name="InboxList" tall={420}><InboxList items={items} done={[]} view="waiting" onView={no} sel="a:1" onSel={no} /></Show>
-          <Show name="ApprovalCard" tall={620}><ApprovalCard p={a1} agent={sales.name} subject={sales.name} source={sales.source!} rows={214} check={sendCheck(S, a1)} admin canAlways timeout={timeout} {...cardActs} /></Show>
-          <Show name="ApprovalCard · blocked by a limit" tall={560}><ApprovalCard p={a3} agent="Weekly stock check" subject="Weekly stock check" source="Stock sheet" rows={310} check={sendCheck(S, a3)} admin canAlways timeout={timeout} {...cardActs} /></Show>
-          <Show name="GroupReview" tall={560}><GroupReview p={a2} agent={inv.name} held={null} onItem={no} onBulk={no} onSaw={no} /></Show>
-          <Show name="StoppedCard" tall={320}><StoppedCard agent={sup.name} {...sup.fail!} onFix={no} onOpen={no} /></Show>
-          <Show name="ExceptionRequest" tall={320}><ExceptionRequest who="Sam Patel" agent="Payroll check" rule="HR: Salary column" why={S.exc[0].why} onDecide={no} /></Show>
+          <Show name="ApprovalCard" tall={620}><ApprovalCard w={W} p={salesAsk} source="Sales 2026 sheet" rows="214" admin canAlways timeout={timeout} {...cardActs} /></Show>
+          <Show name="ApprovalCard · blocked by a limit" tall={560}><ApprovalCard w={W} p={stockAsk} source="Stock sheet" rows="310" admin canAlways timeout={timeout} {...cardActs} /></Show>
+          <Show name="GroupReview" tall={560}><GroupReview p={group} onDecide={no} onSaw={no} /></Show>
+          <Show name="StoppedCard" tall={320}><StoppedCard agent={sup.plan.name} {...stopped} onFix={no} onOpen={no} /></Show>
+          <Show name="ExceptionRequest" tall={320}><ExceptionRequest who="Sam Patel" agent="Payroll check" rule="HR: Salary column" why={db.requests[1].reason} onDecide={no} /></Show>
           <Show name="ConnectRequest · app" tall={330}><ConnectRequest who="Priya Nair" why="a new leads digest" app={APPS[3]} approve={false} blocked={[]} on={[]} onChange={no} onYes={no} onNo={no} /></Show>
           <Show name="ConnectRequest · MCP server" tall={520}><ConnectRequest who="Sam Patel" why="a weekly notes brief" app={APPS[10]} approve blocked={[]} on={['Search pages']} onChange={no} onYes={no} onNo={no} /></Show>
           <Show name="UnusualFacts, WordDiff"><div className="grid gap-4"><UnusualFacts facts={['Priya Nair and Sam Patel have never received this before.']} /><WordDiff before="Two big orders moved to next week." after="One big order moved to next week." /></div></Show>
@@ -174,15 +188,16 @@ export function Components() {
         <Group title="Agent">
           <Show name="AgentHeader · on" wide tall={84}><AgentHeader name="Monday sales brief" status="live" line="Next run Mon 28 Dec at 09:00 · version 3" canAdvance allPaused={false} {...headActs} /></Show>
           <Show name="AgentHeader · stopped" wide tall={84}><AgentHeader name="Daily support digest" status="stopped" line="Nothing was sent · version 2" canAdvance allPaused={false} {...headActs} /></Show>
-          <Show name="RunList"><RunList runs={[...sales.runs, sup.runs[0]]} onOpen={no} first="" /></Show>
-          <Show name="VersionList"><VersionList onRestore={no} rows={sales.versions.map((v, i) => ({ ...v, changes: ['Runs every Monday at 08:00 instead of every Monday at 09:00'], before: 'Sales were up 6% on last week.', after: i === 1 ? 'Sales were up 6% on last week.' : 'Sales up 6%.' }))} /></Show>
-          <Show name="ShareList"><ShareList runsAs="It runs with the company's accounts, whoever opens it." owner="Jordan Lee" share={sales.share} others={['Ravi Menon', 'Ana Costa']} onAdd={no} onRole={no} onRemove={no} onTemplate={no} /></Show>
-          <Show name="StyleOffer, StopAsking, ExceptionForm"><div className="grid gap-6"><StyleOffer state={agent({}).learn} edits={3} onLearn={no} onStop={no} /><StopAsking always={sup.always} onAskAgain={no} /><ExceptionForm onSend={no} /></div></Show>
+          <Show name="RunList"><RunList runs={db.runs.slice(0, 7)} onOpen={no} first="" more={soon} /></Show>
+          <Show name="VersionList"><VersionList onRestore={no} rows={db.versions.sales.map((v, i) => ({ v: v.version, note: v.note, by: v.by.name, when: '11 Dec', changes: ['Runs every Monday at 08:00 instead of every Monday at 09:00'], before: 'Sales were up 6% on last week.', after: i === 1 ? 'Sales were up 6% on last week.' : 'Sales up 6%.' }))} /></Show>
+          <Show name="ShareList"><ShareList runsAs="It runs with the company's accounts, whoever opens it." owner="Jordan Lee" share={sales.shares} others={db.people.slice(1, 3)} onAdd={no} onRole={no} onRemove={no} onTemplate={no} /></Show>
+          <Show name="StyleOffer, StopAsking, CostLimit, ExceptionForm"><div className="grid gap-6"><StyleOffer state="offered" onLearn={no} onStop={no} /><StopAsking to="Support team (5)" until={new Date(Date.now() + 9e8).toISOString()} onAskAgain={no} /><CostLimit spent={1.2} budget={5} onSave={soon} /><ExceptionForm onSend={soon} /></div></Show>
           <Show name="DataSeen" wide><DataSeen source={SOURCES[0]} /></Show>
+          <Show name="ServedFacts" wide><ServedFacts x={{ ...db.runs[0].served!, route: 'escalated:code' }} /></Show>
         </Group>
         <Group title="Connections">
           <Show name="ConnectionCard · every state" wide><ul className="grid gap-3"><ConnectionCard {...card({})} /><ConnectionCard {...card({ app: APPS[3], why: 'To read your leads', state: 'none', tools: [] })} /><ConnectionCard {...card({ app: APPS[3], why: 'To read your leads', state: 'none', asked: true, tools: [] })} /><ConnectionCard {...card({ app: APPS[1], why: 'To send it', state: 'off', owner: 'Your account' })} /><ConnectionCard {...card({ app: APPS[1], why: 'To send it', state: 'less', owner: 'Your account', tools: ['Read messages'] })} /></ul></Show>
-          <Show name="AccessEditor"><AccessEditor app={APPS[0]} on={['Read sheets', 'Edit sheets']} allowed={['Find files', 'Read sheets', 'Edit sheets']} need={['Read sheets']} rule={(t) => (t.rule === 'del' ? 'block' : t.does === 'change' ? 'ask' : 'free')} onChange={no} /></Show>
+          <Show name="AccessEditor"><AccessEditor app={APPS[0]} on={['Read sheets', 'Edit sheets']} allowed={['Find files', 'Read sheets', 'Edit sheets']} need={['Read sheets']} onChange={no} /></Show>
           <div className="grid content-start gap-6"><Show name="StageBar"><StageBar at="test" onGo={no} /></Show><Show name="Windows"><Windows /></Show></div>
           <Show name="ConnectStep · the request didn't say where the data is" wide><ConnectStep needs={[card({ app: APPS[1], why: 'To send it', need: ['Send email'], tools: ['Send email'], allowed: ['Send email'] })]} extras={[]} request="email me the numbers" where={{ value: null, options: [APPS[0], APPS[3]], onPick: no }} said={{ app: 'HubSpot', how: 'cancelled' }} onAdd={no} /></Show>
           <Show name="AuthCard" wide><div><AuthCard app={APPS[3]} owner="company" tools={['Read leads']} onDone={no} /></div></Show>
@@ -191,28 +206,33 @@ export function Components() {
           <Show name="TopicRow, tried, and open"><ul className="-m-4 divide-y divide-line"><TopicRow t={GUIDE[1]} done open={false} onOpen={no} onShow={no} /><TopicRow t={GUIDE[9]} done={false} open onOpen={no} onShow={no} /></ul></Show>
         </Group>
         <Group title="Library">
-          <Show name="TemplateRow, and one from your team" wide><ul className="-m-4 divide-y divide-line">{[TPL[0].items[0], S.teamT[0]].map((t) => <TemplateRow key={t.n} t={t} d={makeDraft(t.r, 'x')} onOpen={no} />)}</ul></Show>
+          <Show name="TemplateRow, and one from your team" wide><ul className="-m-4 divide-y divide-line">{[db.templates[0], db.templates.at(-1)!].map((t) => <TemplateRow key={t.id} t={t} runs="Every Monday at 09:00" source="Sales 2026 sheet" onOpen={no} />)}</ul></Show>
         </Group>
         <Group title="Settings">
           <Show name="ThemePicker"><ThemePicker value={theme} onChange={setTheme} /></Show>
-          <Show name="InviteBar"><InviteBar onInvite={no} /></Show>
-          <Show name="NotifyGrid"><NotifyGrid value={S.notify} onChange={no} /></Show>
-          <Show name="SetupList"><SetupList steps={S.setup.slice(2, 5)} onOpen={no} onDone={no} /></Show>
+          <Show name="InviteBar"><InviteBar onInvite={soon} /></Show>
+          <Show name="NotifyGrid"><NotifyGrid value={db.me.notifications} onChange={no} /></Show>
+          <Show name="SetupList"><SetupList steps={db.workspace.setup.slice(2, 7)} onOpen={no} onDone={no} /></Show>
           <Show name="ConnectionRow · connected, signed out, not connected" wide><ul className="divide-y divide-line"><ConnectionRow app={APPS[0]} tools={['Read sheets']} used={['Monday sales brief']} st="on"></ConnectionRow><ConnectionRow app={APPS[1]} tools={['Send email']} used={[]} st="off"><Button look="main">Reconnect</Button></ConnectionRow><ConnectionRow app={APPS[3]} tools={[]} used={[]} st="none" ask="Priya Nair asked for this, for a new leads digest."><Button look="main">Connect</Button></ConnectionRow></ul></Show>
-          <Show name="HardwareLine, ModelRow"><HardwareLine hw={S.hw} /><ul className="mt-2 divide-y divide-line">{S.models.map((m) => <ModelRow key={m.n} m={m} onChange={no} />)}</ul></Show>
-          <Show name="PeopleTable" wide><PeopleTable people={S.people} me={S.me} onRole={no} /></Show>
-          <Show name="PolicyRow, LimitRow" wide><ul className="divide-y divide-line"><PolicyRow title="Send something" hint="Affects 4 agents." value="Ask" onChange={no} /><PolicyRow title="Delete something" hint="No agent does this yet." value="Block" onChange={no} /><LimitRow title="Too many people at once" hint="No approval gets past this."><Badge>20 people</Badge></LimitRow></ul></Show>
-          <Show name="RuleRow, RuleTester"><ul className="mb-4 divide-y divide-line">{S.rules.slice(0, 2).map((r) => <RuleRow key={r.n} r={r} onChange={no} />)}</ul><RuleTester rules={S.rules} /></Show>
-          <Show name="RequestCard · waiting, decided"><ul className="grid gap-3"><RequestCard x={S.exc[0]} onDecide={no} /><RequestCard x={{ ...S.exc[0], st: 'Declined' }} onDecide={no} /></ul></Show>
+          <Show name="PeopleTable" wide><PeopleTable people={db.people} me={db.me.id} onRole={no} /></Show>
+          <Show name="PolicyRow, LimitRow" wide><ul className="divide-y divide-line"><PolicyRow title="Send something" hint="Affects 4 agents." value="ask" onChange={no} /><PolicyRow title="Delete something" hint="No agent does this yet." value="block" onChange={no} /><LimitRow title="Too many people at once" hint="No approval gets past this."><Badge>20 people</Badge></LimitRow></ul></Show>
+          <Show name="RuleRow, RuleTester"><ul className="mb-4 divide-y divide-line">{db.workspace.rules.slice(1).map((r) => <RuleRow key={r.id} r={r} onChange={no} />)}</ul><RuleTester onTry={async (text) => [{ text, rule: null }, { text: '', rule: 'Personal data' }]} /></Show>
+          <Show name="RequestCard · waiting, decided"><ul className="grid gap-3"><RequestCard x={db.requests[1]} onDecide={no} /><RequestCard x={{ ...db.requests[1], status: 'declined' }} onDecide={no} /></ul></Show>
           <Show name="PauseAll"><PauseAll paused={null} onPause={no} onResume={no} /></Show>
-          <Show name="PauseAll · paused"><PauseAll paused={{ by: 'Jordan Lee', at: 'Dec 22, 09:14', why: 'Checking the stock numbers' }} onPause={no} onResume={no} /></Show>
-          <Show name="LogTable" wide><LogTable rows={S.audit.slice(0, 4)} onOpen={no} /></Show>
-          <Show name="MonthSummary" wide><MonthSummary rows={[{ n: '0', l: 'Sent without a yes' }, { n: '41', l: 'Rows held back' }, { n: '~6 h', l: 'Saved, our estimate' }]} /></Show>
-          <Show name="Meter"><Meter label="GPU 1 use" value={62} /></Show>
-          <Show name="HealthRow"><ul className="divide-y divide-line"><HealthRow name="Company Drive" ok good="Healthy" bad="Not connected" /><HealthRow name="HubSpot" ok={false} good="Healthy" bad="Not connected" /></ul></Show>
+          <Show name="PauseAll · paused"><PauseAll paused={{ by: db.people[0], at: new Date().toISOString(), reason: 'Checking the stock numbers' }} onPause={no} onResume={no} /></Show>
+          <Show name="LogTable" wide><LogTable rows={db.audit.slice(0, 4)} onOpen={no} /></Show>
         </Group>
-        <Group title="Sign-in"><Show name="SignInCard"><div className="flex justify-center py-4"><SignInCard onIn={no} up={{ name: S.me, roles: ROLES, taken: [], onUp: no }} /></div></Show></Group>
+        <Group title="Platform">
+          <Show name="TotalFigures" wide><TotalFigures t={{ requests: 1840, sessions: 212, cost: 0.92, reference: 3.71, saved: 2.79, hit: 0.86, ms: 1340, errors: 4 }} /></Show>
+          <Show name="CostByAgent" wide><CostByAgent agents={agents} onOpen={no} /></Show>
+          <Show name="CallTable" wide><CallTable rows={db.ledger.slice(3, 9).map(callFrom)} from={() => 'Monday sales brief'} onOpen={no} /></Show>
+          <Show name="EngineRow"><ul className="divide-y divide-line">{engines.map((e) => <EngineRow key={e.name} e={e} />)}</ul></Show>
+          <Show name="RoutingList"><RoutingList on={['balanced', 'cost']} onChange={no} /></Show>
+          <Show name="KeyTable" wide><KeyTable keys={db.keys} onRevoke={no} /></Show>
+          <Show name="SecretBox"><SecretBox secret="sk-lmn-sample-0000" /></Show>
+        </Group>
+        <Group title="Sign-in"><Show name="SignInCard"><div className="flex justify-center py-4"><SignInCard onIn={no} onEmail={soon} /></div></Show><Show name="WelcomeCard"><div className="flex justify-center py-4"><WelcomeCard name="Jordan Lee" onDone={no} /></div></Show></Group>
       </main>
-    </div>
+    </div></Store.Provider>
   )
 }

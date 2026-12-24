@@ -1,7 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { applyChange, runDates, when, ZONE } from '../../model/logic'
-import type { Draft } from '../../model/types'
+import { type Day, type Schedule, WEEKDAYS, ZONE, dayWords, readDays, readTime, runDates, when } from '../../model/schedule'
 import { Button, type Choice, ChoiceList, Input, Kbd } from '../../ui'
 
 /** Number keys pick an answer, unless someone is typing in a field. */
@@ -20,7 +19,7 @@ function useNumberKeys(max: number, pick: (i: number) => void) {
   }, [max])
 }
 
-type Frame = { title: string; left: number; more: boolean; onBack?: () => void; onSkip: () => void; onUnsure?: { label: string; run: () => void }; onNext: () => void; ready: boolean; keys: number; children: ReactNode }
+type Frame = { title: string; left: number; more: boolean; onBack?: () => void; onSkip: () => void; onUnsure?: { label: string; run: () => unknown }; onNext: () => unknown; ready: boolean; keys: number; children: ReactNode }
 function DockFrame({ title, left, more, onBack, onSkip, onUnsure, onNext, ready, keys, children }: Frame) {
   const head = useRef<HTMLHeadingElement>(null)
   useEffect(() => { head.current?.focus({ preventScroll: true }) }, [title])
@@ -43,7 +42,7 @@ function DockFrame({ title, left, more, onBack, onSkip, onUnsure, onNext, ready,
 
 type Base = Pick<Frame, 'left' | 'more' | 'onBack' | 'onSkip' | 'onUnsure' | 'title'>
 /** One question at a time, every answer in view. Choosing only selects; Next confirms. */
-export function QuestionDock({ options, value, onAnswer, ...frame }: Base & { options: Choice[]; value: string | null; onAnswer: (v: string) => void }) {
+export function QuestionDock({ options, value, onAnswer, ...frame }: Base & { options: Choice[]; value: string | null; onAnswer: (v: string) => unknown }) {
   const [v, setV] = useState(value)
   useNumberKeys(Math.min(9, options.length), (i) => setV(options[i].v))
   return (
@@ -53,18 +52,22 @@ export function QuestionDock({ options, value, onAnswer, ...frame }: Base & { op
   )
 }
 
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Every weekday']
+const DAYS: { l: string; days: Day[] }[] = [...WEEKDAYS.map((d) => ({ l: dayWords([d])!, days: [d] })), { l: 'Every weekday', days: WEEKDAYS }]
+const same = (a: Day[], b: Day[]) => a.length === b.length && a.every((x) => b.includes(x))
 /** Say it in words or pick it. Either way it is repeated back with the next three dates. */
-export function SchedulePicker({ day, time, onAnswer, ...frame }: Base & { day: string | null; time: string; onAnswer: (day: string, time: string) => void }) {
-  const [d, setD] = useState(day), [t, setT] = useState(time), [words, setWords] = useState(''), [miss, setMiss] = useState(false)
-  useNumberKeys(DAYS.length, (i) => setD(DAYS[i]))
+export function SchedulePicker({ value, onAnswer, ...frame }: Base & { value: Schedule; onAnswer: (s: Schedule) => unknown }) {
+  const [d, setD] = useState(value.days), [t, setT] = useState(value.time), [words, setWords] = useState(''), [miss, setMiss] = useState(false)
+  const now: Schedule = { ...value, days: d, time: t }
+  useNumberKeys(DAYS.length, (i) => setD(DAYS[i].days))
   const read = () => {
-    const probe = { day: d, time: t, extra: [] as string[], from: {} } as unknown as Draft
-    if (!applyChange(probe, /\bat\b/.test(words) ? words : words.replace(/(\d{1,2}(:\d\d)?\s*(am|pm)?)\s*$/i, 'at $1'))) return setMiss(true)
-    setD(probe.day); setT(probe.time); setWords(''); setMiss(false)
+    const days = readDays(words), time = readTime(/\bat\b/.test(words) ? words : words.replace(/(\d{1,2}(:\d\d)?\s*(am|pm)?)\s*$/i, 'at $1'))
+    if (!days && !time) return setMiss(true)
+    if (days) setD(days)
+    if (time) setT(time)
+    setWords(''); setMiss(false)
   }
   return (
-    <DockFrame {...frame} keys={DAYS.length} ready={!!d && !!t} onNext={() => d && onAnswer(d, t)}>
+    <DockFrame {...frame} keys={DAYS.length} ready={d.length > 0 && !!t} onNext={() => onAnswer(now)}>
       <div className="grid gap-3">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (words.trim()) read() }}>
           <Input value={words} onChange={(e) => { setWords(e.target.value); setMiss(false) }} aria-label="Say when, in words" placeholder='Say it, for example "Fridays at 3"' />
@@ -73,13 +76,13 @@ export function SchedulePicker({ day, time, onAnswer, ...frame }: Base & { day: 
         {miss && <p role="alert" className="text-sm text-stop">I couldn't find a day or a time in that. Try "Tuesdays at 10".</p>}
         <div role="radiogroup" aria-label="Day" className="flex flex-wrap gap-2">
           {DAYS.map((x, i) => (
-            <button key={x} type="button" role="radio" aria-checked={d === x} tabIndex={d === x || (!d && !i) ? 0 : -1} onClick={() => setD(x)}
-              onKeyDown={(e) => { const m = /Right|Down/.test(e.key) ? 1 : /Left|Up/.test(e.key) ? -1 : 0; if (m) { e.preventDefault(); const n = (i + m + DAYS.length) % DAYS.length; setD(DAYS[n]); (e.currentTarget.parentElement!.children[n] as HTMLElement).focus() } }}
-              className="tap h-9 rounded-ctl border border-line2 bg-canvas px-3 font-medium press aria-checked:border-main aria-checked:bg-main aria-checked:text-onmain">{x}</button>
+            <button key={x.l} type="button" role="radio" aria-checked={same(d, x.days)} tabIndex={same(d, x.days) || (!DAYS.some((y) => same(d, y.days)) && !i) ? 0 : -1} onClick={() => setD(x.days)}
+              onKeyDown={(e) => { const m = /Right|Down/.test(e.key) ? 1 : /Left|Up/.test(e.key) ? -1 : 0; if (m) { e.preventDefault(); const n = (i + m + DAYS.length) % DAYS.length; setD(DAYS[n].days); (e.currentTarget.parentElement!.children[n] as HTMLElement).focus() } }}
+              className="tap h-9 rounded-ctl border border-line2 bg-canvas px-3 font-medium press aria-checked:border-main aria-checked:bg-main aria-checked:text-onmain">{x.l}</button>
           ))}
           <label className="tap flex h-9 items-center gap-2 rounded-ctl border border-line2 bg-canvas px-3">at<input type="time" value={t} onChange={(e) => setT(e.target.value)} aria-label="Time" className="bg-transparent text-sm outline-none" /></label>
         </div>
-        <p role="status" className="pb-1 text-muted">{d ? <><span className="text-ink">{when({ day: d, time: t })}</span>{ZONE && `, ${ZONE}`}. Next: {runDates({ day: d, time: t }, 3, 1).join(', ')}.</> : 'Pick a day to see the next three dates.'}</p>
+        <p role="status" className="pb-1 text-muted">{d.length ? <><span className="text-ink">{when(now)}</span>{value.timezone !== ZONE && `, ${value.timezone.replaceAll('_', ' ')} time`}. Next: {runDates(now, 3, 1).join(', ')}.</> : 'Pick a day to see the next three dates.'}</p>
       </div>
     </DockFrame>
   )

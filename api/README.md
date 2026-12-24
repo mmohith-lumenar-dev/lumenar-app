@@ -1,7 +1,7 @@
 # The Lumenar app API
 
-`openapi.yaml` is the agreement between the web app and the backend. The app's types are generated from it, so change
-the file first, then the code on either side.
+This is the web app only. The backend is yours. `openapi.yaml` lists every call the screens make and the fields they read,
+so you can see what to connect. If your names or shapes differ, say so: the change is made in `src/api/`, not in the screens.
 
 ## How a request travels
 
@@ -22,14 +22,15 @@ Each operation backed by the gateway has an `x-inferstack` line.
 
 - `confirmed`: the route and fields were read from the published Lumenar Console on 24 December 2026. They have not been
   tried against a running gateway, because it did not answer that day.
-- `proposed`: our best guess. Today that is only `/platform/keys`. The architecture diagrams show accounts, keys and
+- `proposed`: our best guess. Today that is only `/inferstack/keys`. The architecture diagrams show accounts, keys and
   billing in the gateway, but the Console does not use them. The gateway's own `/openapi.json` would settle it.
 
 Everything else is a product route that Inferstack does not have: schedules, approvals, connections, rules, people, audit.
 
-## What the server has to enforce
+## What the app relies on
 
-The app hides and explains. It does not protect. All of this must hold for someone calling the API by hand:
+How you build it is yours to decide. The app only shows and explains; it can't protect anything by itself. Its screens tell
+people that the following is true, so tell us if any of it isn't, and we change the screen:
 
 1. **Roles.** Admin-only operations say so in their summary. A person only sees agents they own or were given.
 2. **Held-back data.** Protected columns, then patterns in the text, are removed before anything reaches Inferstack, is
@@ -42,7 +43,8 @@ The app hides and explains. It does not protect. All of this must hold for someo
 6. **Tests send nothing.** A run with `trigger: test` can't reach any tool that changes something.
 7. **Publishing** needs a passed test of exactly this plan.
 
-`src/mock/` in the app follows these rules, and its tests describe them. Use it as the reference.
+`src/mock/` is only sample data, so the app can be opened and tested without your backend. It is not in the product build,
+and nothing in it needs copying.
 
 ## How the product maps onto Inferstack
 
@@ -57,6 +59,3 @@ The app hides and explains. It does not protect. All of this must hold for someo
 
 **Keep the instructions the same from run to run.** They are the cached prefix. Anything that changes, such as
 `{last_week}`, belongs in the task input. In the instructions it would make the engine read everything again on every run.
-
-**The GPU is off at night.** A run may stay `queued` for minutes while a machine starts. Report the engine as `starting`,
-not `down`, and keep the run queued instead of failing it. The app explains the wait.

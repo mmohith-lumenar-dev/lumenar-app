@@ -52,7 +52,7 @@ const world = (): World => ({ me: db.me, workspace: db.workspace, sources: sourc
 const agentById = (id: string) => found(db.agents.find((a) => a.id === id && (a.owner.id === db.me.id || db.me.role === 'admin' || a.shares.some((s) => s.person.id === db.me.id))))
 const roleOn = (a: StoredAgent) => (a.owner.id === db.me.id ? 'owner' : (a.shares.find((s) => s.person.id === db.me.id)?.role ?? 'viewer'))
 const mayEdit = (a: StoredAgent) => { if (!['owner', 'editor'].includes(roleOn(a)) && db.me.role !== 'admin') refuse(403, 'forbidden', `Only people who can edit ${a.plan.name} can do this.`); return a }
-const spent = (id: string) => db.ledger.filter((l) => l.session_id === 'agent:' + id).reduce((n, l) => [n[0] + l.cost_usd, n[1] + l.reference_cost_usd], [0, 0])
+const spent = (id: string) => db.ledger.filter((l) => l.session_id === 'agent:' + id).reduce((n, l) => [n[0] + (l.cost_usd ?? 0), n[1] + (l.reference_cost_usd ?? 0)], [0, 0])
 
 /* ---------- the gate ---------- */
 const PATTERNS: [rule: string, re: RegExp][] = [
@@ -143,7 +143,7 @@ function stop(a: StoredAgent, app: string, connection_id: string | null) {
   const name = db.apps.find((x) => x.id === app)?.name ?? app
   recall(a.id)
   if (a.status === 'paused') a.was = 'stopped'; else a.status = 'stopped'
-  a.stopped = { code: 'account_signed_out', message: `Lumenar can't open ${name} any more. Reconnect it.`, detail: `account_off · app=${app}`, attempts: [iso()], connection_id }
+  a.stopped = { code: 'account_signed_out', message: `Lumenar can't open ${name} any more. Reconnect it.`, detail: `account_off · app=${app}`, attempts: [iso()], connection_id, suggested_source_id: null }
   log('run', `Stopped: can't open ${name}. Nothing was sent.`, a.plan.name)
 }
 const stopUsers = (c: Schemas['Connection']) => db.agents.filter((a) => a.status !== 'stopped' && a.plan.uses.some((u) => u.connection_id === c.id)).forEach((a) => stop(a, c.app_id, c.id))
@@ -189,7 +189,8 @@ function finishRun(run: Schemas['Run'], text: string) {
   const a = db.agents.find((x) => x.id === run.agent_id), n = db.ledger.length, engine = a?.plan.engine ?? (a?.plan.routing === 'quality' ? 'strong' : 'cheap')
   run.status = 'done'; run.finished_at = iso(); run.output = text
   run.served ??= call(engine, a?.plan.routing === 'balanced' ? 'session_sticky:' + engine : 'policy:' + (a?.plan.routing ?? 'cost'), true, n, 60)
-  db.ledger.unshift({ ...run.served, id: uid('rq'), created_at: iso(), session_id: a ? 'agent:' + a.id : 'test:' + run.id, status: 'ok', error: null })
+  const { route: _, failover: __, ...use } = run.served
+  db.ledger.unshift({ ...use, ts: clock() / 1000, session_id: a ? 'agent:' + a.id : 'test:' + run.id, task: 'summarize', policy: a?.plan.routing ?? 'balanced', status: 'ok' })
   if (run.trigger === 'test' || !a) return
   const p = a.plan, s = sourceOf(world(), p.source_id)!, w = world()
   if (p.only_if && !ifNow(p.only_if, s).ok) { run.output = null; run.delivery = { state: 'skipped', people: null }; return log('run', `Skipped its run: "${ifText(p.only_if)}" wasn't true`, p.name) }
@@ -255,10 +256,6 @@ const freshName = (name: string) => { const taken = new Set([...db.agents, ...db
 function page<T>(all: T[], q: URLSearchParams) {
   const from = Number(q.get('cursor') ?? 0) || 0, n = Math.min(100, Math.max(1, Number(q.get('limit') ?? 25) || 25))
   return { data: all.slice(from, from + n), next_cursor: from + n < all.length ? String(from + n) : null }
-}
-function sum(rows: Schemas['LedgerRow'][]): Schemas['UsageSum'] {
-  const cached = rows.reduce((n, r) => n + r.cache_n, 0), all = cached + rows.reduce((n, r) => n + r.prompt_n, 0)
-  return { requests: rows.length, cost_usd: rows.reduce((n, r) => n + r.cost_usd, 0), reference_cost_usd: rows.reduce((n, r) => n + r.reference_cost_usd, 0), cache_hit_ratio: all ? cached / all : 0 }
 }
 
 /* ---------- every operation in the contract ---------- */
@@ -525,18 +522,14 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     db.keys.unshift(key); log('admin_change', `Made the API key "${key.name}"`); return { key, secret }
   },
   revokeKey({ p }) { adminOnly(); const k = found(db.keys.find((x) => x.id === p.id)); k.revoked_at ??= iso(); log('admin_change', `Revoked the API key "${k.name}"`); return null },
-  getUsage({ q }) {
+  getStats() {
     adminOnly()
-    const days = +(q.get('days') ?? 30), from = clock() - days * 864e5, rows = db.ledger.filter((r) => Date.parse(r.created_at) > from), group = <T extends string>(f: (r: Schemas['LedgerRow']) => T) => [...Map.groupBy(rows, f)], t = sum(rows)
-    return {
-      totals: { ...t, savings_usd: t.reference_cost_usd - t.cost_usd, avg_latency_ms: rows.reduce((n, r) => n + r.latency_ms, 0) / (rows.length || 1), errors: rows.filter((r) => r.status === 'error').length },
-      by_day: Array.from({ length: days }, (_, i) => { const day = iso(clock() - (days - 1 - i) * 864e5).slice(0, 10); return { day, ...sum(rows.filter((r) => r.created_at.startsWith(day))) } }),
-      by_engine: group((r) => r.engine).map(([engine, r]) => ({ engine, ...sum(r) })),
-      by_agent: group((r) => (r.session_id.startsWith('agent:') ? r.session_id.slice(6) : '')).map(([id, r]) => { const a = db.agents.find((x) => x.id === id); return { agent_id: a?.id ?? null, name: a?.plan.name ?? (id ? 'Deleted agent' : 'API keys and tests'), budget_usd: a?.plan.budget_usd ?? null, ...sum(r) } }).sort((a, b) => b.cost_usd - a.cost_usd),
-    }
+    const L = db.ledger, add = (k: 'cost_usd' | 'reference_cost_usd' | 'cache_n' | 'prompt_n' | 'latency_ms') => L.reduce((n, r) => n + (r[k] ?? 0), 0), cost_usd = add('cost_usd'), reference_cost_usd = add('reference_cost_usd')
+    return { totals: { requests: L.length, sessions: new Set(L.map((r) => r.session_id)).size, cost_usd, reference_cost_usd, savings_usd: reference_cost_usd - cost_usd, cache_hit_ratio: add('cache_n') / (add('cache_n') + add('prompt_n')), avg_latency_ms: add('latency_ms') / L.length, errors: L.filter((r) => r.status !== 'ok').length } }
   },
-  listLedger({ q }) { adminOnly(); return page(db.ledger.filter((r) => (!q.get('engine') || r.engine === q.get('engine')) && (!q.get('session_id') || r.session_id === q.get('session_id')) && (q.get('failed') !== 'true' || r.status === 'error')), q) },
-  getEngines: () => { const e = ENGINES.map((x) => (trouble === 'engine_down' && x.name === 'strong' ? { ...x, state: 'starting' as const, error: null } : x)); return { status: e.every((x) => x.state === 'up') ? 'ok' : 'degraded', version: 'sample', uptime_s: 93_600, data: e } },
+  listCalls({ q }) { adminOnly(); return data(db.ledger.slice(0, +(q.get('limit') ?? 50))) },
+  getHealth: () => ({ status: trouble === 'engine_down' ? 'degraded' : 'ok', version: 'sample', uptime_s: 93_600, engines: Object.fromEntries(ENGINES.map((e) => [e.name, { up: trouble !== 'engine_down', model: e.model, tier: e.tier, error: trouble === 'engine_down' ? 'connection refused' : null }])) }),
+  listModels: () => data([{ id: 'auto', inferstack: { kind: 'session_aware_router', default_policy: 'balanced' } }, ...ENGINES.map((e) => ({ id: e.name, inferstack: { engine: e.name, tier: e.tier, precision: e.precision, ctx: e.ctx, hourly_cost_usd: e.hourly_cost_usd } }))]),
 }
 function runById(id: string) { const r = found(db.runs.find((x) => x.id === id)); if (r.agent_id) agentById(r.agent_id); return r }
 
@@ -572,7 +565,7 @@ export const ROUTES: Record<Op, string> = {
   listDrafts: 'GET /drafts', createDraft: 'POST /drafts 201', getDraft: 'GET /drafts/:id', updateDraft: 'PATCH /drafts/:id', deleteDraft: 'DELETE /drafts/:id', sayChange: 'POST /drafts/:id/say', testDraft: 'POST /drafts/:id/test 202', compareModels: 'POST /drafts/:id/compare 202', publishDraft: 'POST /drafts/:id/publish',
   getRun: 'GET /runs/:id', streamRun: 'GET /runs/:id/events', cancelRun: 'POST /runs/:id/cancel', listApprovals: 'GET /approvals', decide: 'POST /approvals/:id/decision', undoDecision: 'POST /approvals/:id/undo', sendNow: 'POST /approvals/:id/send',
   listSources: 'GET /sources', listApps: 'GET /apps', inspectServer: 'POST /apps', approveApp: 'PUT /apps/:id/approval', unapproveApp: 'DELETE /apps/:id/approval', listConnections: 'GET /connections', startConnection: 'POST /connections', disconnect: 'DELETE /connections/:id', listRequests: 'GET /requests', askAdmin: 'POST /requests 201', answerRequest: 'PATCH /requests/:id',
-  previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /platform/keys', createKey: 'POST /platform/keys 201', revokeKey: 'DELETE /platform/keys/:id', getUsage: 'GET /platform/usage', listLedger: 'GET /platform/requests', getEngines: 'GET /platform/engines',
+  previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /inferstack/keys', createKey: 'POST /inferstack/keys 201', revokeKey: 'DELETE /inferstack/keys/:id', getStats: 'GET /inferstack/stats', listCalls: 'GET /inferstack/ledger', getHealth: 'GET /inferstack/health', listModels: 'GET /inferstack/models',
 }
 const table = (Object.entries(ROUTES) as [Op, string][]).map(([op, r]) => { const [method, path, status] = r.split(' '); return { op, method, status: +(status ?? 200), re: new RegExp('^/api' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') } })
 const OPEN: Op[] = ['startSignIn', 'emailSignIn']

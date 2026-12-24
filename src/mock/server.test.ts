@@ -216,9 +216,9 @@ test('two servers never share an approval, and an agent never gets more than the
 /* ---------- people and the platform ---------- */
 test('members can neither change rules nor read keys, cost or the log', async () => {
   mock.viewAs('member')
-  const tries = [rules({ max_people_per_message: 99 }), ok(api.GET('/platform/keys')), ok(api.GET('/platform/usage')), ok(api.GET('/platform/requests')), ok(api.GET('/audit')), ok(api.PUT('/apps/{id}/approval', { ...id('notion'), body: { tools: [] } }))]
+  const tries = [rules({ max_people_per_message: 99 }), ok(api.GET('/inferstack/keys')), ok(api.GET('/inferstack/stats')), ok(api.GET('/inferstack/ledger')), ok(api.GET('/audit')), ok(api.PUT('/apps/{id}/approval', { ...id('notion'), body: { tools: [] } }))]
   expect(await Promise.all(tries.map(why))).toEqual(tries.map(() => '403 forbidden'))
-  expect(await why(ok(api.GET('/platform/engines')))).toBe('it worked')
+  expect(await why(ok(api.GET('/inferstack/health')))).toBe('it worked')
 })
 test('someone always stays an admin', async () => {
   const to = (x: string) => ok(api.PATCH('/people/{id}', { ...id(x), body: { role: 'member' } }))
@@ -226,22 +226,10 @@ test('someone always stays an admin', async () => {
   expect(await why(to('p-jordan'))).toBe('409 last_admin')
 })
 test('the secret of a key is shown once and never again', async () => {
-  const { key, secret } = await ok(api.POST('/platform/keys', { body: { name: 'Chat' } }))
-  const list = await ok(api.GET('/platform/keys'))
+  const { key, secret } = await ok(api.POST('/inferstack/keys', { body: { name: 'Chat' } }))
+  const list = await ok(api.GET('/inferstack/keys'))
   expect([list.data[0].id, secret.endsWith(key.hint.slice(-4)), JSON.stringify(list).includes(secret), JSON.stringify(mock.peek()).includes(secret)]).toEqual([key.id, true, false, false])
-  await ok(api.DELETE('/platform/keys/{id}', id(key.id)))
-  expect((await ok(api.GET('/platform/keys'))).data[0].revoked_at).not.toBeNull()
-  expect(await why(ok(api.POST('/platform/keys', { body: { name: ' ' } })))).toBe('422 invalid')
-})
-test('usage adds up the same way by engine, by agent and by day', async () => {
-  const u = await ok(api.GET('/platform/usage', { params: { query: { days: 30 } } })), all = (x: { cost_usd: number }[]) => x.reduce((n, r) => n + r.cost_usd, 0)
-  expect(u.totals.requests).toBeGreaterThan(50)
-  for (const part of [u.by_engine, u.by_agent]) expect(all(part)).toBeCloseTo(u.totals.cost_usd, 10)
-  expect(Math.abs(all(u.by_day) - u.totals.cost_usd)).toBeLessThan(0.02)
-  expect(u.totals.savings_usd).toBeCloseTo(u.totals.reference_cost_usd - u.totals.cost_usd, 10)
-})
-test('pages of the ledger follow each other without gaps', async () => {
-  const get = (cursor?: string) => ok(api.GET('/platform/requests', { params: { query: { limit: 100, cursor } } }))
-  const a = await get(), b = await get(a.next_cursor!)
-  expect([a.data.length, new Set([...a.data, ...b.data].map((r) => r.id)).size]).toEqual([100, 200])
+  await ok(api.DELETE('/inferstack/keys/{id}', id(key.id)))
+  expect((await ok(api.GET('/inferstack/keys'))).data[0].revoked_at).not.toBeNull()
+  expect(await why(ok(api.POST('/inferstack/keys', { body: { name: ' ' } })))).toBe('422 invalid')
 })

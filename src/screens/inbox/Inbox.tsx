@@ -1,63 +1,79 @@
-import { ArrowLeft, Check, CircleSlash, Inbox } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Check, CircleSlash, FileQuestion, Inbox } from 'lucide-react'
 import { useState } from 'react'
-import { appOf, isApproved, readLink, ruleOf } from '../../model/access'
-import { src } from '../../model/logic'
-import { act, agentOf, apprOf, checkFor, gate, go, isAdmin, useStore } from '../../model/store'
-import type { Approval, AppAsk, State } from '../../model/types'
+import type { Schemas } from '../../api/client'
+import { demo } from '../../api/demo'
+import { count, moment } from '../../model/format'
+import { jobOf } from '../../model/plan'
+import { appOf, blockedTools, isApproved, sourceOf } from '../../model/rules'
+import { type State, act, agentOf, approvalOf, go, isAdmin, useStore } from '../../model/store'
 import { lookTools } from '../../parts/AddDialog'
 import { useConnector } from '../../parts/Connector'
 import { DataSeenDialog } from '../../parts/DataSeen'
 import { GateLine } from '../../parts/Gate'
 import { MessagePreview } from '../../parts/Message'
 import { gateOfApproval, inboxItems } from '../../parts/status'
+import { Failed, Loading } from '../../shell/Boot'
 import { Button, Empty, Notice, cx } from '../../ui'
+import { attemptsWords } from '../agent/Runs'
 import { ApprovalCard, CardFrame } from './ApprovalCard'
 import { GroupReview } from './GroupReview'
 import { InboxList } from './InboxList'
 import { PhonePreview } from './PhonePreview'
 import { ConnectRequest, ExceptionRequest, StoppedCard } from './RequestCard'
 
-const short = { holding: 'Sending soon', sent: 'Sent', edited: 'Edited, sent', rejected: 'Not sent', expired: 'Expired', waiting: '' }
-const outcome = (p: Approval) =>
-  p.st === 'holding' ? 'Sending in a moment. You can still undo it.' : p.note ?? (p.st === 'rejected' ? `Not sent. ${p.by}, ${p.at}.${p.reason ? ` Reason: ${p.reason}` : ''}` : `${p.st === 'edited' ? 'Edited and sent' : 'Sent'} by ${p.by}, ${p.at}.`)
-
-function Ask({ s, q }: { s: State; q: AppAsk }) {
-  const link = useConnector(s), found = q.url ? readLink(q.url) : appOf(s, q.app ?? ''), app = found && typeof found !== 'string' ? found : null
-  const [on, setOn] = useState<string[]>(app ? lookTools(app) : [])
-  if (!app) return null
-  const approve = !isApproved(s, app), blocked = app.tools.filter((t) => ruleOf(s, t) === 'block').map((t) => t.n)
-  return <><ConnectRequest who={q.who} why={q.why} app={app} approve={approve} blocked={blocked} on={on} onChange={setOn} onNo={() => act.declineAsk(q.id)} onYes={() => { if (approve) act.approveApp(app, on); else link.connect(app.id, [], true) }} />{link.ui}</>
+type Approval = Schemas['Approval']
+const short = (p: Approval) => ({ sending: 'Sending soon', sent: p.edited ? 'Edited, sent' : 'Sent', rejected: 'Not sent', expired: 'Expired', waiting: '' })[p.status]
+function outcome(p: Approval): string {
+  const by = `${p.decided_by?.name ?? 'Someone'}${p.decided_at ? `, ${moment(p.decided_at)}` : ''}`, sent = p.items?.filter((i) => i.status === 'sent').length
+  if (p.send_at) return 'Sending in a moment. You can still undo it.'
+  if (p.status === 'expired') return 'Nobody answered in time. Nothing was sent.'
+  if (p.items) return `${sent} sent, ${p.items.length - sent!} not sent. ${by}.`
+  return p.status === 'rejected' ? `Not sent. ${by}.${p.reason ? ` Reason: ${p.reason}` : ''}` : `${p.edited ? 'Edited and sent' : 'Sent'} by ${by}.`
 }
-function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: string) => void }) {
-  const [phone, setPhone] = useState(false)
-  const id = k.slice(2)
-  if (k[0] === 'f') { const a = agentOf(s, id); return a?.fail ? <StoppedCard agent={a.name} {...a.fail} onFix={() => act.fix(id)} onOpen={() => go('agent-' + id)} /> : null }
-  if (k[0] === 'e') { const x = s.exc.find((e) => e.id === id); return x ? <ExceptionRequest who={x.who} agent={x.ag} rule={x.rule} why={x.why} onDecide={(v) => act.exception(id, v)} /> : null }
-  if (k[0] === 'c') { const q = s.asks.find((x) => x.id === id); return q ? <Ask s={s} q={q} /> : null }
-  const p = apprOf(s, id), a = p && agentOf(s, p.ag)
+const hours = (n: number) => `${n} hour${n === 1 ? '' : 's'}`
+
+function AskCard({ s, q, app }: { s: State; q: Schemas['AdminRequest']; app: Schemas['App'] }) {
+  const link = useConnector(s), [on, setOn] = useState<string[]>(lookTools(app)), approve = !isApproved(app)
+  return <><ConnectRequest who={q.by.name} why={q.reason} app={app} approve={approve} blocked={blockedTools(app)} on={on} onChange={setOn} onNo={() => act.answerRequest(q.id, 'declined')} onYes={() => (approve ? act.approveApp(app, on) : link.connect(app.id, [], true))} />{link.ui}</>
+}
+/** A request can be for an app we know, or for a link the server has to read first. */
+function Ask({ s, q }: { s: State; q: Schemas['AdminRequest'] }) {
+  const known = appOf(s, q.app_id ?? ''), look = useQuery({ queryKey: ['inspect', q.url], queryFn: () => act.inspect(q.url!), enabled: !known && !!q.url, retry: false }), app = known ?? look.data
+  return app ? <AskCard s={s} q={q} app={app} /> : look.error ? <Failed error={look.error} retry={() => void look.refetch()} /> : q.url ? <Loading /> : <Empty icon={FileQuestion} title="This app isn't there any more" />
+}
+function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas['Source']) => void }) {
+  const [phone, setPhone] = useState(false), id = k.slice(2)
+  if (k[0] === 'f') { const a = agentOf(s, id); return a?.stopped ? <StoppedCard agent={a.plan.name} msg={a.stopped.message} tries={attemptsWords(a.stopped.attempts)} tech={a.stopped.detail} onFix={() => act.fix(id)} onOpen={() => go('agent-' + id)} /> : null }
+  if (k[0] === 'q') {
+    const q = s.requests.find((x) => x.id === id)
+    return !q ? null : q.kind === 'app' ? <Ask s={s} q={q} /> : <ExceptionRequest who={q.by.name} agent={agentOf(s, q.agent_id ?? '')?.plan.name ?? 'An agent'} rule={q.title} why={q.reason} onDecide={(v) => act.answerRequest(id, v)} />
+  }
+  const p = approvalOf(s, id), a = p && agentOf(s, p.agent_id)
   if (!p) return null
-  const agent = a?.name ?? 'Deleted agent', source = a?.source ?? '', way = gateOfApproval(s, p)
-  const line = a && <GateLine gate={way} d={{ ...a, team: p.team, extra: p.extra }} play={/opening|sent/.test(way.kind) && way.kind !== 'unsent' ? 'pass' : undefined} />
-  const card = p.st !== 'waiting' ? (
-    <CardFrame agent={agent} title={p.q} line={line}>
-      {p.st !== 'holding' && <Notice icon={/rejected|expired/.test(p.st) ? CircleSlash : Check} title={outcome(p)} />}
-      {p.body && <MessagePreview to={p} subject={agent} body={p.st === 'holding' && s.hold?.extra ? s.hold.extra : p.body} />}
+  const source = a && sourceOf(s, a.plan.source_id), way = gateOfApproval(s, p), P = s.workspace.policies, saw = source && (() => onSaw(source))
+  const line = a && <GateLine gate={way} job={jobOf(s, { ...a.plan, recipients: p.recipients })} play={way.kind === 'opening' || way.kind === 'sent' ? 'pass' : undefined} />
+  const card = p.items && p.status === 'waiting' ? (
+    <GroupReview line={line} p={p} onSaw={saw} onDecide={(item_ids, action, body) => act.decide(p.id, { action, item_ids, body })} />
+  ) : p.status !== 'waiting' ? (
+    <CardFrame agent={p.agent_name} title={p.question} line={line}>
+      {!p.send_at && <Notice icon={/rejected|expired/.test(p.status) ? CircleSlash : Check} title={outcome(p)} />}
+      {p.body && <MessagePreview w={s} to={p.recipients} subject={p.agent_name} body={p.body} />}
     </CardFrame>
-  ) : p.items ? (
-    <GroupReview line={line} p={p} agent={agent} held={s.hold?.id === p.id ? s.hold.part : null} onItem={(i, how, b) => act.item(p.id, i, how, b)} onBulk={(send) => act.bulk(p.id, send)} onSaw={() => onSaw(source)} />
   ) : (
     <ApprovalCard
-      line={line} p={p} agent={agent} subject={agent} source={source} rows={src(source).rows} check={checkFor(s, p)} admin={isAdmin(s)} canAlways={s.policies.always} timeout={s.policies}
-      onSend={(always) => act.approve(p.id, always)} onSendEdited={(b) => act.approveEdited(p.id, b)} onReject={(r) => act.reject(p.id, r)} onSendRest={(d) => act.approveRest(p.id, d)}
-      onSaw={() => onSaw(source)} onPhone={() => setPhone(true)} onRule={() => go(checkFor(s, p).kind === 'block' && a?.fail ? 'agent-' + a.id : 'policies')}
+      line={line} w={s} p={p} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={P.standing_yes}
+      timeout={{ remind: hours(P.remind_after_hours), backup: s.people.find((x) => x.id === P.backup_approver_id)?.name ?? 'an admin', expire: `${hours(P.cancel_after_hours)} of work time` }}
+      onSend={(standing) => act.decide(p.id, { action: 'approve', standing })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={(reason) => act.decide(p.id, { action: 'reject', reason: reason || undefined })} onSendRest={(without) => act.decide(p.id, { action: 'approve', without })}
+      onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a?.stopped?.connection_id ? 'agent-' + a.id : 'policies')}
     />
   )
-  return <>{card}{!p.items && <PhonePreview p={p} agent={agent} blocked={gate(s, p)} out={p.st === 'waiting' ? null : outcome(p)} open={phone} onClose={() => setPhone(false)} onSend={() => act.approve(p.id)} onSendEdited={(b) => act.approveEdited(p.id, b)} onReject={() => act.reject(p.id)} />}</>
+  return <>{card}{demo && !p.items && <PhonePreview w={s} p={p} agent={p.agent_name} blocked={p.check.result === 'block' ? p.check.reason : null} out={p.status === 'waiting' ? null : outcome(p)} open={phone} onClose={() => setPhone(false)} onSend={() => act.decide(p.id, { action: 'approve' })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={() => act.decide(p.id, { action: 'reject' })} />}</>
 }
 
 export function InboxScreen() {
-  const s = useStore(), items = inboxItems(s), [saw, setSaw] = useState<string | null>(null)
-  const done = s.approvals.filter((p) => p.st !== 'waiting').map((p) => ({ key: 'a:' + p.id, title: p.q, agent: agentOf(s, p.ag)?.name ?? 'Deleted agent', out: short[p.st] }))
+  const s = useStore(), items = inboxItems(s), [saw, setSaw] = useState<Schemas['Source'] | null>(null)
+  const done = [...s.approvals.filter((p) => p.status === 'sending'), ...s.decided_list].map((p) => ({ key: 'a:' + p.id, title: p.question, agent: p.agent_name, out: short(p) }))
   const first = s.decided ? done[0]?.key : items[0]?.key
   // Something just decided stays open, so you can see what happened to it.
   const known = s.sel && (items.some((i) => i.key === s.sel) || done.some((d) => d.key === s.sel)) ? s.sel : null

@@ -1,54 +1,71 @@
-import { CircleAlert, Clock, FileQuestion } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { appOf, needs } from '../../model/access'
-import { changesIn, outcomeLine, runDates, src, writeOut, ZONE } from '../../model/logic'
-import { act, agentOf, canAdvance, firstRun, go, useStore } from '../../model/store'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { CircleAlert, Clock, FileQuestion, Hourglass } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { Q } from '../../api/queries'
+import { moment, runWords } from '../../model/format'
+import { outcomeLine, planChanges } from '../../model/plan'
+import { appOf, connOf, isAdmin, needs, sourceOf, toText } from '../../model/rules'
+import { ZONE, runDates } from '../../model/schedule'
+import { act, agentOf, canAdvance, go, useStore } from '../../model/store'
 import { cardFor, useConnector } from '../../parts/Connector'
 import { MessagePreview } from '../../parts/Message'
 import { Page } from '../../parts/Page'
 import { PlanList } from '../../parts/PlanList'
-import { gateOf, nextRun, sendRule, statusOf } from '../../parts/status'
-import { Button, Empty, Fold, List, Notice, Section, SplitPane, Tabs } from '../../ui'
+import { asksFirst, gateOf, nextRun, statusOf } from '../../parts/status'
+import { Failed, Loading } from '../../shell/Boot'
+import { Button, Dialog, Empty, Fold, List, Notice, Section, SplitPane, Tabs } from '../../ui'
 import { AgentConnections } from './AgentConnections'
 import { AgentHeader } from './AgentHeader'
-import { ExceptionForm, StopAsking, StyleOffer } from './AgentSettings'
-import { RunBadge, RunDetail, RunList } from './Runs'
+import { CostLimit, ExceptionForm, StopAsking, StyleOffer } from './AgentSettings'
+import { RunBadge, RunDetail, RunList, attemptsWords } from './Runs'
 import { ShareList } from './ShareList'
 import { VersionList } from './Versions'
 
 export function Agent({ id }: { id: string }) {
-  const s = useStore(), a = agentOf(s, id), [run, setRun] = useState<number | null>(null), [show, setShow] = useState<'left' | 'right'>(s.tour.tip && s.agentTab[id] ? 'right' : 'left'), link = useConnector(s, { uses: a?.uses, why: a?.name })
-  const [justOn] = useState(s.justOn === id)
+  const s = useStore(), a = agentOf(s, id), [run, setRun] = useState<string | null>(null), [show, setShow] = useState<'left' | 'right'>(s.tour.tip && s.agentTab[id] ? 'right' : 'left'), [gone, setGone] = useState(false)
+  const link = useConnector(s, { uses: a?.plan.uses, why: a?.plan.name }), [justOn] = useState(s.justOn === id)
+  const history = useInfiniteQuery({ ...Q.runs(id), enabled: !!a }), versions = useQuery({ ...Q.versions(id), enabled: !!a })
   useEffect(() => { act.clearJustOn() }, [])
-  if (!a) return <Page><Empty icon={FileQuestion} title="This agent doesn't exist any more" action={<Button onClick={() => go('home')}>Go to Home</Button>} /></Page>
+  if (!a) return <Page><Empty icon={FileQuestion} title="This agent isn't here" action={<Button onClick={() => go('home')}>Go to Home</Button>}>It was deleted, or nobody has shared it with you.</Empty></Page>
 
-  const status = statusOf(s, a), asks = sendRule(s, a) === 'Asks first', waiting = s.approvals.find((p) => p.ag === id && p.st === 'waiting')
-  const wrote = a.runs.map((r, i) => ({ r, i })).filter(({ r }) => r.ok && r.wrote && r.wrote !== 'Nothing'), last = wrote[0]
+  const p = a.plan, status = statusOf(s, a), asks = asksFirst(a), first = a.next_run_at ? moment(a.next_run_at) : 'when you resume it', mayEdit = a.my_role === 'owner' || a.my_role === 'editor' || isAdmin(s)
+  const runs = history.data?.pages.flatMap((x) => x.data) ?? [], wrote = runs.filter((r) => r.status === 'done' && r.output && r.trigger !== 'test'), last = wrote[0], at = runs.findIndex((r) => r.id === run)
+  const now = Object.entries(s.live).find(([, l]) => l.agent === id)
   const plan = (
     <div role="region" aria-label="Steps of this agent" tabIndex={0} className="min-h-0 flex-1 fades overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <div className="grid max-w-xl gap-8">
-        {justOn && <div role="status" className="rise"><p className="text-hero font-semibold tracking-[-0.022em]">Turned on</p><p className="mt-1 text-muted">First run: {firstRun(a)}.{asks && a.sends && ' It will ask you before it sends anything.'}</p></div>}
-        {a.fail && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.fail.msg}>Nothing was sent. {a.fail.conn ? 'It starts again by itself once the account is back.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{a.fail.tries}</p><code className="font-mono text-sm break-words">{a.fail.tech}</code></Fold></div>}
-        <h2 className={justOn ? 'text-read' : 'text-title'}>{outcomeLine(a, asks)}</h2>
-        <PlanList d={a} gate={gateOf(s, a)} play={justOn} gateAside={waiting && <Button size="sm" onClick={() => { act.select('a:' + waiting.id); go('approvals') }}>Open in Inbox</Button>} />
-        {status !== 'paused' && <p className="border-t border-line pt-4 text-sm text-muted">Next runs: {runDates(a, 3, 1).join(', ')}, at {a.time}{ZONE && ` ${ZONE}`}.{a.sends && ` ${[a.owner, ...a.share.filter((x) => x.r === 'Approver').map((x) => x.n)].join(' or ')} can say yes.`}</p>}
+        {justOn && <div role="status" className="rise"><p className="text-hero font-semibold tracking-[-0.022em]">Turned on</p><p className="mt-1 text-muted">First run: {first}.{asks && ' It will ask you before it sends anything.'}</p></div>}
+        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
+        <h2 className={justOn ? 'text-read' : 'text-title'}>{outcomeLine(s, p, asks) || p.name}</h2>
+        <PlanList w={s} plan={p} gate={gateOf(s, a)} play={justOn} gateAside={a.waiting_approval_id && <Button size="sm" onClick={() => { act.select('a:' + a.waiting_approval_id); go('approvals') }}>Open in Inbox</Button>} />
+        {status !== 'paused' && <p className="border-t border-line pt-4 text-sm text-muted">Next runs: {runDates(p.schedule, 3, 1).join(', ')}, at {p.schedule.time}{p.schedule.timezone !== ZONE && ` in ${p.schedule.timezone.replaceAll('_', ' ')}`}.{p.sends && ` ${[a.owner, ...a.shares.filter((x) => x.role === 'approver').map((x) => x.person)].map((x) => x.name).join(' or ')} can say yes.`}</p>}
       </div>
     </div>
   )
-  const results = last ? (
+  const loading = (q: { isPending: boolean; error: unknown; refetch: () => unknown }, body: () => ReactNode) => (q.isPending ? <Loading /> : q.error ? <Failed error={q.error} retry={() => void q.refetch()} /> : body())
+  const results = (
     <div className="mx-auto grid max-w-xl gap-6">
-      <Section title="Latest" aside={last.r.appr !== 'Waiting' && <RunBadge r={last.r} />}><MessagePreview to={a} subject={a.name} sends={a.sends} body={last.r.wrote!} note={last.r.appr === 'Waiting' ? `${last.r.when}.` : `${last.r.when}. ${last.r.sum}.`} /></Section>
-      {wrote.length > 1 && <Section title="Earlier"><List>{wrote.slice(1).map(({ r, i }) => <li key={i}><button type="button" onClick={() => setRun(i)} className="grid w-full gap-1 px-4 py-3 -outline-offset-2 press"><span className="flex justify-between gap-3"><span className="font-medium">{r.when}</span><span className="text-sm text-muted">{r.sum}</span></span><span className="line-clamp-2 text-muted">{r.wrote}</span></button></li>)}</List></Section>}
+      {now && (
+        <Section title="Now" aside={<Button size="sm" look="quiet" className="-mr-3" onClick={() => act.cancelRun(now[0])}>Stop</Button>}>
+          {now[1].status === 'queued' && !now[1].text
+            ? <Notice icon={Hourglass} title="Waiting for a model"><span role="status">The first run of the day can take a few minutes, while a machine starts. You can leave this page.</span></Notice>
+            : <MessagePreview w={s} to={p.recipients} subject={p.name} sends={p.sends} body={now[1].text} note="Writing now. Nothing has been sent." />}
+        </Section>
+      )}
+      {loading(history, () => last ? <>
+        <Section title="Latest" aside={last.approval.state !== 'waiting' && <RunBadge r={last} />}><MessagePreview w={s} to={p.recipients} subject={p.name} sends={p.sends} body={last.output} note={last.approval.state === 'waiting' ? `${moment(last.created_at)}.` : `${moment(last.created_at)}. ${runWords(last)}.`} /></Section>
+        {wrote.length > 1 && <Section title="Earlier"><List>{wrote.slice(1, 11).map((r) => <li key={r.id}><button type="button" onClick={() => setRun(r.id)} className="grid w-full gap-1 px-4 py-3 -outline-offset-2 press"><span className="flex justify-between gap-3"><span className="font-medium">{moment(r.created_at)}</span><span className="text-sm text-muted">{runWords(r)}</span></span><span className="line-clamp-2 text-muted">{r.output}</span></button></li>)}</List></Section>}
+      </> : !now && <Empty icon={Clock} title="No results yet">First run: {first}.</Empty>)}
     </div>
-  ) : <Empty icon={Clock} title="No results yet">First run: {firstRun(a)}.</Empty>
-  const want = needs(a), cards = [...want.map((n) => cardFor(s, appOf(s, n.app)!, a.uses?.find((u) => u.app === n.app), n, link.connect, a.name)), ...(a.uses ?? []).filter((u) => !want.some((n) => n.app === u.app)).map((u) => cardFor(s, appOf(s, u.app)!, u, undefined, link.connect, a.name))]
-  const now = writeOut(src(a.source).past[0], a)
-  const body = (x: React.ReactNode) => <div className="mx-auto max-w-xl">{x}</div>
+  )
+  const want = needs(s, p), card = (app: string, need?: (typeof want)[number]) => { const x = appOf(s, app); return x ? [cardFor(s, x, p.uses.find((u) => u.app_id === app), need, link.connect, p.name)] : [] }
+  const cards = [...want.flatMap((n) => card(n.app, n)), ...p.uses.filter((u) => !want.some((n) => n.app === u.app_id)).flatMap((u) => card(u.app_id))]
+  const own = p.uses.filter((u) => connOf(s, u.connection_id)?.owner).map((u) => appOf(s, u.app_id)?.name), body = (x: ReactNode) => <div className="mx-auto max-w-xl">{x}</div>
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <AgentHeader
-        name={a.name} status={status} line={`${a.status === 'failed' ? 'Nothing was sent' : nextRun(s, a)} · version ${a.v}`} canAdvance={canAdvance(s)} signedOut={!!a.fail?.conn} allPaused={!!s.pausedAll}
-        onPause={() => act.pause(id)} onResume={() => act.resume(id)} onChange={() => act.change(id)} onAdvanced={() => act.change(id, true)} onRunNow={() => act.runNow(id)} onFix={() => act.fix(id)}
+        name={p.name} status={status} line={`${a.status === 'stopped' ? 'Nothing was sent' : nextRun(s, a)} · version ${a.version}`} canAdvance={canAdvance(s)} mayEdit={mayEdit} signedOut={!!a.stopped?.connection_id} allPaused={!!s.workspace.paused}
+        onPause={() => act.does(id, 'pause')} onResume={() => act.does(id, 'resume')} onChange={() => act.change(id)} onAdvanced={() => act.change(id, true)} onRunNow={() => act.runNow(id)} onFix={() => act.fix(id)} onDelete={() => setGone(true)}
       />
       <SplitPane
         labels={['Plan', 'Activity']} left={plan} show={show} onShow={setShow}
@@ -56,17 +73,20 @@ export function Agent({ id }: { id: string }) {
           <div data-tour="agent-tabs" className="min-h-0 flex-1 bg-chrome">
             <Tabs label="About this agent" value={s.agentTab[id] ?? 'results'} onChange={(t) => act.agentTab(id, t)} tabs={[
               { v: 'results', l: 'Results', body: results },
-              { v: 'runs', l: 'Runs', n: a.runs.length, body: body(<RunList runs={a.runs} onOpen={setRun} first={firstRun(a)} />) },
-              { v: 'connections', l: 'Connections', n: cards.length, body: body(<AgentConnections cards={cards} onChange={() => act.change(id, false, 'connect')} />) },
-              { v: 'versions', l: 'Versions', n: a.versions.length, body: body(<VersionList onRestore={(v) => act.restore(id, v)} rows={a.versions.map((v) => ({ ...v, changes: v.core && changesIn(a, v.core), before: now, after: v.core && writeOut(src(v.core.source).past[0], v.core) }))} />) },
-              { v: 'sharing', l: 'Sharing', n: a.share.length, body: body(<ShareList runsAs={(a.uses ?? []).some((u) => u.owner !== 'company') ? `It runs with ${a.owner}'s own ${a.uses!.filter((u) => u.owner !== 'company').map((u) => u.n).join(' and ')} account. Someone who makes their own copy connects their own.` : 'It runs with the company\'s accounts, whoever opens it.'} owner={a.owner} share={a.share} others={s.people.map((p) => p.n).filter((n) => n !== a.owner && !a.share.some((x) => x.n === n))} onAdd={(n, r) => act.share(id, n, r)} onRole={(n, r) => act.shareRole(id, n, r)} onRemove={(n) => act.unshare(id, n)} onTemplate={() => act.saveTemplate(id)} />) },
-              { v: 'settings', l: 'Settings', body: body(<div className="grid gap-8">{a.sends && <StopAsking always={s.policies.always ? a.always : null} onAskAgain={() => act.askAgain(id)} />}<StyleOffer state={a.learn} edits={a.edits} onLearn={() => act.learn(id, true)} onStop={() => act.learn(id, false)} /><ExceptionForm onSend={(w) => act.requestException(id, w)} /></div>) },
+              { v: 'runs', l: 'Runs', body: body(loading(history, () => <RunList runs={runs} onOpen={(i) => setRun(runs[i].id)} first={first} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} />)) },
+              { v: 'connections', l: 'Connections', n: cards.length, body: body(<AgentConnections cards={cards} onChange={mayEdit ? () => act.change(id, false, 'connect') : undefined} />) },
+              { v: 'versions', l: 'Versions', n: versions.data?.length, body: body(loading(versions, () => <VersionList onRestore={mayEdit ? (v) => act.restore(id, v) : undefined} rows={versions.data!.map((v) => ({ v: v.version, note: v.note, by: v.by.name, when: moment(v.created_at), changes: planChanges(s, p, v.plan), before: versions.data![0].sample ?? '', after: v.sample ?? '' }))} />)) },
+              { v: 'sharing', l: 'Sharing', n: a.shares.length, body: body(<ShareList mayEdit={mayEdit} runsAs={own.length ? `It runs with ${a.owner.name}'s own ${own.join(' and ')} account. Someone who makes their own copy connects their own.` : "It runs with the company's accounts, whoever opens it."} owner={a.owner.name} share={a.shares} others={s.people.filter((x) => x.status === 'active' && x.id !== a.owner.id && !a.shares.some((y) => y.person.id === x.id))} onAdd={(x, r) => act.share(id, x, r)} onRole={(x, r) => act.share(id, x, r)} onRemove={(x) => act.unshare(id, x)} onTemplate={() => act.saveTemplate(id)} />) },
+              ...(mayEdit ? [{ v: 'settings', l: 'Settings', body: body(<div className="grid gap-8">{p.sends && <StopAsking to={toText(s, p.recipients)} until={a.standing_yes?.until ?? null} onAskAgain={() => act.does(id, 'ask-again')} />}<CostLimit key={p.budget_usd} spent={a.spent_usd} budget={p.budget_usd} onSave={(v) => act.budget(id, v)} /><StyleOffer state={a.style} onLearn={() => act.does(id, 'learn-style')} onStop={() => act.does(id, 'forget-style')} />{sourceOf(s, p.source_id)?.rule && <ExceptionForm onSend={(w) => act.requestException(id, w)} />}</div>) }] : []),
             ]} />
           </div>
         }
       />
       {link.ui}
-      <RunDetail runs={a.runs} at={run} source={a.source ?? ''} onAt={setRun} onClose={() => setRun(null)} />
+      <RunDetail runs={runs} at={at < 0 ? null : at} sources={s.sources} onAt={(i) => setRun(runs[i].id)} onClose={() => setRun(null)} />
+      <Dialog open={gone} onClose={() => setGone(false)} title={`Delete ${p.name}?`} hint="This can't be undone. To stop it for a while, pause it instead." foot={<><Button size="lg" look="quiet" onClick={() => setGone(false)}>Cancel</Button><Button size="lg" onClick={() => act.deleteAgent(id)}>Delete it</Button></>}>
+        <List>{['It stops at once, and nothing it was about to send will go', 'Its runs, results and versions are deleted', 'The audit log and the cost records stay'].map((x) => <li key={x} className="px-4 py-3">{x}</li>)}</List>
+      </Dialog>
     </div>
   )
 }

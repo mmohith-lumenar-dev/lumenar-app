@@ -10,7 +10,8 @@
     "test": "vitest run",
     "api": "npx -y -p typescript@5.9 -p openapi-typescript@7.13.0 openapi-typescript api/openapi.yaml -o src/api/schema.ts",
     "api:lint": "npx -y @redocly/cli@2.98.0 lint api/openapi.yaml",
-    "api:check": "npm run api:lint && npm run api && git diff --exit-code src/api/schema.ts"
+    "api:check": "npm run api:lint && npm run api && git diff --exit-code src/api/schema.ts",
+    "build:demo": "vite build --mode demo"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

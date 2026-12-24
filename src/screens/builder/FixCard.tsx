@@ -2,7 +2,7 @@ import { CircleAlert } from 'lucide-react'
 import { ChoiceList, Fold, Notice } from '../../ui'
 
 /** What happened, whether anything was sent, and the likely answer. */
-export function FixCard({ msg, tries, tech, suggested, sources, value, onChoose }: { msg: string; tries: string; tech: string; suggested: string | null; sources: { v: string; l: string; d: string }[]; value: string | null; onChoose: (v: string) => void }) {
+export function FixCard({ msg, tries, tech, suggested, sources, value, onChoose }: { msg: string; tries: string; tech: string; suggested: string | null; sources: { v: string; l: string; d: string }[]; value: string | null; onChoose: (v: string) => unknown }) {
   const first = sources.filter((x) => x.v === suggested), rest = sources.filter((x) => x.v !== suggested)
   return (
     <div className="grid gap-4">

@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Plus } from 'lucide-react'
-import type { App } from '../../model/types'
+import type { App } from '../../model/rules'
 import { ConnectionCard, type ConnectionCardProps } from '../../parts/ConnectionCard'
 import { Button, ChoiceList, Notice, Section } from '../../ui'
 
@@ -20,7 +20,7 @@ export function ConnectStep({ needs, extras, request, where, said, onAdd }: P) {
         {request && <p className="text-muted">You asked: "{request}"</p>}
       </div>
       {said && <Notice tone={said.how === 'failed' ? 'stop' : 'plain'} icon={CircleAlert} title={said.how === 'failed' ? `${said.app} didn't connect` : `You cancelled the ${said.app} sign-in`}>{said.how === 'failed' ? "The sign-in didn't go through, so nothing changed. Try again, or ask your admin if it keeps happening." : 'Nothing changed. You can connect it when you are ready.'}</Notice>}
-      {where && <ChoiceList label="Where is the data?" value={where.value} onChange={where.onPick} options={where.options.map((a) => ({ v: a.id, l: a.n, d: a.what }))} />}
+      {where && <ChoiceList label="Where is the data?" value={where.value} onChange={where.onPick} options={where.options.map((a) => ({ v: a.id, l: a.name, d: a.description }))} />}
       {n > 0 && <ul data-tour="connect" className="grid gap-3">{needs.map((c) => <ConnectionCard key={c.app.id} {...c} />)}</ul>}
       <Section title="Anything else it can use" aside={<Button size="sm" icon={Plus} onClick={onAdd}>Add an app, plugin or MCP server</Button>}>
         {extras.length ? <ul className="grid gap-3">{extras.map((c) => <ConnectionCard key={c.app.id} {...c} />)}</ul> : <p className="text-muted">Nothing extra. Most agents don't need any.</p>}

@@ -1,10 +1,30 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { type Plugin, defineConfig, loadEnv } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
-// The build is one self-contained HTML file: fonts, icons and code inlined, no outside requests.
-export default defineConfig({
-  base: './',
-  plugins: [react(), tailwindcss(), viteSingleFile()],
+/** The page may only talk to its own server. The server should send this as a header too. */
+const policy: Plugin = {
+  name: 'content-security-policy',
+  transformIndexHtml: () => [{ tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy', content: "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" } }],
+}
+
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, '.', ''), demo = mode === 'demo', dev = command === 'serve', server = env.LUMENAR_API
+  const gateway = dev && !server ? env.INFERSTACK_URL : undefined
+  return {
+    base: demo ? './' : '/',
+    // Sample data only without a server to talk to. A normal build never has any.
+    define: { __MOCK__: JSON.stringify(demo || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway) },
+    // The demo is one file with everything inside, to open from disk or send to someone.
+    plugins: [react(), tailwindcss(), ...(demo ? [viteSingleFile()] : dev ? [] : [policy])],
+    build: { outDir: demo ? 'dist-demo' : 'dist' },
+    server: {
+      proxy: {
+        ...(server && { '/api': { target: server, changeOrigin: true } }),
+        // For developers: read a real gateway while the rest is sample data. The key stays in this process.
+        ...(gateway && { '/api/inferstack': { target: gateway, changeOrigin: true, headers: { Authorization: `Bearer ${env.INFERSTACK_KEY ?? ''}` }, rewrite: (p: string) => p.replace(/^\/api\/inferstack\/(health)/, '/$1').replace(/^\/api\/inferstack\/(models)/, '/v1/$1').replace(/^\/api\/inferstack/, '/v1/inferstack') } }),
+      },
+    },
+  }
 })
