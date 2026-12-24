@@ -11,7 +11,7 @@ export function Coach({ title, text, at, step, next, onNext, onBack, onClose, cl
   useEffect(() => {
     let shown = false
     const look = () => {
-      const el = [...document.querySelectorAll<HTMLElement>(`[data-tour~="${at}"]`)].find((e) => e.getClientRects().length)
+      const el = [...document.querySelectorAll<HTMLElement>(`[data-tour~="${at}"]`)].find((e) => e.checkVisibility({ visibilityProperty: true }))
       if (!el) return setBox((b) => (b ? null : b))
       if (!shown) { shown = true; if (el.offsetHeight < innerHeight) el.scrollIntoView({ block: 'nearest' }) }
       const r = el.getBoundingClientRect(), n = { x: r.x, y: Math.max(0, r.y), w: r.width, h: Math.min(r.bottom, innerHeight) - Math.max(0, r.y) }

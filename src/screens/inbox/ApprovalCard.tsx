@@ -9,7 +9,7 @@ import { Button, Field, Fold, Input, Notice, Textarea } from '../../ui'
 
 /** Head, scrolling body, and a decision bar that never moves. The gate sits right above the buttons that open it. */
 export const CardFrame = ({ agent, wait, title, line, children, bar }: { agent: string; wait?: string; title: string; line?: ReactNode; children: ReactNode; bar?: ReactNode }) => (
-  <div className="card-frame flex min-h-0 flex-1 flex-col">
+  <div className="card-frame rise flex min-h-0 flex-1 flex-col">
     <div role="region" aria-label={title} tabIndex={0} className="fades min-h-0 flex-1 overflow-y-auto px-4 py-8 [scrollbar-gutter:stable] -outline-offset-2 md:px-8 md:py-12">
       <div className="mx-auto grid max-w-2xl gap-6">
         <header>

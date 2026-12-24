@@ -13,7 +13,7 @@ export function TabStrip({ tabs, at, onGo, onClose }: { tabs: TabInfo[]; at: str
       {tabs.map((t) => {
         const on = t.id === at
         return (
-          <div key={t.id} ref={on ? (e) => e?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined} className={cx('group flex h-8 max-w-56 min-w-28 shrink items-center rounded-ctl border transition-colors duration-120', on ? 'border-line bg-canvas shadow-raised' : 'border-transparent hover:bg-layer2/70')} onAuxClick={(e) => e.button === 1 && onClose(t.id)}>
+          <div key={t.id} ref={on ? (e) => e?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined} className={cx('group rise flex h-8 max-w-56 min-w-28 shrink items-center rounded-ctl border transition-colors duration-120', on ? 'border-line bg-canvas shadow-raised' : 'border-transparent hover:bg-layer2/70')} onAuxClick={(e) => e.button === 1 && onClose(t.id)}>
             <button type="button" aria-current={on ? 'page' : undefined} onClick={() => onGo(t.id)} className={cx('flex h-full min-w-0 flex-1 items-center gap-2 rounded-ctl pl-3 text-sm', on ? 'text-ink' : 'text-muted')}>
               {t.status ? <AgentMark status={t.status} size={14} /> : <FilePen size={14} className="shrink-0" aria-hidden />}
               <span className="truncate" title={t.label}>{t.label}</span>
@@ -31,7 +31,7 @@ export function TitleBar({ tabs, at, title, side, onSide, onDrawer, onGo, onClos
     <header className="flex h-12 shrink-0 items-center gap-2 px-3">
       <IconButton className="md:hidden" data-tour="guide" label="Open menu" icon={MenuIcon} onClick={onDrawer} />
       <IconButton className="max-md:hidden" label={side ? 'Hide sidebar' : 'Show sidebar'} icon={PanelLeft} onClick={onSide} />
-      <span className={cx('flex items-center gap-3 px-1', side && 'md:w-[204px]')}><Star size={22} />{side && <span className="max-md:hidden"><Wordmark height={12} /></span>}</span>
+      <span className={cx('flex items-center gap-3 overflow-hidden px-1 transition-[width] duration-320 ease-glide', side ? 'md:w-[204px]' : 'md:w-[30px]')}><Star size={22} /><span aria-hidden={!side || undefined} className={cx('shrink-0 transition-opacity duration-200 max-md:hidden', !side && 'opacity-0')}><Wordmark height={12} /></span></span>
       <p className="flex-1 truncate font-medium md:hidden">{title}</p>
       <div className="flex min-w-0 flex-1 items-center gap-1 max-md:hidden">
         <TabStrip tabs={tabs} at={at} onGo={onGo} onClose={onClose} />

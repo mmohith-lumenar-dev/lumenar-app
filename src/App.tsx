@@ -115,12 +115,13 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
       <div className="flex h-dvh flex-col bg-chrome">
         <TitleBar tabs={s.tabs.map((t) => { const a = t.startsWith('agent-') ? agentOf(s, t.slice(6)) : undefined; return { id: t, label: label(s, t), status: a && statusOf(s, a) } })} at={tabOf(r) ?? r} title={title} side={s.side} onSide={act.toggleSide} onDrawer={() => setDrawer(true)} onGo={go} onClose={act.closeTab} onSearch={() => setFind(true)} />
         <div className="flex min-h-0 flex-1">
-          {s.side && <aside className="w-62 shrink-0 max-md:hidden">{side}</aside>}
-          <main className={`flex min-w-0 flex-1 flex-col overflow-hidden border-t border-line bg-canvas ${s.side ? 'md:rounded-tl-card md:border-l' : ''}`}>
+          <aside inert={!s.side} data-open={s.side || undefined} className="side shrink-0 overflow-hidden max-md:hidden"><div>{side}</div></aside>
+          <main className={`flex min-w-0 flex-1 flex-col overflow-hidden border-t border-line bg-canvas transition-[border-radius,border-color] duration-320 ease-glide md:border-l ${s.side ? 'md:rounded-tl-card' : 'md:border-l-transparent'}`}>
             {paused && <div className="p-3 pb-0"><Notice tone="wait" icon={PauseCircle} title="All agents are paused" action={admin && <Button size="sm" onClick={act.resumeAll}>Resume all</Button>}>{paused.by.name}, {moment(paused.at)}: "{paused.reason}"</Notice></div>}
             {asleep && <div className="p-3 pb-0"><Notice icon={Hourglass} title="No model is answering right now">A machine may still be starting, which takes a few minutes. Your agents and drafts are safe.</Notice></div>}
             {partly.length > 0 && <div className="p-3 pb-0"><Notice tone="stop" icon={CircleAlert} title="Some of this didn't load" action={<Button size="sm" onClick={retry}>Try again</Button>}>Missing: {partly.map((p) => (p === 'decided' ? 'earlier answers' : p)).join(', ')}.</Notice></div>}
-            <Crash at={r}><Suspense fallback={<Loading />}><Screen r={r} /></Suspense></Crash>
+            {/* Every page settles in. Settings shares one key, so its menu stays still between its pages. */}
+            <div key={isSettings(r) ? 'settings' : r} className="rise flex min-h-0 flex-1 flex-col"><Crash at={r}><Suspense fallback={<Loading />}><Screen r={r} /></Suspense></Crash></div>
             <Sending />
           </main>
         </div>

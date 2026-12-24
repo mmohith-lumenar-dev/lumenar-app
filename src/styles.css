@@ -61,6 +61,8 @@
   --shadow-raised: var(--sh1); --shadow-float: var(--sh2); --shadow-overlay: var(--sh3);
   --breakpoint-*: initial; --breakpoint-md: 820px; --breakpoint-lg: 1100px;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* For large surfaces that travel: the sidebar and the sheets. */
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
 }
 @layer base {
   * { border-color: var(--line); }
@@ -101,11 +103,11 @@
   &[data-starting-style], &[data-ending-style] { opacity: 0; transform: translateY(4px) scale(0.985); }
 }
 @utility slide-in {
-  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  transition: opacity 300ms var(--ease-glide), transform 300ms var(--ease-glide);
   &[data-starting-style], &[data-ending-style] { opacity: 0; transform: translateX(24px); }
 }
 @utility slide-left {
-  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  transition: opacity 300ms var(--ease-glide), transform 300ms var(--ease-glide);
   &[data-starting-style], &[data-ending-style] { opacity: 0; transform: translateX(-24px); }
 }
 @utility fade {
@@ -113,7 +115,12 @@
   &[data-starting-style], &[data-ending-style] { opacity: 0; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-@utility rise { animation: rise 180ms var(--ease-out); }
+@utility rise { animation: rise 240ms var(--ease-out); }
+/* The sidebar folds away. Its content keeps its width, so nothing inside reflows while it moves. */
+.side { width: 0; visibility: hidden; transition: width 320ms var(--ease-glide), visibility 0s 320ms; }
+.side > * { width: calc(var(--spacing) * 62); height: 100%; opacity: 0; translate: -12px 0; transition: opacity 200ms, translate 320ms var(--ease-glide); }
+.side[data-open] { width: calc(var(--spacing) * 62); visibility: visible; transition-delay: 0s; }
+.side[data-open] > * { opacity: 1; translate: 0; }
 /* The Gate. Every stop starts its own column, so the line, the dots and the words share one left edge. */
 .gate { container-type: inline-size; }
 .gate-in {
@@ -132,6 +139,16 @@
 .gate-star[data-play='arrive'] { animation: gate-arrive 1100ms 200ms cubic-bezier(0.6, 0, 0.2, 1) backwards; }
 .gate-star[data-play='pass'] { animation: gate-pass 700ms var(--ease-out); }
 .gate-drop { animation: gate-drop 1000ms 150ms cubic-bezier(0.6, 0, 0.2, 1) backwards; }
+/* Sign-in. The star floats and sways; the headline rises in once, a line at a time.
+   Only without reduced motion: the 1ms rule below would make an endless loop flicker. */
+@keyframes star-in { from { opacity: 0; scale: 0.96; } }
+@keyframes star-float { from { transform: translateY(2.25%); } to { transform: translateY(-2.25%); } }
+@keyframes star-sway { from { rotate: -2deg; } to { rotate: 2deg; } }
+@keyframes line-rise { from { transform: translateY(115%); } }
+@media (prefers-reduced-motion: no-preference) {
+  .star-float { animation: star-in 900ms var(--ease-out) backwards, star-float 2.5s ease-in-out infinite alternate, star-sway 3.5s ease-in-out infinite alternate; }
+  .line-rise { animation: line-rise 800ms var(--ease-out) backwards; }
+}
 .still * { transition: none !important; }
 /* Fingers need more room than a mouse. */
 @media (pointer: coarse) { .tap { min-height: 44px; } .tap-sq { min-height: 44px; min-width: 44px; } }

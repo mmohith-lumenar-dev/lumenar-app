@@ -43,10 +43,12 @@ export function Settings({ page }: { page: string }) {
         ))}
       </nav>
       <div className="border-b border-line p-2 md:hidden"><Select label="Settings page" className="w-full" value={page} onChange={go} options={groups.flatMap((g) => g.pages.map((p) => ({ v: p.id, l: p.label, d: g.group })))} /></div>
-      <Page key={page}>
-        <PageHead title={info.label} hint={hint} />
-        {info.admin && !admin ? <Empty icon={Lock} title="Only admins can see this">Ask an admin if you need something changed here.</Empty> : <Body />}
-      </Page>
+      <div key={page} className="rise flex min-h-0 min-w-0 flex-1 flex-col">
+        <Page>
+          <PageHead title={info.label} hint={hint} />
+          {info.admin && !admin ? <Empty icon={Lock} title="Only admins can see this">Ask an admin if you need something changed here.</Empty> : <Body />}
+        </Page>
+      </div>
     </div>
   )
 }

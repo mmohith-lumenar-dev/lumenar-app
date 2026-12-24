@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { demo } from '../../api/demo'
-import type { Job } from '../../model/plan'
 import { ROLES } from '../../model/settings'
 import { act, words } from '../../model/store'
 import { Star3D, Wordmark } from '../../parts/Brand'
-import { GateLine } from '../../parts/Gate'
 import { Button, ChoiceList, Field, Input } from '../../ui'
 
 const Head = ({ title, text }: { title: string; text: string }) => <div><h1 className="text-title">{title}</h1><p className="mt-2 text-muted">{text}</p></div>
@@ -49,16 +47,16 @@ export function WelcomeCard({ name: known, onDone }: { name: string; onDone: (na
     </form>
   )
 }
-const JOB: Job = { day: 'Monday', time: '09:00', when: 'Every Monday at 09:00', source: 'Sales sheet', held: 0, write: 'Write a short summary', to: 'Sales team', near: 'Sales team', sends: true }
-/** Always graphite, in both themes. The promise in words, then drawn once. The big star stands exactly above the small one at the gate. */
+/** Always graphite, in both themes. The wordmark, the star and the promise in words. Each line of the promise rises from behind its own edge; the padding keeps the tails of y and j inside the clip. */
 const Panel = () => (
   <section data-theme="dark" aria-label="What Lumenar does" className="relative flex flex-col justify-between gap-12 overflow-hidden bg-chrome p-6 text-ink md:w-[54%] md:p-12">
     <div className="relative"><Wordmark height={16} /></div>
-    <Star3D className="pointer-events-none absolute top-4 right-6 h-24 -translate-x-0 md:top-[10%] md:right-auto md:left-[calc(48px+(100%-96px)*0.6+10px)] md:h-[56%] md:-translate-x-1/2" />
-    <div className="relative grid gap-12">
-      <h2 className="text-[28px] leading-[34px] tracking-[-0.022em] md:text-[40px] md:leading-[48px]">Say the job once.<br />It waits for your yes.</h2>
-      <div className="max-md:hidden"><GateLine play="arrive" job={JOB} gate={{ kind: 'waiting', note: 'Waiting for a yes' }} /></div>
-    </div>
+    <Star3D className="star-float pointer-events-none absolute top-4 right-6 h-24 -translate-x-0 md:top-[10%] md:right-auto md:left-[calc(48px+(100%-96px)*0.6+10px)] md:h-[56%] md:-translate-x-1/2" />
+    <h2 className="relative text-[28px] leading-[32px] tracking-[-0.03em] md:text-[clamp(30px,3.05vw,52px)] md:leading-[1.08] md:tracking-[-0.035em]">
+      {['Say the job once.', 'It waits for your yes.'].map((t, i) => (
+        <span key={t} className="-mb-[0.14em] block overflow-hidden pb-[0.14em]"><span className="line-rise block" style={{ animationDelay: `${150 + i * 120}ms` }}>{t} </span></span>
+      ))}
+    </h2>
   </section>
 )
 export const SignIn = ({ welcome }: { welcome?: string }) => (

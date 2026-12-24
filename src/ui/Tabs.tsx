@@ -17,8 +17,9 @@ export function Tabs({ label, value, onChange, tabs, aside }: { label: string; v
         </T.List>
         {aside}
       </div>
+      {/* The rise sits inside: Base UI keeps a panel on screen until an animation on the panel itself ends. */}
       {tabs.map((t) => (
-        <T.Panel key={t.v} value={t.v} className="min-h-0 flex-1 overflow-y-auto p-4 -outline-offset-2 md:p-6">{t.body}</T.Panel>
+        <T.Panel key={t.v} value={t.v} className="min-h-0 flex-1 overflow-y-auto p-4 -outline-offset-2 md:p-6"><div className="rise">{t.body}</div></T.Panel>
       ))}
     </T.Root>
   )
