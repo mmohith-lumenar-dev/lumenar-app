@@ -11,8 +11,8 @@ export const UnusualFacts = ({ facts }: { facts: string[] }) =>
   ) : null
 
 /** Fixed at the bottom of a pane: where things stand on the left, what you can do on the right. */
-export const DecisionBar = ({ status, children, above }: { status?: ReactNode; children: ReactNode; above?: ReactNode }) => (
-  <div data-tour="decision" className="shrink-0 border-t border-line bg-canvas px-4 py-4 in-[.card-frame]:overflow-hidden in-[.card-frame]:[scrollbar-gutter:stable] md:px-8">
+export const DecisionBar = ({ status, children, above, className = '' }: { status?: ReactNode; children: ReactNode; above?: ReactNode; className?: string }) => (
+  <div data-tour="decision" className={`shrink-0 border-t border-line bg-canvas px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))] in-[.card-frame]:overflow-hidden in-[.card-frame]:[scrollbar-gutter:stable] md:px-8 ${className}`}>
     <div className="in-[.card-frame]:mx-auto in-[.card-frame]:max-w-2xl">
     {above}
     <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3">

@@ -151,5 +151,12 @@
 }
 .still * { transition: none !important; }
 /* Fingers need more room than a mouse. */
-@media (pointer: coarse) { .tap { min-height: 44px; } .tap-sq { min-height: 44px; min-width: 44px; } }
+@media (pointer: coarse) {
+  .tap { min-height: 44px; } .tap-sq { min-height: 44px; min-width: 44px; }
+  /* iOS zooms the whole page when a field under 16px is tapped, and never zooms back. */
+  input, textarea, select { font-size: 16px !important; }
+}
+/* The page reaches under the notch and the home bar (viewport-fit=cover), so its sides step in when the phone is turned.
+   ponytail: no top inset, a browser tab never has one. Add it if this ships as an installed app. */
+#app { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }

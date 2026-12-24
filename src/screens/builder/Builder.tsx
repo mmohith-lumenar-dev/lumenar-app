@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileQuestion, FlaskConical, Plug, ShieldAlert, SlidersHorizontal } from 'lucide-react'
+import { FileQuestion, FlaskConical, MoreHorizontal, Plug, ShieldAlert, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { Q } from '../../api/queries'
@@ -15,7 +15,7 @@ import { MessagePreview } from '../../parts/Message'
 import { Page } from '../../parts/Page'
 import { PlanList } from '../../parts/PlanList'
 import { TEST_GATE, gateOfPlan } from '../../parts/status'
-import { Badge, Button, type Choice, Dialog, Empty, Notice, SplitPane, Tabs } from '../../ui'
+import { Badge, Button, type Choice, Dialog, Empty, IconButton, Menu, MenuItem, Notice, SplitPane, Tabs } from '../../ui'
 import { attemptsWords } from '../agent/Runs'
 import { AdvancedPanel } from './AdvancedPanel'
 import { ChangeBox } from './ChangeBox'
@@ -63,6 +63,9 @@ export function Builder({ id }: { id: string }) {
   const lost = missing(s, p).map((x) => appOf(s, x)?.name ?? x), blocked = !left && p.sends && !lost.length && d.check.result === 'block' ? d.check.reason : null, connecting = stage === 'connect'
   const test = async () => { if (b.advanced) act.advanced(id, false); await act.test(id) }
   const fixPick = fixing && !testing, isNot = lost.length > 1 ? "aren't" : "isn't"
+  const mayAdvance = canAdvance(s) && !fixing && !connecting, toggleAdvanced = () => { act.advanced(id, !b.advanced); setShow('right') }, discard = () => (practice ? act.closeTab('draft-' + id) : setDrop(true))
+  // The question dock has its own Next. On a phone the bar under it would leave the plan no room.
+  const docked = !connecting && !fixPick && !!b.open && show === 'left'
 
   const forWhat = `"${p.name}"`, first = !source && b.app ? s.sources.find((x) => x.app_id === b.app) : undefined
   const want: Need[] = [...(first ? [{ app: first.app_id, tools: [first.read_tool], why: 'To read your data' }] : []), ...needs(s, p)], extras = p.uses.filter((u) => u.extra && !want.some((n) => n.app === u.app_id))
@@ -77,7 +80,7 @@ export function Builder({ id }: { id: string }) {
   )
   const plan = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="fades min-h-0 flex-1 overflow-y-auto px-4 py-8 md:px-8">
+      <div className="fades min-h-24 flex-1 overflow-y-auto px-4 py-8 md:px-8">
         <div className="grid max-w-xl gap-8">
           {fixPick && live?.stopped
             ? <FixCard msg={live.stopped.message} tries={attemptsWords(live.stopped.attempts)} tech={live.stopped.detail} suggested={live.stopped.suggested_source_id} sources={sourceOptions(s).filter((x) => x.open)} value={p.source_id} onChoose={(source_id) => act.answer(id, { source_id })} />
@@ -117,16 +120,21 @@ export function Builder({ id }: { id: string }) {
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2 md:px-8">
+      {/* On a phone this is one row: the name, the step, and one menu for the rest. */}
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-line px-4 py-2 md:gap-x-4 md:px-8">
         <h1 className="sr-only">{fixing ? `Fix ${p.name}` : p.name}</h1>
-        <input key={p.name} aria-label="Agent name" maxLength={120} defaultValue={p.name} onBlur={(e) => void act.rename(id, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} className="-ml-2 h-9 min-w-0 flex-1 basis-40 truncate rounded-ctl border border-transparent bg-transparent px-2 text-read font-semibold tracking-[-0.012em] transition-colors duration-120 hover:border-line2 focus:border-control" />
+        <input key={p.name} aria-label="Agent name" maxLength={120} defaultValue={p.name} onBlur={(e) => void act.rename(id, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} className="-ml-2 h-9 min-w-0 flex-1 basis-24 truncate md:basis-40 rounded-ctl border border-transparent bg-transparent px-2 text-read font-semibold tracking-[-0.012em] transition-colors duration-120 hover:border-line2 focus:border-control" />
         {!fixing && <StageBar at={connecting ? 'connect' : !testing ? 'answer' : ready ? 'on' : 'test'} onGo={(x) => act.stage(id, x === 'connect' ? 'connect' : 'plan')} />}
-        {practice && <Badge>Practice</Badge>}
-        {canAdvance(s) && !fixing && !connecting && <Button size="sm" look="quiet" icon={SlidersHorizontal} aria-pressed={b.advanced} onClick={() => { act.advanced(id, !b.advanced); setShow('right') }} className="aria-pressed:bg-layer aria-pressed:text-ink">Advanced</Button>}
-        <Button size="sm" look="quiet" className="-mr-3" onClick={() => (practice ? act.closeTab('draft-' + id) : setDrop(true))}>Discard</Button>
+        {practice && <span className="max-md:hidden"><Badge>Practice</Badge></span>}
+        {mayAdvance && <Button size="sm" look="quiet" icon={SlidersHorizontal} aria-pressed={b.advanced} onClick={toggleAdvanced} className="aria-pressed:bg-layer aria-pressed:text-ink max-md:hidden">Advanced</Button>}
+        <Button size="sm" look="quiet" className="-mr-3 max-md:hidden" onClick={discard}>Discard</Button>
+        <Menu trigger={<IconButton label="More" icon={MoreHorizontal} className="-mr-2 md:hidden" />}>
+          {mayAdvance && <MenuItem icon={SlidersHorizontal} onClick={toggleAdvanced}>{b.advanced ? 'Close Advanced' : 'Advanced'}</MenuItem>}
+          <MenuItem icon={Trash2} onClick={discard}>Discard</MenuItem>
+        </Menu>
       </header>
       {connecting ? connect : <SplitPane labels={['Plan', 'Preview']} left={plan} right={preview} show={show} onShow={setShow} />}
-      <DecisionBar
+      <DecisionBar className={docked ? 'max-md:hidden' : undefined}
         status={connecting ? (lost.length ? `${lost.join(' and ')} ${isNot} connected yet. You can carry on and do it later.` : 'You can change this at any time.') : ready ? 'Tested. Nothing was sent.' : isDone ? 'Answer the odd case to turn it on' : testing ? (d.test!.status === 'failed' ? "The test didn't finish. Nothing was sent." : `Testing ${Math.min(d.test!.runs.length, d.test!.runs.filter((r) => r.status === 'done').length + 1)} of ${d.test!.runs.length}`) : blocked ? 'Blocked by a company rule' : (why ?? 'Uses real data. Sends nothing.')}
       >
         {testing && <Button size="lg" onClick={() => act.stage(id, 'plan')}>{isDone ? "Something's wrong" : d.test!.status === 'failed' ? 'Back to the plan' : 'Stop watching'}</Button>}

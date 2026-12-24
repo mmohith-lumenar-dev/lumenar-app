@@ -86,6 +86,7 @@ test('connecting an account comes back to the same place', async ({ page }) => {
   await start(page)
   await page.getByRole('textbox', { name: 'What should be done?' }).fill('Every weekday at 8, list new leads from HubSpot and send them to me.')
   await button(page, 'Show me the steps').click()
+  await page.waitForURL(/\/drafts\//)
   const draft = page.url()
   await button(page, 'Connect HubSpot').click()
   await button(page, 'Go to sign-in').click()

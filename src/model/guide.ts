@@ -1,6 +1,7 @@
 /** Where a stop or a "Show me" takes you, and which marked part of the page it points at (see data-tour in the screens). */
 export type Place = { to: string; at: string; practice?: 'connect' | 'plan' | 'test' | 'ready' | 'advanced'; tab?: string; sel?: 'single' | 'group' }
-export type Stop = { title: string; text: string; place: Place }
+/** `small` is for phones: another mark to point at, or other words, where the usual ones don't fit a small screen. */
+export type Stop = { title: string; text: string; place: Place; small?: { at?: string; text?: string } }
 
 const practice = (kind: Place['practice'], at: string): Place => ({ to: 'draft-practice', at, practice: kind })
 /** Five stops, because long tours are abandoned. The Guide has the detail. */
@@ -8,8 +9,8 @@ export const TOUR: Stop[] = [
   { title: 'Say what should be done', text: "Type the job the way you'd ask a colleague, or tap a starting point and change the words. Nothing runs yet.", place: { to: 'home', at: 'composer' } },
   { title: 'Connect what it needs', text: 'This is a practice agent. You see which apps it needs, whose account it uses, and what it may do. Connect anything missing right here.', place: practice('connect', 'connect') },
   { title: 'See it tested', text: 'It runs on your last three weeks and one odd case. You read the exact messages. Nothing is sent until you turn it on.', place: practice('test', 'tests') },
-  { title: 'Give your yes', text: 'Agents ask here before they send anything. Read what is unusual first, then decide. After you send, you have 20 seconds to undo.', place: { to: 'approvals', at: 'detail', sel: 'single' } },
-  { title: 'Find your way back', text: 'The Guide explains every feature and takes you to it. Press Ctrl and K to search for anything.', place: { to: 'home', at: 'guide' } },
+  { title: 'Give your yes', text: 'Agents ask here before they send anything. Read what is unusual first, then decide. After you send, you have 20 seconds to undo.', place: { to: 'approvals', at: 'detail', sel: 'single' }, small: { at: 'decision' } },
+  { title: 'Find your way back', text: 'The Guide explains every feature and takes you to it. Press Ctrl and K to search for anything.', place: { to: 'home', at: 'guide' }, small: { text: 'The Guide is in this menu. It explains every feature and takes you to it. Tap the magnifying glass to search for anything.' } },
 ]
 
 export type Topic = { id: string; group: 'Build' | 'Decide' | 'Look after' | 'Advanced' | 'Admin'; title: string; how: [string, string, string]; place: Place; only?: 'admin' | 'advanced' }
