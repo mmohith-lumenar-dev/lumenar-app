@@ -10,8 +10,6 @@ import { type State, Store, act, agentOf, draftOf, go, isAdmin, openTab, tabOf, 
 import { AgentMark } from './parts/AgentMark'
 import { Page } from './parts/Page'
 import { inboxItems, nextRun, statusOf, statusWord } from './parts/status'
-import { Agent } from './screens/agent/Agent'
-import { Builder } from './screens/builder/Builder'
 import { Guide, topicsFor } from './screens/guide/Guide'
 import { Home } from './screens/home/Home'
 import { InboxScreen } from './screens/inbox/Inbox'
@@ -27,6 +25,8 @@ import { Sending } from './shell/UndoBar'
 import { Button, Empty, Notice, SideSheet, TipProvider } from './ui'
 import { Toasts } from './ui/Toast'
 
+const Agent = lazy(() => import('./screens/agent/Agent').then((m) => ({ default: m.Agent })))
+const Builder = lazy(() => import('./screens/builder/Builder').then((m) => ({ default: m.Builder })))
 const Settings = lazy(() => import('./screens/settings/Settings').then((m) => ({ default: m.Settings })))
 // The gallery shows sample data, so it exists only where the sample data does.
 const Components = __MOCK__ ? lazy(() => import('./screens/components/Components').then((m) => ({ default: m.Components }))) : null

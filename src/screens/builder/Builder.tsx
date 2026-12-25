@@ -73,7 +73,7 @@ export function Builder({ id }: { id: string }) {
   const connect = (
     <div role="region" aria-label="Connect" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <ConnectStep
-        request={d.request ?? ''} onAdd={() => link.add()} said={s.connected} needs={want.flatMap((n) => card(n.app, n))} extras={extras.flatMap((u) => card(u.app_id))}
+        request={d.request ?? ''} onAdd={() => link.add()} admin={isAdmin(s)} said={s.connected} needs={want.flatMap((n) => card(n.app, n))} extras={extras.flatMap((u) => card(u.app_id))}
         where={source ? undefined : { value: b.app ?? null, options: s.apps.filter((a) => s.sources.some((x) => x.app_id === a.id)), onPick: (a) => void act.pickApp(id, a) }}
       />
     </div>

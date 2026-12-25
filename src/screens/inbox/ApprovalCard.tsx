@@ -1,5 +1,5 @@
 import { ShieldAlert, Smartphone } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { since } from '../../model/format'
 import { type World, audience, headcount, sendLabel, toText } from '../../model/rules'
@@ -28,12 +28,20 @@ export type ApprovalActions = {
   onSend: (always?: boolean) => unknown; onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
   onSaw?: () => void; onPhone?: () => void; onRule: () => void
 }
-type P = ApprovalActions & { line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; timeout: { remind: string; backup: string; expire: string } }
+type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; timeout: { remind: string; backup: string; expire: string } }
 
 /** Unusual facts, exact recipients, the message, the evidence. Then the decision, with no answer highlighted. */
-export function ApprovalCard({ line, w, p, source, rows, signedOut, admin, canAlways, timeout, ...on }: P) {
+export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedOut, admin, canAlways, timeout, ...on }: P) {
   const { check, agent_name: agent, recipients: to } = p
-  const [mode, setMode] = useState<'read' | 'edit' | 'reject'>('read'), [body, setBody] = useState(p.body), [reason, setReason] = useState('')
+  const [mode, setMode] = useState<'read' | 'edit' | 'reject'>(draft === undefined ? 'read' : 'edit'), [body, setBodyOnly] = useState(draft ?? p.body), [reason, setReason] = useState('')
+  const setBody = (t: string) => { setBodyOnly(t); onDraft?.(t.trim() === p.body ? null : t) }, unsaved = mode === 'edit' && body.trim() !== p.body
+  // Closing or reloading the page would lose the rewrite, so the browser asks first.
+  useEffect(() => {
+    if (!unsaved) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    addEventListener('beforeunload', ask)
+    return () => removeEventListener('beforeunload', ask)
+  }, [unsaved])
   const blocked = check.result === 'block', bad = check.addresses, rest = blocked && bad.length && (headcount(w, to) ?? 0) > bad.length ? { ...to, extra: to.extra.filter((x) => !bad.includes(x)) } : null
   const bar = blocked ? (
     <DecisionBar status="No one can approve past this rule.">
@@ -44,7 +52,7 @@ export function ApprovalCard({ line, w, p, source, rows, signedOut, admin, canAl
   ) : mode === 'edit' ? (
     <DecisionBar status={body.trim() === p.body ? 'No changes yet' : 'Your changes are marked above'}>
       <Button size="lg" look="quiet" onClick={() => { setMode('read'); setBody(p.body) }}>Cancel</Button>
-      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={() => on.onSendEdited(body)}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
+      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={async () => { await on.onSendEdited(body); onDraft?.(null) }}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
     </DecisionBar>
   ) : mode === 'reject' ? (
     <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={`The owner of ${agent} sees it.`}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>

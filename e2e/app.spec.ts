@@ -96,6 +96,20 @@ test('connecting an account comes back to the same place', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'All set' })).toBeVisible()
 })
 
+test('a failed sign-in is explained, pages are real links and a rewrite is kept', async ({ page }) => {
+  await page.goto('/?signin=no_company')
+  await expect(page.getByText("Your company isn't on Lumenar yet")).toBeVisible()
+  await start(page)
+  await expect(page.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/library')
+  await visit(page, '/inbox')
+  await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
+  await button(page, 'Edit first').click()
+  await page.getByLabel('Edit the message').fill('Sales were up. More on Monday.')
+  await page.getByRole('button', { name: /Send 30 invoice reminders/ }).click()
+  await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
+  await expect(page.getByLabel('Edit the message')).toHaveValue('Sales were up. More on Monday.')
+})
+
 test('a member sees neither company settings nor keys', async ({ page }) => {
   await start(page)
   await page.evaluate(() => (globalThis as unknown as { lumenar: { viewAs: (r: string) => void } }).lumenar.viewAs('member'))

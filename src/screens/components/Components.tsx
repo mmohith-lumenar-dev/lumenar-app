@@ -70,7 +70,7 @@ const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Sc
 const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)!.plan.name, check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group] = approvals
 const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
 const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines } }
-function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {} } }
+function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {} } }
 const sales = agents[0], sup = agents[3], tested = practiceDraft('test'), said = practiceDraft('plan').plan, full = tested.plan, job: Job = jobOf(W, full), test = tested.test!
 const running = { ...test, status: 'running' as const, runs: test.runs.map((r, i) => ({ ...r, status: (['done', 'running', 'queued'] as const)[i], output: i ? null : r.output })) }
 const stopped = { msg: sup.stopped!.message, tries: attemptsWords(sup.stopped!.attempts), tech: sup.stopped!.detail }

@@ -1,6 +1,6 @@
 import { CloudOff, RotateCw, Unplug } from 'lucide-react'
 import { Component, type ReactNode, useEffect, useState } from 'react'
-import { ApiError } from '../api/client'
+import { ApiError, report } from '../api/client'
 import { words } from '../model/store'
 import { Star } from '../parts/Brand'
 import { Button, Empty } from '../ui'
@@ -24,6 +24,7 @@ export function Failed({ error, retry, full }: { error: unknown; retry: () => vo
 export class Crash extends Component<{ children: ReactNode; at?: string }, { broke: boolean; at?: string }> {
   state = { broke: false, at: this.props.at }
   static getDerivedStateFromError = () => ({ broke: true })
+  componentDidCatch(e: unknown) { report(e) }
   static getDerivedStateFromProps = (p: { at?: string }, s: { broke: boolean; at?: string }) => (p.at === s.at ? null : { broke: false, at: p.at })
   render() {
     if (!this.state.broke) return this.props.children

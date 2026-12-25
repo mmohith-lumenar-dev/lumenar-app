@@ -270,6 +270,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   startSignIn: () => { db.signedIn = true; return new Response(null, { status: 302, headers: { Location: '/' } }) },
   emailSignIn: ({ body }) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email)) refuse(422, 'invalid', 'Check the address.', { email: 'Enter your work email, for example you@company.com.' }); return null },
   signOut: () => { db.signedIn = false; return null },
+  reportClientError: () => null,
   getMe: () => db.me,
   updateMe({ body }) { const was = db.me.name; Object.assign(db.me, body); if (body.name) for (const p of db.people) if (p.id === db.me.id && was !== body.name) p.name = body.name; return db.me },
 
@@ -558,7 +559,7 @@ function follow(id: string, signal: AbortSignal) {
 
 /* ---------- from a Request to an operation ---------- */
 export const ROUTES: Record<Op, string> = {
-  startSignIn: 'GET /auth/:provider/start', emailSignIn: 'POST /auth/email', signOut: 'POST /auth/logout', getMe: 'GET /me', updateMe: 'PATCH /me',
+  startSignIn: 'GET /auth/:provider/start', emailSignIn: 'POST /auth/email', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me',
   getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
   listAgents: 'GET /agents', getAgent: 'GET /agents/:id', deleteAgent: 'DELETE /agents/:id', setBudget: 'PUT /agents/:id/budget', listRuns: 'GET /agents/:id/runs', startRun: 'POST /agents/:id/runs 202', listVersions: 'GET /agents/:id/versions', restoreVersion: 'POST /agents/:id/versions/:version/restore',
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',

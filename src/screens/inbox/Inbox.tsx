@@ -62,7 +62,7 @@ function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas[
     </CardFrame>
   ) : (
     <ApprovalCard
-      line={line} w={s} p={p} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={P.standing_yes}
+      line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={P.standing_yes}
       timeout={{ remind: hours(P.remind_after_hours), backup: s.people.find((x) => x.id === P.backup_approver_id)?.name ?? 'an admin', expire: `${hours(P.cancel_after_hours)} of work time` }}
       onSend={(standing) => act.decide(p.id, { action: 'approve', standing })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={(reason) => act.decide(p.id, { action: 'reject', reason: reason || undefined })} onSendRest={(without) => act.decide(p.id, { action: 'approve', without })}
       onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a?.stopped?.connection_id ? 'agent-' + a.id : 'policies')}

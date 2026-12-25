@@ -11,7 +11,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Leave for the identity provider. A page navigation, not a fetch */
+        /**
+         * Leave for the identity provider. A page navigation, not a fetch
+         * @description When the person comes back without a session, send them to `/?signin=failed` (the provider said no, or something
+         *     broke) or `/?signin=no_company` (the account is real, but no company here uses it). The sign-in page explains each.
+         */
         get: operations["startSignIn"];
         put?: never;
         post?: never;
@@ -49,6 +53,26 @@ export interface paths {
         put?: never;
         /** End the session */
         post: operations["signOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A bug on the page, so that someone finds out. Proposed. Until it exists these reports are simply lost
+         * @description At most ten per page load. `message` is the error and where in the code it happened, never what a person typed.
+         */
+        post: operations["reportClientError"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1686,6 +1710,33 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    reportClientError: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                    /** @description The page it happened on */
+                    path: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Noted */
             204: {
                 headers: {
                     [name: string]: unknown;

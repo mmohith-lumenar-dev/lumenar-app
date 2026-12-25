@@ -25,6 +25,8 @@ export type Ui = {
   connected: { app: string; how: 'cancelled' | 'failed' } | null
   /** Runs being followed right now, with the words so far. */
   live: Record<string, { agent: string; status: S['RunStatus']; text: string }>
+  /** A message someone is rewriting before they send it, by approval. Kept while the page is open, so looking at another row loses nothing. */
+  edits: Record<string, string>
 }
 export type Data = {
   me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
@@ -34,7 +36,7 @@ export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
 const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {} }
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {} }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -285,6 +287,7 @@ export const act = {
 
   /* inbox */
   select: (key: string | null) => setUi((u) => { u.sel = key }),
+  keepEdit: (id: string, text: string | null) => setUi((u) => { if (text === null) delete u.edits[id]; else u.edits[id] = text }),
   decided: (on: boolean) => setUi((u) => { u.decided = on; u.sel = null }),
   async decide(id: string, body: Omit<S['Decision'], 'revision'>) {
     const p = approvalOf(get(), id)

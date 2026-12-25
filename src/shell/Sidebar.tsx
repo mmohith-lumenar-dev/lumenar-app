@@ -1,5 +1,6 @@
 import { BookOpen, ChevronsUpDown, FilePen, House, Inbox, LibraryBig, LogOut, type LucideIcon, Plug, Plus, Settings2 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { link } from '../model/nav'
 import { AgentMark } from '../parts/AgentMark'
 import type { Status } from '../parts/status'
 import { IconButton, Menu, MenuChoice, MenuItem, MenuLine, cx } from '../ui'
@@ -9,13 +10,13 @@ type P = {
   at: string; agents: SideAgent[]; drafts?: { id: string; name: string }[]; inbox: number; me: string; role: 'admin' | 'member'; theme: 'Light' | 'Dark' | 'System'
   onGo: (r: string) => void; onNew: () => void; /** Only with the mock server. A real role comes from the company. */ onViewAs?: (v: 'admin' | 'member') => void; onTheme: (t: 'Light' | 'Dark' | 'System') => void; onSignOut: () => void; server: ReactNode
 }
-const rowCls = 'tap press flex h-9 w-full items-center gap-3 rounded-ctl px-3 text-muted hover:text-ink aria-[current=page]:bg-layer2 aria-[current=page]:font-medium aria-[current=page]:text-ink'
+const rowCls = 'tap press cursor-default flex h-9 w-full items-center gap-3 rounded-ctl px-3 text-muted hover:text-ink aria-[current=page]:bg-layer2 aria-[current=page]:font-medium aria-[current=page]:text-ink'
 function Row({ icon: Icon, children, to, at, onGo, n, tour }: { icon: LucideIcon; children: ReactNode; to: string; at: string; onGo: P['onGo']; n?: number; tour?: string }) {
   return (
-    <button type="button" data-tour={tour} className={rowCls} aria-current={at === to ? 'page' : undefined} onClick={() => onGo(to)}>
+    <a {...link(to, onGo)} data-tour={tour} className={rowCls} aria-current={at === to ? 'page' : undefined}>
       <Icon size={16} className="shrink-0" aria-hidden /><span className="flex-1">{children}</span>
       {!!n && <span className="text-xs text-muted" aria-label={`${n} waiting`}>{n}</span>}
-    </button>
+    </a>
   )
 }
 export function Sidebar({ at, agents, drafts = [], inbox, me, role, theme, onGo, onNew, onViewAs, onTheme, onSignOut, server }: P) {
@@ -29,13 +30,13 @@ export function Sidebar({ at, agents, drafts = [], inbox, me, role, theme, onGo,
       <ul className="fades grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-px overflow-y-auto">
         {agents.map((a) => (
           <li key={a.id}>
-            <button type="button" className={rowCls} aria-current={at === 'agent-' + a.id ? 'page' : undefined} onClick={() => onGo('agent-' + a.id)}>
+            <a {...link('agent-' + a.id, onGo)} className={rowCls} aria-current={at === 'agent-' + a.id ? 'page' : undefined}>
               <span className="flex w-4 justify-center"><AgentMark status={a.status} /></span>
               <span className="flex-1 truncate" title={a.name}>{a.name}</span>
-            </button>
+            </a>
           </li>
         ))}
-        {drafts.map((d) => <li key={d.id}><button type="button" className={rowCls} aria-current={at === 'draft-' + d.id ? 'page' : undefined} onClick={() => onGo('draft-' + d.id)}><FilePen size={14} className="mx-px shrink-0" aria-hidden /><span className="flex-1 truncate" title={d.name}>{d.name}</span><span className="text-xs text-muted">Draft</span></button></li>)}
+        {drafts.map((d) => <li key={d.id}><a {...link('draft-' + d.id, onGo)} className={rowCls} aria-current={at === 'draft-' + d.id ? 'page' : undefined}><FilePen size={14} className="mx-px shrink-0" aria-hidden /><span className="flex-1 truncate" title={d.name}>{d.name}</span><span className="text-xs text-muted">Draft</span></a></li>)}
         {!agents.length && !drafts.length && <li className="px-3 py-1 text-sm text-muted">No agents yet.</li>}
       </ul>
       <div className="mt-2 grid gap-px">

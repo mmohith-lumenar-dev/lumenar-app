@@ -34,5 +34,14 @@ export function open(path: string, replace = false) {
   changed()
 }
 export const go = (r: string, replace = false) => open(pathOf(r), replace)
+/** For a real link to a page of this app. A plain click moves inside the app; Ctrl, Shift or the middle button are left to the browser, so "open in a new tab" works. */
+export const link = (r: string, onGo: (r: string) => void = go) => ({
+  href: (HASH ? '#' : '') + pathOf(r),
+  onClick: (e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; button: number; preventDefault: () => void }) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return
+    e.preventDefault()
+    onGo(r)
+  },
+})
 if (inPage) { addEventListener('popstate', changed); addEventListener('hashchange', changed) }
 export const useRoute = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), route)

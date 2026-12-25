@@ -1,13 +1,20 @@
+import { CircleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { demo } from '../../api/demo'
+import { search } from '../../model/nav'
 import { ROLES } from '../../model/settings'
 import { act, words } from '../../model/store'
 import { Star3D, Wordmark } from '../../parts/Brand'
-import { Button, ChoiceList, Field, Input } from '../../ui'
+import { Button, ChoiceList, Field, Input, Notice } from '../../ui'
 
 const Head = ({ title, text }: { title: string; text: string }) => <div><h1 className="text-title">{title}</h1><p className="mt-2 text-muted">{text}</p></div>
 const PROVIDERS = [['microsoft', 'Microsoft'], ['google', 'Google'], ['okta', 'Okta']] as const
 type Provider = (typeof PROVIDERS)[number][0]
+/** What the server puts in the address when a sign-in comes back without a session: `?signin=failed` or `?signin=no_company`. */
+const WHY: Record<string, [title: string, text: string]> = {
+  failed: ["That sign-in didn't work", 'Nothing changed. Try again, or use the email link below.'],
+  no_company: ["Your company isn't on Lumenar yet", 'That account is fine, but no company here uses it. Ask your admin for an invite, or try another account.'],
+}
 /** Work account first, email link second. The same buttons serve people who are new. */
 export function SignInCard({ onIn, onEmail, onOpenLink }: { onIn: (p: Provider) => void; onEmail: (email: string) => Promise<unknown>; onOpenLink?: () => void }) {
   const [email, setEmail] = useState(''), [err, setErr] = useState(''), [sent, setSent] = useState(false), [busy, setBusy] = useState(false)
@@ -59,14 +66,15 @@ const Panel = () => (
     </h2>
   </section>
 )
-export const SignIn = ({ welcome }: { welcome?: string }) => (
+export const SignIn = ({ welcome }: { welcome?: string }) => { const key = search().get('signin') ?? '', why = Object.hasOwn(WHY, key) ? WHY[key] : undefined; return (
   <div className="flex h-dvh flex-col overflow-y-auto bg-canvas md:flex-row">
     <Panel />
     <main className="flex flex-1 flex-col items-center px-6 py-8 md:overflow-y-auto md:py-12"><div className="m-auto grid w-full max-w-88 gap-8 md:gap-12">
+      {welcome === undefined && why && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={why[0]}>{why[1]}</Notice></div>}
       {welcome === undefined
         ? <SignInCard onIn={act.signIn} onEmail={act.emailLink} onOpenLink={demo ? () => act.signIn('microsoft') : undefined} />
         : <WelcomeCard name={welcome} onDone={async (name, job) => { await act.updateMe({ name, job }); act.tour(0) }} />}
       {demo && <p className="border-t border-line pt-4 text-sm text-muted">Sample data only. Nothing real is signed in.</p>}
     </div></main>
   </div>
-)
+) }

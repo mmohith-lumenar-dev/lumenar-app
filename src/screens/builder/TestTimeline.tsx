@@ -1,5 +1,5 @@
 import { Check, CircleAlert, EyeOff, FlaskConical, Hourglass, LoaderCircle } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import type { Schemas } from '../../api/client'
 import { count } from '../../model/format'
 import { heldColumns } from '../../model/plan'
@@ -21,7 +21,9 @@ type P = {
 }
 /** Past days run one after another on real data. Nothing leaves. The odd case has to be answered by a person. */
 export function TestTimeline({ source: s, test, cases, odd, onOdd, askOdd, opened, compare, fixing }: P) {
-  const { runs, empty_case: empty } = test, over = test.status === 'passed', broke = test.status === 'failed', done = runs.filter((r) => r.status === 'done').length, at = runs.find((r) => r.status !== 'done'), held = heldColumns(s)
+  const { runs, empty_case: empty } = test, over = test.status === 'passed', broke = test.status === 'failed', done = runs.filter((r) => r.status === 'done').length, at = runs.find((r) => r.status !== 'done'), held = heldColumns(s), ask = useRef<HTMLElement>(null), asking = over && askOdd && !odd
+  // "Turn it on" waits for this answer, so the question must not sit below the fold. Once, not on every refresh.
+  useEffect(() => { if (asking) ask.current?.scrollIntoView({ block: 'nearest' }) }, [asking])
   return (
     <div data-tour="tests" className="grid gap-6">
       <div>
@@ -55,7 +57,7 @@ export function TestTimeline({ source: s, test, cases, odd, onOdd, askOdd, opene
         </section>
       )}
       {over && askOdd && (
-        <section className="rise grid gap-2 rounded-card border border-waitline bg-waitbg p-4">
+        <section ref={ask} className="rise grid scroll-mb-6 gap-2 rounded-card border border-waitline bg-waitbg p-4">
           <h3 className="text-wait">One more: {empty.name.toLowerCase()}</h3>
           <p>{empty.question}</p>
           <ChoiceList label={empty.question} value={odd} onChange={onOdd} options={empty.options.map((v) => ({ v, l: v }))} />
