@@ -360,7 +360,7 @@ export interface paths {
          * Describe a job in words, or open an agent to change or fix it
          * @description For a described job the backend asks a model to fill in the plan and leaves what it can't tell empty. It never guesses a recipient.
          *     The answer can take a minute or more. When it fails, no draft is kept: the app still has the person's words and offers to try again.
-         *     422 `not_understood`, 409 `consent_required`, 429 `budget`, 503 `unavailable`.
+         *     422 `not_understood`, 409 `consent_required`, 409 `too_many` unfinished drafts, 429 `budget`, 503 `unavailable`.
          */
         post: operations["createDraft"];
         delete?: never;
@@ -401,7 +401,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the plan in words. 422 `not_understood` when nothing in it could be read as a change. Fails like creating a draft, and 409 `busy` while an earlier change is still being read */
+        /** Change the plan in words. 422 `not_understood` when nothing in it could be read as a change. Fails like creating a draft, 409 `busy` while an earlier change is still being read, and 409 `changed` when the draft was changed by hand meanwhile */
         post: operations["sayChange"];
         delete?: never;
         options?: never;
@@ -422,7 +422,7 @@ export interface paths {
         put?: never;
         /**
          * Run it as if on the last days it was due. The gate stays shut and nothing may leave
-         * @description Answers at once. Read the draft until `test.status` is no longer `running`. 409 `not_ready` with the first blocker, `paused`, `busy` or `consent_required`.
+         * @description Answers at once. Read the draft until `test.status` is no longer `running`. 409 `not_ready` with the first blocker, `paused`, `busy` or `consent_required`. 503 `unavailable` when it can't start.
          */
         post: operations["testDraft"];
         delete?: never;
@@ -461,7 +461,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn it on, or switch to the new version. 409 `needs_test` unless this exact plan passed its test, and `needs_answer` until `empty_case` is set */
+        /** Turn it on, or switch to the new version. 409 `needs_test` unless this exact plan passed its test, `needs_answer` until `empty_case` is set, `not_ready` with the first blocker, and `too_many` agents */
         post: operations["publishDraft"];
         delete?: never;
         options?: never;
@@ -901,6 +901,8 @@ export interface components {
                  * @example needs_test
                  * @example needs_answer
                  * @example not_ready
+                 * @example too_many
+                 * @example changed
                  * @example not_understood
                  * @example consent_required
                  * @example paused
