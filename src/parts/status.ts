@@ -68,6 +68,7 @@ export function gateOfApproval(s: Pick<State, 'workspace'>, p: Approval): Gate {
 export function gateOfRun(r: Schemas['Run']): Gate {
   const { state, by, at } = r.approval
   if (r.status === 'failed') return { kind: 'stopped', note: 'Stopped before the gate' }
+  if (r.status === 'canceled') return { kind: 'unsent', note: 'Stopped by hand' }
   if (r.trigger === 'test') return { kind: 'test', note: 'Shut, because this was a test' }
   if (r.delivery.state === 'shown') return NONE
   if (state === 'blocked') return BLOCKED

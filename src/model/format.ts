@@ -22,6 +22,9 @@ export const seconds = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${
 export const count = (n: number) => n.toLocaleString('en-GB')
 export const uptime = (s: number) => (s >= 86400 ? plural(Math.floor(s / 86400), 'day') : s >= 3600 ? plural(Math.floor(s / 3600), 'hour') : plural(Math.max(1, Math.floor(s / 60)), 'minute'))
 
+/** Still at work, or done so recently that its question may not have been asked yet. */
+export const moving = (r: Pick<Schemas['Run'], 'status' | 'delivery' | 'approval' | 'created_at'>, now = Date.now()) =>
+  r.status === 'queued' || r.status === 'running' || (r.status === 'done' && r.delivery.state === 'pending' && r.approval.state === 'not_needed' && now - Date.parse(r.created_at) < 2 * MIN)
 /** One run in a few words. Reads the record, never the wording of another sentence. */
 export function runWords(r: Schemas['Run']): string {
   if (r.status === 'queued') return 'Waiting for a model'
@@ -39,4 +42,4 @@ export function runWords(r: Schemas['Run']): string {
   }
 }
 export const sentWords = (r: Schemas['Run']) =>
-  r.delivery.state === 'sent' ? (r.delivery.people ? `Sent to ${plural(r.delivery.people, 'person').replace('persons', 'people')}` : 'Sent') : r.delivery.state === 'shown' ? 'Shown in Lumenar' : r.delivery.state === 'pending' ? 'Not yet' : 'Nothing was sent'
+  r.delivery.state === 'sent' ? (r.delivery.people ? `Sent to ${plural(r.delivery.people, 'person').replace('persons', 'people')}` : 'Sent') : r.delivery.state === 'shown' ? 'Shown in Lumenar' : r.delivery.state === 'pending' ? 'Not yet' : r.delivery.state === 'not_sent' && r.error ? r.error.message : 'Nothing was sent'

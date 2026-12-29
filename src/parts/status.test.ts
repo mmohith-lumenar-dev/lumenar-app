@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Schemas } from '../api/client'
-import { runWords, usd } from '../model/format'
+import { runWords, sentWords, usd } from '../model/format'
 import { wordDiff } from '../model/diff'
 import { keyOf, pathOf } from '../model/nav'
 import { practiceDraft } from '../model/practice'
@@ -49,6 +49,9 @@ test('past runs never look sent when they were not', () => {
   expect(both(run('not_sent', 'expired'))).toEqual(['unsent', 'Nobody answered. Nothing was sent'])
   expect(both(run('skipped', 'not_needed'))).toEqual(['unsent', "Skipped, because its condition wasn't true"])
   expect(both(run('none', 'not_needed', { status: 'failed', attempts: ['a', 'b', 'c'] }))).toEqual(['stopped', 'Failed after 3 tries'])
+  // Stopped by a person is not a failure, and a message that may have left never reads as "nothing was sent".
+  expect(gateOfRun(run('not_sent', 'not_needed', { status: 'canceled' })).note).toBe('Stopped by hand')
+  expect(sentWords(run('not_sent', 'approved', { error: { code: 'not_sent', message: 'Check your Sent folder.' } }))).toBe('Check your Sent folder.')
   expect(runWords(run('pending', 'not_needed', { status: 'queued' }))).toBe('Waiting for a model')
 })
 test('addresses and pages match both ways, and odd ones are not found', () => {

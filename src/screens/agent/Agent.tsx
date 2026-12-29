@@ -26,6 +26,7 @@ export function Agent({ id }: { id: string }) {
   const link = useConnector(s, { uses: a?.plan.uses, why: a?.plan.name }), [justOn] = useState(s.justOn === id)
   const history = useInfiniteQuery({ ...Q.runs(id), enabled: !!a }), versions = useQuery({ ...Q.versions(id), enabled: !!a })
   useEffect(() => { act.clearJustOn() }, [])
+  useEffect(() => { if (history.data) act.sawRuns(id, history.data.pages[0].data) }, [history.data])
   if (!a) return <Page><Empty icon={FileQuestion} title="This agent isn't here" action={<Button onClick={() => go('agents')}>Go to Agents</Button>}>It was deleted, or nobody has shared it with you.</Empty></Page>
 
   const p = a.plan, status = statusOf(s, a), asks = asksFirst(a), first = a.next_run_at ? `First run: ${moment(a.next_run_at)}.` : status === 'paused' ? 'It runs once it is resumed.' : 'No run is planned right now.', mayEdit = a.my_role === 'owner' || a.my_role === 'editor' || isAdmin(s)
