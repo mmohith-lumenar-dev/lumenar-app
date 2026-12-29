@@ -25,7 +25,7 @@ export const CardFrame = ({ agent, wait, title, line, children, bar }: { agent: 
 )
 
 export type ApprovalActions = {
-  onSend: (always?: boolean) => unknown; onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
+  onSend: (always?: boolean) => unknown; /** False when the server refused it, so the rewrite is kept. */ onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
   onSaw?: () => void; onPhone?: () => void; onRule: () => void
 }
 type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; timeout: { remind: string; backup: string; expire: string } }
@@ -52,7 +52,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
   ) : mode === 'edit' ? (
     <DecisionBar status={body.trim() === p.body ? 'No changes yet' : 'Your changes are marked above'}>
       <Button size="lg" look="quiet" onClick={() => { setMode('read'); setBody(p.body) }}>Cancel</Button>
-      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={async () => { await on.onSendEdited(body); onDraft?.(null) }}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
+      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={async () => { if (await on.onSendEdited(body) !== false) onDraft?.(null) }}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
     </DecisionBar>
   ) : mode === 'reject' ? (
     <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={p.agent_id ? `The owner of ${agent} sees it.` : undefined}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>

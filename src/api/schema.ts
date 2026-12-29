@@ -15,8 +15,8 @@ export interface paths {
          * Leave for the identity provider. A page navigation, not a fetch
          * @description `mock` signs in a test person without a real account. The app offers it only in development, and a live server refuses it.
          *
-         *     When the person comes back without a session, send them to `/?signin=failed` (the provider said no, or something
-         *     broke) or `/?signin=no_company` (the account is real, but no company here uses it). The sign-in page explains each.
+         *     When the person comes back without a session, send them to `/?signin=failed`. The sign-in page says that
+         *     nothing changed, and to try again or use the other account.
          */
         get: operations["startSignIn"];
         put?: never;
