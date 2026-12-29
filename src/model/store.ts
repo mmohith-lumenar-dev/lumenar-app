@@ -286,10 +286,8 @@ export const act = {
     if (!request || ui.job.busy) return
     setUi((u) => { u.job = { text, busy: true, problem: null } })
     try {
-      let d = await allowed(() => ok(api.POST('/drafts', { body: { request } })))
-      // "At 9" means 9 where this person is, and only the browser knows where that is. If it can't be saved, the plan says which zone it uses.
-      const { schedule } = d.plan
-      if (schedule.timezone !== ZONE) d = await ok(api.PATCH('/drafts/{id}', { ...byId(d.id), body: { schedule: { ...schedule, timezone: ZONE }, guessed: d.guessed } })).catch(() => d)
+      // "At 9" means 9 where this person is, and only the browser knows where that is.
+      const d = await allowed(() => ok(api.POST('/drafts', { body: { request, timezone: ZONE } })))
       // Signed out in the meantime: nothing of it belongs on this page any more.
       if (!ui.job.busy) return
       began(d, { stage: 'connect' })

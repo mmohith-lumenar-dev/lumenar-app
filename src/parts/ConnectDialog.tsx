@@ -12,20 +12,21 @@ export function ConnectDialog({ app, owners, need, max, canAsk, onClose, onGo, o
     ...(max.length > looks.length && max.join() !== want.join() ? [{ v: 'all', l: 'Look things up and make changes', d: `${max.join(', ')}. Changes always ask first.`, tools: max }] : []),
   ]
   const [owner, setOwner] = useState(owners[0]), [level, setLevel] = useState(levels[0]?.v ?? '')
+  // A person's own sign-in asks for everything at once, so there is nothing to choose. An account the whole company shares always starts at the least.
+  const simple = !__LATER__ && owner === 'me'
   const names = (o: 'me' | 'company') => (o === 'company' ? { v: o, l: "The company's account", d: 'Everyone can use it in their agents' } : { v: o, l: 'My own account', d: 'Only my agents can use it' })
   return (
     <Dialog
       open onClose={onClose} title={`Connect ${app.name}`} hint={owners.length ? 'You sign in on the next page, then come straight back here.' : 'Only an admin can connect this one.'}
-      foot={owners.length ? <>{canAsk && <Button size="lg" look="quiet" onClick={onAsk}>Ask for a company account</Button>}<Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={() => onGo(owner, __LATER__ ? levels.find((x) => x.v === level)!.tools : max)}>{app.auth === 'none' ? 'Add it' : 'Go to sign-in'}</Button></> : <><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={onAsk}>Ask your admin</Button></>}
+      foot={owners.length ? <>{canAsk && <Button size="lg" look="quiet" onClick={onAsk}>Ask for a company account</Button>}<Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={() => onGo(owner, simple ? max : levels.find((x) => x.v === level)!.tools)}>{app.auth === 'none' ? 'Add it' : 'Go to sign-in'}</Button></> : <><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={onAsk}>Ask your admin</Button></>}
     >
-      {/* The sign-in page asks for everything at once, so there is nothing to choose here. What one agent may do is chosen in its plan. */}
-      {owners.length > 0 && !__LATER__ && (
+      {owners.length > 0 && simple && (
         <div className="grid gap-2">
-          <p>{owner === 'company' ? "This is the company's account. Everyone can use it in their agents." : 'This is your own account. Only your agents can use it.'}{want.length > 0 && ` This one needs it to ${want.join(' and ').toLowerCase()}.`}</p>
+          <p>This is your own account. Only your agents can use it.{want.length > 0 && ` This one needs it to ${want.join(' and ').toLowerCase()}.`}</p>
           <p className="text-muted">The sign-in page lists everything Lumenar asks for. Each agent then gets only what you allow it.</p>
         </div>
       )}
-      {owners.length > 0 && __LATER__ && (
+      {owners.length > 0 && !simple && (
         <div className="grid gap-6">
           <div className="grid gap-2"><h3>Whose account?</h3><ChoiceList label="Whose account?" value={owner} onChange={setOwner} options={owners.map(names)} /></div>
           <div className="grid gap-2"><h3>What may it do?</h3><ChoiceList label="What may it do?" value={level} onChange={setLevel} options={levels} /></div>

@@ -59,7 +59,7 @@ export function Connections() {
       <List>{ok('mcp').map(row)}</List>
     </Section>}
     <Section title="Personal accounts">
-      <List><SettingRow title="People can connect their own accounts" hint={`Only their own agents can use them. ${mine.length ? `${mine.length} connected now.` : 'Nobody has connected one yet.'}`}>
+      <List><SettingRow title="People can connect their own accounts" hint="Only their own agents can use them. Nobody else sees them, admins included.">
         <Switch label="People can connect their own accounts" on={s.workspace.policies.personal_accounts} onChange={(on) => (!on && affected.length ? setOff({ title: 'Stop personal accounts?', action: 'Stop them', agents: affected, run: () => act.personalAccounts(false) }) : void act.personalAccounts(on))} />
       </SettingRow></List>
     </Section>

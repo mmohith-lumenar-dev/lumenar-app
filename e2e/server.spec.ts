@@ -224,9 +224,8 @@ test('a sentence that takes long to read is kept, and whoever left is told when 
   const now = await builder(page)
   let done = () => {}
   const read = new Promise<void>((f) => { done = f })
-  await describe(page, async (r) => { await read; now.draft = DRAFT; await r.fulfill({ status: 201, json: DRAFT }) })
-  // "At 9" is 9 o'clock where the person is, whatever zone the server started from.
-  await page.route('**/api/app/drafts/d1', async (r) => { now.draft = { ...DRAFT, plan: { ...PLAN, schedule: r.request().postDataJSON().schedule } }; await r.fulfill({ json: now.draft }) })
+  let sent: object = {}
+  await describe(page, async (r) => { sent = r.request().postDataJSON(); await read; now.draft = DRAFT; await r.fulfill({ status: 201, json: DRAFT }) })
   await start(page)
   await box(page).fill(JOB)
   await button(page, 'Show me the steps').click()
@@ -243,7 +242,8 @@ test('a sentence that takes long to read is kept, and whoever left is told when 
   await expect(page.getByRole('heading', { name: 'All set' })).toBeVisible()
   await button(page, 'Continue').click()
   await expect(page.getByText('We named it "Weekly follow-ups".', { exact: false })).toBeVisible()
-  expect(now.draft).toMatchObject({ plan: { schedule: { days: ['mon'], time: '09:00', timezone: 'Asia/Kolkata' } } })
+  // "At 9" is 9 o'clock where the person is, by the name the zone has today.
+  expect(sent).toEqual({ request: JOB, timezone: 'Asia/Kolkata' })
 })
 
 test('a sentence the server refuses stays in the box, with what to do next', async ({ page }) => {
@@ -393,7 +393,6 @@ async function asking(page: Page) {
   })
   await page.route('**/api/app/consent/notice?*', (r) => r.fulfill({ json: TEXT(now.version, new URL(r.request().url()).searchParams.get('region')!) }))
   await describe(page, (r) => { now.reads++; if (!now.agreed) return r.fulfill(refusal(409, 'consent_required', 'Allow "Run your assistant" first.')); list.draft = DRAFT; return r.fulfill({ status: 201, json: DRAFT }) })
-  await page.route('**/api/app/drafts/d1', (r) => r.fulfill({ json: DRAFT }))
   return now
 }
 const ask = (page: Page) => page.getByRole('dialog', { name: 'Before Lumenar works for you' })

@@ -267,3 +267,13 @@ for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['da
     expect(bad).toEqual([])
     expect(wrong).toEqual([])
   })
+
+test('an account for the whole company starts with the least it may do', async ({ page }) => {
+  await start(page)
+  await visit(page, '/approvals')
+  await page.getByRole('button', { name: /Priya Nair asks for HubSpot/ }).click()
+  await page.getByRole('region', { name: 'Details' }).getByRole('button', { name: /^Connect/ }).click()
+  const d = page.getByRole('dialog', { name: 'Connect HubSpot' })
+  await expect(d.getByRole('radio', { name: /Look things up.*can never change anything/ })).toBeChecked()
+  await expect(d.getByRole('radio', { name: /make changes/ })).not.toBeChecked()
+})
