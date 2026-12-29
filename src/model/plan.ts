@@ -72,7 +72,7 @@ export function planChanges(w: World, a: Plan, d: Plan): string[] {
 }
 
 /** Details that change every run. They go into the task input, never into the instructions, so the cached part stays the same. */
-export const VARS = ['last_week', 'region', 'owner_name']
+export const VARS = ['last_week', ...(__LATER__ ? ['region'] : []), 'owner_name']
 export const badVars = (text: string | null) => [...(text ?? '').matchAll(/\{(\w*)\}/g)].map((x) => x[1]).filter((x) => !VARS.includes(x))
 export const standardInstructions = (w: Pick<World, 'sources'>, p: Pick<Plan, 'write' | 'source_id'>) =>
   `${p.write} of ${sourceOf(w, p.source_id)?.topic ?? 'your data'}. Four sentences at most. Only use numbers from the data. Don't guess what happens next.`

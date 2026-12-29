@@ -359,6 +359,8 @@ export interface paths {
         /**
          * Describe a job in words, or open an agent to change or fix it
          * @description For a described job the backend asks a model to fill in the plan and leaves what it can't tell empty. It never guesses a recipient.
+         *     The answer can take a minute or more. When it fails, no draft is kept: the app still has the person's words and offers to try again.
+         *     422 `not_understood`, 409 `consent_required`, 429 `budget`, 503 `unavailable`.
          */
         post: operations["createDraft"];
         delete?: never;
@@ -384,7 +386,7 @@ export interface paths {
         delete: operations["deleteDraft"];
         options?: never;
         head?: never;
-        /** Change the plan. Any change throws away earlier test results */
+        /** Change the plan. A change to what the agent does throws away earlier test results. The name, the cost limit and `empty_case` don't */
         patch: operations["updateDraft"];
         trace?: never;
     };
@@ -399,7 +401,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the plan in words. 422 when nothing in it could be understood */
+        /** Change the plan in words. 422 `not_understood` when nothing in it could be read as a change. Fails like creating a draft, and 409 `busy` while an earlier change is still being read */
         post: operations["sayChange"];
         delete?: never;
         options?: never;
@@ -418,7 +420,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run it on past data. The gate stays shut and nothing may leave */
+        /**
+         * Run it as if on the last days it was due. The gate stays shut and nothing may leave
+         * @description Answers at once. Read the draft until `test.status` is no longer `running`. 409 `not_ready` with the first blocker, `paused`, `busy` or `consent_required`.
+         */
         post: operations["testDraft"];
         delete?: never;
         options?: never;
@@ -456,7 +461,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn it on, or switch to the new version. 409 unless this exact plan passed its test */
+        /** Turn it on, or switch to the new version. 409 `needs_test` unless this exact plan passed its test, and `needs_answer` until `empty_case` is set */
         post: operations["publishDraft"];
         delete?: never;
         options?: never;
@@ -894,6 +899,14 @@ export interface components {
                  * @example blocked_by_rule
                  * @example last_admin
                  * @example needs_test
+                 * @example needs_answer
+                 * @example not_ready
+                 * @example not_understood
+                 * @example consent_required
+                 * @example paused
+                 * @example busy
+                 * @example budget
+                 * @example unavailable
                  * @example rate_limited
                  * @example budget_reached
                  * @example engine_unavailable
@@ -1152,7 +1165,10 @@ export interface components {
             status: "on" | "paused" | "stopped";
             version: number;
             plan: components["schemas"]["Plan"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Null whenever nothing would run. The app then promises no run
+             */
             next_run_at: string | null;
             check: components["schemas"]["Check"];
             waiting_approval_id: string | null;
@@ -1204,7 +1220,7 @@ export interface components {
             /** @enum {string} */
             reason: "new" | "change" | "fix";
             plan: components["schemas"]["Plan"];
-            /** @description Fields the model filled in without being told */
+            /** @description Fields filled in without being told: name, schedule (the days), time, source_id, write */
             guessed: string[];
             /** @description What a person still has to answer */
             questions: ("schedule" | "source_id" | "recipients")[];

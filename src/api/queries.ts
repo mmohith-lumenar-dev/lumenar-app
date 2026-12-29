@@ -21,7 +21,7 @@ export const Q = {
   me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })), /* An ended session is noticed even when nothing else asks. */ refetchInterval: 60_000 }),
   workspace: queryOptions({ queryKey: ['workspace'], queryFn: ({ signal }) => ok(api.GET('/workspace', { signal })), refetchInterval: 60_000 }),
   agents: queryOptions({ queryKey: ['agents'], queryFn: ({ signal }) => list(api.GET('/agents', { signal })), refetchInterval: 30_000 }),
-  drafts: queryOptions({ queryKey: ['drafts'], queryFn: ({ signal }) => list(api.GET('/drafts', { signal })), refetchInterval: (q) => (q.state.data?.some((d: S['Draft']) => d.test?.status === 'running') ? 600 : false) }),
+  drafts: queryOptions({ queryKey: ['drafts'], queryFn: ({ signal }) => list(api.GET('/drafts', { signal })), refetchInterval: (q) => (q.state.data?.some((d: S['Draft']) => d.test?.status === 'running') ? 1000 : false) }),
   approvals: queryOptions({ queryKey: ['approvals', 'open'], queryFn: ({ signal }) => list(api.GET('/approvals', { signal, params: { query: { state: 'open', limit: 100 } } })), refetchInterval: (q) => (q.state.data?.some((p: S['Approval']) => p.send_at || p.status === 'sending') ? 1000 : 15_000) }),
   decided: queryOptions({ queryKey: ['approvals', 'decided'], queryFn: ({ signal }) => list(api.GET('/approvals', { signal, params: { query: { state: 'decided', limit: 50 } } })) }),
   people: queryOptions({ queryKey: ['people'], queryFn: ({ signal }) => list(api.GET('/people', { signal })) }),

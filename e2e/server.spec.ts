@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 /* The app with LUMENAR_API set, through the development proxy. The stand-in only knows who is signed in. */
-test.use({ baseURL: 'http://localhost:5293' })
+test.use({ baseURL: 'http://localhost:5293', timezoneId: 'Asia/Kolkata' })
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 const missing = (p: Page) => p.getByText("This part isn't connected yet")
 /** Signs in and answers the two questions. A missing route shows up in the console, but nothing may break. */
@@ -152,6 +152,9 @@ test('a message that can only go as it is offers no edit', async ({ page }) => {
   await expect(button(page, 'Send to 1 person')).toBeVisible()
   await expect(button(page, "Don't send")).toBeVisible()
   await expect(button(page, 'Edit first')).toHaveCount(0)
+  // This server sends no reminder and has no backup approver, so neither is promised.
+  await page.getByText('What happens if nobody answers?').click()
+  await expect(page.getByText(/^Without an answer by .+, it's cancelled and nothing is sent\.$/)).toBeVisible()
 })
 
 test('an edit the server refuses is explained, and the words are kept', async ({ page }) => {
@@ -182,4 +185,137 @@ test('a yes the server is still carrying out never reads as sent', async ({ page
   await lists(page, [], [{ ...yes, status: 'sent' }])
   await expect(page.getByText(/^Sent by Test Person/)).toBeVisible()
   await expect(page.getByText('Sent: email to ana@company.com.')).toBeVisible()
+})
+
+/* ---------- building an agent ---------- */
+const JOB = "Every Monday at 9, email me a summary of last week's follow-ups"
+const PLAN = {
+  name: 'Weekly follow-ups', schedule: { days: ['mon'], time: '09:00', timezone: 'Europe/London' }, source_id: 'follow-ups', write: 'Write a short summary', sends: true, recipients: { team_id: 'me', extra: [] as string[] }, only_if: null, instructions: null, routing: 'balanced',
+  engine: null, budget_usd: null, empty_case: null as string | null, cases: [], uses: [{ connection_id: 'c1', app_id: 'mail', tools: ['Read email', 'Send email'], extra: false }], customised_by: {},
+}
+const ASK = { result: 'ask', reason: null, addresses: [] }
+const DRAFT = { id: 'd1', request: JOB, agent_id: null, reason: 'new', plan: PLAN, guessed: ['name', 'write'], questions: [], blockers: [], check: ASK, changes: [], preview: null, test: null as object | null }
+const day = (n: number, x: object = {}) => ({
+  id: 't' + n, agent_id: null, trigger: 'test', status: 'done', created_at: '2026-12-29T08:00:00Z', finished_at: '2026-12-29T08:01:00Z', period: `2026-12-${28 - 7 * n}`, read: { source_id: 'follow-ups', source_name: 'Follow-ups', rows: n ? 0 : 4 }, held_back: { rows: 0, columns: [], rule: null },
+  output: n ? 'No follow-ups in that week.' : 'Four people are waiting for you.', approval: { state: 'not_needed', by: null, at: null }, delivery: { state: 'test', people: null }, error: null, attempts: [], served: null, ...x,
+})
+const tested = (status: string, x: object = {}) => ({ status, runs: [day(0, x), day(1), day(2)], empty_case: { name: 'Nothing to report', question: 'What should it do when there is nothing to report?', options: ['Send nothing', 'Tell me instead'] } })
+const AGENT = { id: 'ag1', owner: { id: 'p1', name: 'Test Person' }, my_role: 'owner', status: 'on', version: 1, plan: PLAN, next_run_at: null as string | null, check: ASK, waiting_approval_id: null, standing_yes: null, style: 'none', stopped: null as object | null, shares: [], spent_usd: 0, reference_spent_usd: 0 }
+const refusal = (status: number, code: string, message: string) => ({ status, json: { error: { code, message } } })
+/** What a builder needs from the server. `now.draft` is what the server holds; the answers to POST come from each test. */
+async function builder(page: Page, agents: object[] = []) {
+  const now = { draft: null as null | typeof DRAFT, agents }, api = (path: string) => '**/api/app' + path
+  const W = { policies: { send: 'ask', share_outside: 'ask', delete: 'block', spend: 'ask', standing_yes: false, members_advanced: false, personal_accounts: true, remind_after_hours: 72, cancel_after_hours: 72, backup_approver_id: null }, max_people_per_message: 1000, block_unknown_addresses: false, allowed_addresses: [], join_by_domain: true, rules: [], protected_columns: [], routing: ['balanced'], setup: [], paused: null }
+  const lists: Record<string, object[]> = {
+    '/sources': [{ id: 'follow-ups', name: 'Follow-ups', app_id: 'mail', read_tool: 'Read email', topic: "last week's follow-ups", columns: [{ name: 'Follow-up', held: false }], rows: 4, held_rows: 0, rule: null, sample: [] }],
+    '/apps': [{ id: 'mail', name: 'Email', kind: 'app', description: 'Your own account', on_your_servers: false, auth: 'sign_in', host: null, tools: [{ name: 'Read email', does: 'look', rule: 'free' }, { name: 'Send email', does: 'change', rule: 'ask' }], approved_tools: null }],
+    '/connections': [{ id: 'c1', app_id: 'mail', owner: { id: 'p1', name: 'Test Person' }, tools: ['Read email', 'Send email'], status: 'on' }], '/teams': [{ id: 'me', name: 'Just me', kind: 'me', members: [{ name: 'Test Person', email: 'test.person@company.com' }] }],
+  }
+  await page.route(api('/workspace'), (r) => (r.request().method() === 'GET' ? r.fulfill({ json: W }) : r.fallback()))
+  for (const [path, data] of Object.entries(lists)) await page.route(api(path), (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { data } }) : r.fallback()))
+  await page.route(api('/agents'), (r) => r.fulfill({ json: { data: now.agents } }))
+  await page.route(api('/drafts'), (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { data: now.draft ? [now.draft] : [] } }) : r.fallback()))
+  return now
+}
+const describe = (page: Page, answer: Parameters<Page['route']>[1]) => page.route('**/api/app/drafts', (r, q) => (q.method() === 'POST' ? answer(r, q) : r.fallback()))
+const box = (page: Page) => page.getByRole('textbox', { name: 'What should be done?' })
+
+test('a sentence that takes long to read is kept, and whoever left is told when it is ready', async ({ page }) => {
+  const now = await builder(page)
+  let done = () => {}
+  const read = new Promise<void>((f) => { done = f })
+  await describe(page, async (r) => { await read; now.draft = DRAFT; await r.fulfill({ status: 201, json: DRAFT }) })
+  // "At 9" is 9 o'clock where the person is, whatever zone the server started from.
+  await page.route('**/api/app/drafts/d1', async (r) => { now.draft = { ...DRAFT, plan: { ...PLAN, schedule: r.request().postDataJSON().schedule } }; await r.fulfill({ json: now.draft }) })
+  await start(page)
+  await box(page).fill(JOB)
+  await button(page, 'Show me the steps').click()
+  await expect(page.getByText(/^Reading your request\. It can take a minute/)).toBeVisible()
+  await visit(page, '/agents')
+  await expect(page.getByRole('heading', { name: 'Agents' })).toBeVisible()
+  await visit(page, '/')
+  await expect(box(page)).toHaveValue(JOB)
+  await visit(page, '/agents')
+  done()
+  await expect(page.getByText("Weekly follow-ups is ready to check. It's under Agents.")).toBeVisible()
+  await expect(page).toHaveURL(/\/agents$/)
+  await page.getByRole('link', { name: 'Weekly follow-ups' }).click()
+  await expect(page.getByRole('heading', { name: 'All set' })).toBeVisible()
+  await button(page, 'Continue').click()
+  await expect(page.getByText('We named it "Weekly follow-ups".', { exact: false })).toBeVisible()
+  expect(now.draft).toMatchObject({ plan: { schedule: { days: ['mon'], time: '09:00', timezone: 'Asia/Kolkata' } } })
+})
+
+test('a sentence the server refuses stays in the box, with what to do next', async ({ page }) => {
+  await builder(page)
+  let answer = refusal(503, 'unavailable', 'Lumenar could not read that right now. Try again in a minute.'), asked = 0
+  await describe(page, (r) => { asked++; return r.fulfill(answer) })
+  await start(page)
+  await box(page).fill(JOB)
+  await button(page, 'Show me the steps').click()
+  const said = page.getByRole('main').getByRole('alert')
+  await expect(said).toContainText('Lumenar could not read that right now.')
+  await expect(box(page)).toHaveValue(JOB)
+  answer = refusal(409, 'consent_required', 'Turn on "Run your assistant" first.')
+  await button(page, 'Try again').click()
+  await expect(said).toContainText('Turn on "Run your assistant" first.')
+  // Asking again changes nothing here, so it isn't offered.
+  await expect(button(page, 'Try again')).toHaveCount(0)
+  await expect(box(page)).toHaveValue(JOB)
+  expect(asked).toBe(2)
+})
+
+test('a test that fails or is refused says why, and nothing turns on before one has passed', async ({ page }) => {
+  const now = await builder(page), at = '**/api/app/drafts/d1'
+  now.draft = DRAFT
+  let test: () => object = () => refusal(409, 'paused', 'Lumenar is paused. Resume it, then test again.')
+  await page.route(at + '/test', (r) => r.fulfill(test()))
+  await page.route(at + '/publish', (r) => { now.draft = { ...DRAFT, test: null }; return r.fulfill(refusal(409, 'needs_test', 'Test it first. The steps changed since the last test.')) })
+  await page.route(at + '/say', (r) => r.fulfill(refusal(503, 'unavailable', 'Lumenar could not read that right now. Try again in a minute.')))
+  await page.route(at, async (r) => { now.draft = { ...now.draft!, plan: { ...PLAN, ...r.request().postDataJSON() } }; await r.fulfill({ json: now.draft }) })
+  await start(page)
+  await visit(page, '/drafts/d1')
+  await page.getByLabel('Say what to change').fill('make it Tuesdays')
+  await button(page, 'Change it').click()
+  await expect(page.getByText('Lumenar could not read that right now.', { exact: false })).toBeVisible()
+  await expect(page.getByLabel('Say what to change')).toHaveValue('make it Tuesdays')
+
+  const run = button(page, 'Test it safely').last()
+  await run.click()
+  await expect(page.getByText('Lumenar is paused. Resume it, then test again.')).toBeVisible()
+  await expect(button(page, 'Turn it on')).toHaveCount(0)
+
+  test = () => { now.draft = { ...DRAFT, test: tested('failed', { status: 'failed', output: null, error: { code: 'unavailable', message: "The model isn't answering right now. Try again in a few minutes." } }) }; return { status: 202, json: { ...DRAFT, test: tested('running', { status: 'running', output: null }) } } }
+  await run.click()
+  await expect(page.getByText("The model isn't answering right now.", { exact: false })).toBeVisible()
+  await expect(page.getByText('Lumenar is paused.', { exact: false })).toHaveCount(0)
+  await expect(button(page, 'Turn it on')).toHaveCount(0)
+
+  test = () => { now.draft = { ...DRAFT, test: tested('passed') }; return { status: 202, json: now.draft } }
+  await button(page, 'Test it again').click()
+  await expect(page.getByText('Most recent · 4 rows')).toBeVisible()
+  await expect(page.getByText('0 rows')).toHaveCount(2)
+  await expect(button(page, 'Turn it on')).toBeDisabled()
+  await page.getByText('Send nothing', { exact: true }).click()
+  await button(page, 'Turn it on').click()
+  await expect(page.getByText('Test it first. The steps changed since the last test.')).toBeVisible()
+  await expect(button(page, 'Turn it on')).toHaveCount(0)
+})
+
+test('an agent promises a run only when the server has one planned', async ({ page }) => {
+  const now = await builder(page, [AGENT])
+  await page.route('**/api/app/agents/ag1/versions', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route('**/api/app/agents/ag1/runs?*', (r) => r.fulfill({ json: { data: [], next_cursor: null } }))
+  await start(page)
+  await visit(page, '/agents/ag1')
+  await expect(page.getByText('No run is planned right now.')).toBeVisible()
+  await expect(page.getByText(/Next runs?:? [A-Z]|First run/)).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /Sharing/ })).toHaveCount(0)
+  now.agents = [{ ...AGENT, next_run_at: '2030-01-07T09:00:00Z' }]
+  await page.reload()
+  await expect(page.getByText(/^First run: Mon,? 7 Jan 2030/)).toBeVisible()
+  now.agents = [{ ...AGENT, status: 'stopped', plan: { ...PLAN, budget_usd: 1 }, stopped: { code: 'budget_reached', message: 'It has reached its cost limit. Raise it to go on.', detail: 'budget_reached', attempts: [], connection_id: null, suggested_source_id: null } }]
+  await page.reload()
+  await button(page, 'Raise the limit').click()
+  await expect(page.getByLabel('Stop at, in US dollars')).toBeVisible()
 })

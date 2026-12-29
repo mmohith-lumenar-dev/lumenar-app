@@ -70,11 +70,11 @@ const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Sc
 const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)?.plan.name ?? 'Your assistant', check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group, meetingAsk] = approvals
 const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, copies: i ? null : { up: 1, of: 2 }, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
 const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines }, off: [] }
-function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, welcomed: false } }
+function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, welcomed: false } }
 const sales = agents[0], sup = agents[3], tested = practiceDraft('test'), said = practiceDraft('plan').plan, full = tested.plan, job: Job = jobOf(W, full), test = tested.test!
 const running = { ...test, status: 'running' as const, runs: test.runs.map((r, i) => ({ ...r, status: (['done', 'running', 'queued'] as const)[i], output: i ? null : r.output })) }
 const stopped = { msg: sup.stopped!.message, tries: attemptsWords(sup.stopped!.attempts), tech: sup.stopped!.detail }
-const timeout = { remind: '2 hours', backup: 'Ravi Menon', expire: '8 hours of work time' }
+const timeout = { remind: '2 hours', backup: 'Ravi Menon' }
 const cardActs = { onSend: no, onSendEdited: no, onReject: no, onSendRest: no, onSaw: no, onPhone: no, onRule: no }
 const headActs = { mayEdit: true, onPause: no, onResume: no, onChange: no, onAdvanced: no, onRunNow: no, onFix: no, onDelete: no }
 
@@ -161,7 +161,7 @@ export function Components() {
         </Group>
         <Group title="Builder">
           <Show name="PlanChip · you said, our guess, choose, open"><Row><PlanChip k="schedule" text="Monday" state="said" onOpen={no} /><PlanChip k="schedule" text="09:00" state="guess" onOpen={no} /><PlanChip k="recipients" text={null} state="choose" onOpen={no} /><PlanChip k="schedule" text="Monday" state="said" open onOpen={no} /></Row></Show>
-          <Show name="ChangeBox"><ChangeBox hint='"make it Tuesdays and add Priya"' onSay={async () => false} /></Show>
+          <Show name="ChangeBox"><ChangeBox hint='"make it Tuesdays and add ana@company.com"' onSay={async () => "I couldn't find a change in that. Try a day, a time or a name."} /></Show>
           <Show name="PlanList · editable"><PlanList w={W} plan={{ ...said, recipients: { team_id: null, extra: ['priya.nair@company.com'] } }} guessed={['source_id', 'write']} gate={ASKS} onOpen={no} onDrop={no} /></Show>
           <Show name="PlanList · read only, customised"><PlanList w={W} plan={{ ...full, instructions: 'x', customised_by: { instructions: 'Ravi Menon', only_if: 'Ravi Menon' }, only_if: { field: 'rows', op: 'gt', value: 0 } }} gate={ASKS} /></Show>
           <Show name="QuestionDock" tall={400}><div className="flex-1" /><QuestionDock title="Who should get it?" left={2} more value={null} onAnswer={no} onSkip={no} onBack={no} onUnsure={{ label: "I'm not sure, just me for now", run: no }} options={[{ v: '1', l: 'Sales team (8)' }, { v: '2', l: 'Support team (5)' }, { v: '3', l: 'Each customer', d: 'People outside your company' }]} /></Show>

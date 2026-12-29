@@ -155,7 +155,7 @@ test('a protected column disappears from the sample rows too', async () => {
 /* ---------- building ---------- */
 test('an agent only turns on after a test of exactly these steps, and the odd case', async () => {
   const d = await draft(FULL)
-  expect([d.questions, d.blockers, d.guessed]).toEqual([[], [], ['source_id', 'write']])
+  expect([d.questions, d.blockers, d.guessed]).toEqual([[], [], ['name', 'source_id', 'write']])
   expect(await why(publish(d.id))).toBe('409 needs_test')
   const tested = await tryOut(d.id)
   expect([tested.test!.status, tested.test!.runs.every((r) => r.delivery.state === 'test')]).toEqual(['passed', true])

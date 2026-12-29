@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileQuestion, FlaskConical, MoreHorizontal, Plug, ShieldAlert, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { CircleAlert, FileQuestion, FlaskConical, MoreHorizontal, Plug, ShieldAlert, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { Q } from '../../api/queries'
@@ -35,7 +35,7 @@ const sourceOptions = (s: State, app?: string): (Choice & { d: string; open: boo
 function Dock({ s, d, k, app, asked }: { s: State; d: Draft; k: Question; app?: string; asked: Question[] }) {
   const p = d.plan, at = asked.indexOf(k), prev = at > 0 ? asked[at - 1] : null, me = s.teams.find((t) => t.kind === 'me')
   const base = { title: QUESTION[k], left: d.questions.length, more: d.questions.some((x) => x !== k), onBack: prev ? () => act.ask(d.id, prev) : undefined, onSkip: () => act.ask(d.id, null) }
-  if (k === 'schedule') return <SchedulePicker key="when" {...base} value={p.schedule} onAnswer={(schedule) => act.answer(d.id, { schedule })} onUnsure={p.schedule.days.length ? undefined : { label: "I'm not sure, use Monday", run: () => act.answer(d.id, { schedule: { ...p.schedule, days: ['mon'] } }, 'days') }} />
+  if (k === 'schedule') return <SchedulePicker key="when" {...base} value={p.schedule} onAnswer={(schedule) => act.answer(d.id, { schedule })} onUnsure={p.schedule.days.length ? undefined : { label: "I'm not sure, use Monday", run: () => act.answer(d.id, { schedule: { ...p.schedule, days: ['mon'] } }, 'schedule') }} />
   if (k === 'source_id') return <QuestionDock key={k} {...base} options={sourceOptions(s, p.source_id ? undefined : app)} value={p.source_id} onAnswer={(source_id) => act.answer(d.id, { source_id })} />
   if (k === 'recipients') return (
     <QuestionDock key={k} {...base} value={p.recipients.team_id} onAnswer={(team_id) => act.answer(d.id, { recipients: { ...p.recipients, team_id } })}
@@ -88,6 +88,7 @@ export function Builder({ id }: { id: string }) {
               <div className="grid gap-2">
                 <h2 className="text-title">{outcomeLine(s, p, d.check.result === 'ask') || "Here's what I understood"}</h2>
                 {d.request && <p className="text-muted">You asked: "{d.request}"</p>}
+                {d.guessed.includes('name') && <p className="text-muted">We named it "{p.name}". You can change that at the top.</p>}
                 {live && !fixing && <p className="text-muted">Version {live.version} keeps running until you switch over.{d.changes && d.changes.length > 0 && <> So far: {d.changes.join('. ')}.</>}</p>}
               </div>
               <PlanList
@@ -100,7 +101,7 @@ export function Builder({ id }: { id: string }) {
         </div>
       </div>
       {!fixPick && b.open && <Dock s={s} d={d} k={b.open} app={b.app} asked={asked} />}
-      {!fixPick && !b.open && !testing && <div className="shrink-0 px-4 pb-1 md:px-8"><div className="max-w-xl"><ChangeBox onSay={(t) => act.sayChange(id, t)} hint='Or say it: "make it Tuesdays and add Priya"' /></div></div>}
+      {!fixPick && !b.open && !testing && <div className="shrink-0 px-4 pb-1 md:px-8"><div className="max-w-xl"><ChangeBox onSay={(t) => act.sayChange(id, t)} hint='Or say it: "make it Tuesdays and add ana@company.com"' /></div></div>}
     </div>
   )
   const uses = p.uses.filter((u) => u.extra && connOf(s, u.connection_id)).map((u) => ({ n: appOf(s, u.app_id)?.name ?? u.app_id, tools: u.tools }))
@@ -134,6 +135,7 @@ export function Builder({ id }: { id: string }) {
         </Menu>
       </header>
       {connecting ? connect : <SplitPane labels={['Plan', 'Preview']} left={plan} right={preview} show={show} onShow={setShow} />}
+      {b.problem && <div role="alert" className="shrink-0 border-t border-line px-4 py-3 md:px-8"><Notice tone="stop" icon={CircleAlert} title={b.problem}>Nothing was sent, and your draft is saved.</Notice></div>}
       <DecisionBar className={docked ? 'max-md:hidden' : undefined}
         status={connecting ? (lost.length ? `${lost.join(' and ')} ${isNot} connected yet. You can carry on and do it later.` : 'You can change this at any time.') : ready ? 'Tested. Nothing was sent.' : isDone ? 'Answer the odd case to turn it on' : testing ? (d.test!.status === 'failed' ? "The test didn't finish. Nothing was sent." : `Testing ${Math.min(d.test!.runs.length, d.test!.runs.filter((r) => r.status === 'done').length + 1)} of ${d.test!.runs.length}`) : blocked ? 'Blocked by a company rule' : (why ?? 'Uses real data. Sends nothing.')}
       >

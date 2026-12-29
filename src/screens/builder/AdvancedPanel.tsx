@@ -62,7 +62,7 @@ function Model({ w, plan, engines, onEdit, onCompare, blocked }: P) {
   return (
     <div className="grid gap-8">
       <Section title="Which model should write?">
-        <ChoiceList label="Which model should write?" value={pick} onChange={(v) => onEdit(v.startsWith('engine:') ? { engine: v.slice(7) } : { engine: null, routing: v as Schemas['RoutingPolicy'] })} options={[...w.workspace.routing.map((r) => ({ v: r as string, l: ROUTING[r].name, d: ROUTING[r].hint })), ...engines.map((e) => ({ v: 'engine:' + e.name, l: `Always ${e.model}`, d: `The ${e.tier} engine, even when another would do` }))]} />
+        <ChoiceList label="Which model should write?" value={pick} onChange={(v) => onEdit(v.startsWith('engine:') ? { engine: v.slice(7) } : { engine: null, routing: v as Schemas['RoutingPolicy'] })} options={[...w.workspace.routing.map((r) => ({ v: r as string, l: ROUTING[r].name, d: ROUTING[r].hint })), ...(__LATER__ ? engines : []).map((e) => ({ v: 'engine:' + e.name, l: `Always ${e.model}`, d: `The ${e.tier} engine, even when another would do` }))]} />
       </Section>
       {__LATER__ && <Section title="See the difference"><ModelCompare onStart={onCompare} blocked={blocked} /></Section>}
     </div>

@@ -31,13 +31,13 @@ export function TestTimeline({ source: s, test, cases, odd, onOdd, askOdd, opene
         <p role="status" className="text-muted">{over || broke || !at ? 'Nothing was sent.' : at.status === 'queued' && !done ? 'Waiting for a model. The first run of the day can take a few minutes.' : `Trying ${periodWords(at)}, ${done + 1} of ${runs.length}. Nothing will be sent.`}</p>
       </div>
       <ol className="divide-y divide-line rounded-card border border-line bg-canvas shadow-raised">
-        <Line icon={<Ok />} title={`Read ${count(s.rows)} rows`} note={s.name} />
+        <Line icon={<Ok />} title={`Read ${s.name}`} />
         {(held.length > 0 || s.held_rows > 0) && <Line icon={<EyeOff size={16} aria-label="Held back data" className="text-muted" />} title="Held back data" note={[held.join(', '), s.held_rows && `${s.held_rows} confidential rows`].filter(Boolean).join(' and ')} />}
         {opened?.map((o) => <Line key={o.n} icon={<Ok />} title={`Opened ${o.n}`} note={o.tools.join(', ')} />)}
         {runs.map((r, i) => {
           const name = periodWords(r), text = r.output ?? ''
           if (r.status === 'done') return (
-            <Line key={r.id} icon={<Ok />} title={name} note={i === 0 ? 'Most recent' : undefined}>
+            <Line key={r.id} icon={<Ok />} title={name} note={[i === 0 && 'Most recent', r.read && `${count(r.read.rows)} row${r.read.rows === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}>
               {i === 0 ? <p className="mt-1.5 text-read whitespace-pre-wrap">{text}</p> : <Fold title={text.split('\n')[0].slice(0, 64) + (text.length > 64 ? '…' : '')}><p className="text-read whitespace-pre-wrap">{text}</p></Fold>}
             </Line>
           )
@@ -67,5 +67,5 @@ export function TestTimeline({ source: s, test, cases, odd, onOdd, askOdd, opene
   )
 }
 export const TestIntro = ({ why, action }: { why: string | null; action: ReactNode }) => (
-  <Empty icon={FlaskConical} title="Not tested yet" action={action}>{why ? `${why}.` : 'It will run on your last three weeks of data and one odd case. Nothing is sent.'}</Empty>
+  <Empty icon={FlaskConical} title="Not tested yet" action={action}>{why ? `${why}.` : 'It runs as if on the last three days it was due, with your real data. Nothing is sent.'}</Empty>
 )

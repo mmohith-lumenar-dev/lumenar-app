@@ -32,7 +32,7 @@ export const RunList = ({ runs, onOpen, first, more }: { runs: Run[]; onOpen: (i
       </List>
       {more && <Button className="justify-self-center" onClick={() => more()}>Show older runs</Button>}
     </div>
-  ) : <Empty icon={Clock} title="No runs yet">First run: {first}.</Empty>
+  ) : <Empty icon={Clock} title="No runs yet">{first}</Empty>
 
 const Row = ({ k, children, out, end }: { k: string; children: ReactNode; out?: boolean; end?: boolean }) => (
   <li className={`relative grid grid-cols-[24px_1fr] gap-x-3 ${end ? '' : 'pb-6'}`}>

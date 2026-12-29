@@ -28,17 +28,18 @@ export function Agent({ id }: { id: string }) {
   useEffect(() => { act.clearJustOn() }, [])
   if (!a) return <Page><Empty icon={FileQuestion} title="This agent isn't here" action={<Button onClick={() => go('agents')}>Go to Agents</Button>}>It was deleted, or nobody has shared it with you.</Empty></Page>
 
-  const p = a.plan, status = statusOf(s, a), asks = asksFirst(a), first = a.next_run_at ? moment(a.next_run_at) : 'when you resume it', mayEdit = a.my_role === 'owner' || a.my_role === 'editor' || isAdmin(s)
+  const p = a.plan, status = statusOf(s, a), asks = asksFirst(a), first = a.next_run_at ? `First run: ${moment(a.next_run_at)}.` : status === 'paused' ? 'It runs once it is resumed.' : 'No run is planned right now.', mayEdit = a.my_role === 'owner' || a.my_role === 'editor' || isAdmin(s)
   const runs = history.data?.pages.flatMap((x) => x.data) ?? [], wrote = runs.filter((r) => r.status === 'done' && r.output && r.trigger !== 'test'), last = wrote[0], at = runs.findIndex((r) => r.id === run)
+  const overLimit = a.stopped?.code === 'budget_reached'
   const now = Object.entries(s.live).find(([, l]) => l.agent === id)
   const plan = (
     <div role="region" aria-label="Steps of this agent" tabIndex={0} className="min-h-0 flex-1 fades overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <div className="grid max-w-xl gap-8">
-        {justOn && <div role="status" className="rise"><p className="text-hero font-semibold tracking-[-0.022em]">Turned on</p><p className="mt-1 text-muted">First run: {first}.{asks && ' It will ask you before it sends anything.'}</p></div>}
-        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
+        {justOn && <div role="status" className="rise"><p className="text-hero font-semibold tracking-[-0.022em]">Turned on</p><p className="mt-1 text-muted">{first}{asks && ' It will ask you before it sends anything.'}</p></div>}
+        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : overLimit ? 'It starts again by itself once you raise the limit.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
         <h2 className={justOn ? 'text-read' : 'text-title'}>{outcomeLine(s, p, asks) || p.name}</h2>
         <PlanList w={s} plan={p} gate={gateOf(s, a)} play={justOn} gateAside={a.waiting_approval_id && <Button size="sm" onClick={() => { act.select('a:' + a.waiting_approval_id); go('approvals') }}>Open in Approvals</Button>} />
-        {status !== 'paused' && <p className="border-t border-line pt-4 text-sm text-muted">Next runs: {runDates(p.schedule, 3, 1).join(', ')}, at {p.schedule.time}{p.schedule.timezone !== ZONE && ` in ${p.schedule.timezone.replaceAll('_', ' ')}`}.{p.sends && ` ${[a.owner, ...a.shares.filter((x) => x.role === 'approver').map((x) => x.person)].map((x) => x.name).join(' or ')} can say yes.`}</p>}
+        {status !== 'paused' && (a.next_run_at || p.sends) && <p className="border-t border-line pt-4 text-sm text-muted">{a.next_run_at && `Next runs: ${runDates(p.schedule, 3, 1).join(', ')}, at ${p.schedule.time}${p.schedule.timezone !== ZONE ? ` in ${p.schedule.timezone.replaceAll('_', ' ')}` : ''}. `}{p.sends && `${[a.owner, ...a.shares.filter((x) => x.role === 'approver').map((x) => x.person)].map((x) => x.name).join(' or ')} can say yes.`}</p>}
       </div>
     </div>
   )
@@ -64,8 +65,8 @@ export function Agent({ id }: { id: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <AgentHeader
-        name={p.name} status={status} line={`${a.status === 'stopped' ? 'Nothing was sent' : nextRun(s, a)} · version ${a.version}`} canAdvance={canAdvance(s)} mayEdit={mayEdit} signedOut={!!a.stopped?.connection_id} allPaused={!!s.workspace.paused}
-        onPause={() => act.does(id, 'pause')} onResume={() => act.does(id, 'resume')} onChange={() => act.change(id)} onAdvanced={() => act.change(id, true)} onRunNow={() => act.runNow(id)} onFix={() => act.fix(id)} onDelete={() => setGone(true)}
+        name={p.name} status={status} line={`${a.status === 'stopped' ? 'Nothing was sent' : nextRun(s, a)} · version ${a.version}`} canAdvance={canAdvance(s)} mayEdit={mayEdit} fix={a.stopped?.connection_id ? 'Reconnect' : overLimit ? 'Raise the limit' : 'Fix it'} allPaused={!!s.workspace.paused}
+        onPause={() => act.does(id, 'pause')} onResume={() => act.does(id, 'resume')} onChange={() => act.change(id)} onAdvanced={() => act.change(id, true)} onRunNow={() => act.runNow(id)} onFix={() => { if (overLimit) setShow('right'); void act.fix(id) }} onDelete={() => setGone(true)}
       />
       <SplitPane
         labels={['Plan', 'Activity']} left={plan} show={show} onShow={setShow}
@@ -75,7 +76,7 @@ export function Agent({ id }: { id: string }) {
               { v: 'runs', l: 'Runs', body: body(<div className="grid gap-6">{results}{loading(history, () => <RunList runs={runs} onOpen={(i) => setRun(runs[i].id)} first={first} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} />)}</div>) },
               { v: 'connections', l: 'Connections', n: cards.length, body: body(<AgentConnections cards={cards} onChange={mayEdit ? () => act.change(id, false, 'connect') : undefined} />) },
               { v: 'versions', l: 'Versions', n: versions.data?.length, body: body(loading(versions, () => <VersionList onRestore={mayEdit ? (v) => act.restore(id, v) : undefined} rows={versions.data!.map((v) => ({ v: v.version, note: v.note, by: v.by.name, when: moment(v.created_at), changes: planChanges(s, p, v.plan), before: versions.data![0].sample ?? '', after: v.sample ?? '' }))} />)) },
-              { v: 'sharing', l: 'Sharing', n: a.shares.length, body: body(<ShareList mayEdit={mayEdit} runsAs={own.length ? `It runs with ${a.owner.name}'s own ${own.join(' and ')} account. Someone who makes their own copy connects their own.` : "It runs with the company's accounts, whoever opens it."} owner={a.owner.name} share={a.shares} others={s.people.filter((x) => x.status === 'active' && x.id !== a.owner.id && !a.shares.some((y) => y.person.id === x.id))} onAdd={(x, r) => act.share(id, x, r)} onRole={(x, r) => act.share(id, x, r)} onRemove={(x) => act.unshare(id, x)} onTemplate={__LATER__ ? () => act.saveTemplate(id) : undefined} />) },
+              ...(s.off.includes('people') ? [] : [{ v: 'sharing', l: 'Sharing', n: a.shares.length, body: body(<ShareList mayEdit={mayEdit} runsAs={own.length ? `It runs with ${a.owner.name}'s own ${own.join(' and ')} account. Someone who makes their own copy connects their own.` : "It runs with the company's accounts, whoever opens it."} owner={a.owner.name} share={a.shares} others={s.people.filter((x) => x.status === 'active' && x.id !== a.owner.id && !a.shares.some((y) => y.person.id === x.id))} onAdd={(x, r) => act.share(id, x, r)} onRole={(x, r) => act.share(id, x, r)} onRemove={(x) => act.unshare(id, x)} onTemplate={__LATER__ ? () => act.saveTemplate(id) : undefined} />) }]),
               ...(mayEdit ? [{ v: 'settings', l: 'Settings', body: body(<div className="grid gap-8">{p.sends && <StopAsking to={toText(s, p.recipients)} until={a.standing_yes?.until ?? null} onAskAgain={() => act.does(id, 'ask-again')} />}<CostLimit key={p.budget_usd} spent={a.spent_usd} budget={p.budget_usd} onSave={(v) => act.budget(id, v)} />{__LATER__ && <StyleOffer state={a.style} onLearn={() => act.does(id, 'learn-style')} onStop={() => act.does(id, 'forget-style')} />}{sourceOf(s, p.source_id)?.rule && <ExceptionForm onSend={(w) => act.requestException(id, w)} />}</div>) }] : []),
             ]} />
           </div>
