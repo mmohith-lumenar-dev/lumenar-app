@@ -10,13 +10,15 @@ export type ConnectionCardProps = {
   tools: string[]; allowed: string[]; need: string[]
   accounts?: { v: string; l: string; d?: string }[]; account?: string
   mayConnect: boolean; mayManage: boolean
+  /** The company turned personal accounts off, so nobody can connect or reconnect one here. */
+  notAllowed?: boolean
   onConnect: () => void; onReconnect: () => void; onAsk: () => void
   onAccount?: (id: string) => void; onTools?: (t: string[]) => void; onAllow?: (tool: string) => void; onRemove?: () => void
 }
 /** One app this agent uses: why, whose account, what it may do, and the one thing to do if something is missing. */
 export function ConnectionCard(p: ConnectionCardProps) {
   const [open, setOpen] = useState(false), id = useId(), { app, state } = p, ok = state === 'ok'
-  const act = ok ? null
+  const act = ok || p.notAllowed ? null
     : p.asked && !(state === 'none' && p.mayConnect) ? null
     : state === 'none' ? <Button look={p.asked ? 'plain' : 'main'} icon={Plug} aria-label={p.asked ? `Use my own ${app.name} account` : `${p.mayConnect ? 'Connect' : 'Ask for it:'} ${app.name}`} onClick={p.mayConnect ? p.onConnect : p.onAsk}>{p.asked ? 'Use my own' : p.mayConnect ? 'Connect' : 'Ask for it'}</Button>
     : p.mayManage ? <Button look="main" aria-label={`${state === 'off' ? 'Reconnect' : 'Allow it:'} ${app.name}`} onClick={p.onReconnect}>{state === 'off' ? 'Reconnect' : 'Allow it'}</Button>
@@ -26,7 +28,7 @@ export function ConnectionCard(p: ConnectionCardProps) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
         <AppIcon app={app} />
         <div className="min-w-0 flex-1 basis-44"><h3 className="text-read font-semibold">{app.name}</h3><p className="text-sm text-muted">{p.why}</p></div>
-        {ok ? <Badge icon={Check}>Connected</Badge> : state === 'off' ? <Badge tone="stop" icon={CircleAlert}>Signed out</Badge> : state === 'less' ? <Badge tone="wait" icon={CircleAlert}>Needs one more permission</Badge> : !p.asked && <Badge tone="wait" icon={CircleAlert}>Not connected</Badge>}
+        {ok ? <Badge icon={Check}>Connected</Badge> : p.notAllowed ? <Badge tone="stop" icon={CircleAlert}>Turned off by your company</Badge> : state === 'off' ? <Badge tone="stop" icon={CircleAlert}>Signed out</Badge> : state === 'less' ? <Badge tone="wait" icon={CircleAlert}>Needs one more permission</Badge> : !p.asked && <Badge tone="wait" icon={CircleAlert}>Not connected</Badge>}
         {!ok && p.asked && <Badge tone="wait" icon={Clock}>Asked your admin</Badge>}
         {act}
       </div>

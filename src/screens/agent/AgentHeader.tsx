@@ -3,7 +3,7 @@ import { AgentMark } from '../../parts/AgentMark'
 import { type Status, statusWord } from '../../parts/status'
 import { Button, IconButton, Menu, MenuItem, MenuLine } from '../../ui'
 
-type P = { name: string; status: Status; line: string; canAdvance: boolean; mayEdit: boolean; /** What puts a stopped agent right. */ fix?: string; onPause: () => void; onResume: () => void; onChange: () => void; onAdvanced: () => void; onRunNow: () => void; onFix: () => void; onDelete: () => void; allPaused: boolean }
+type P = { name: string; status: Status; line: string; canAdvance: boolean; mayEdit: boolean; /** What puts a stopped agent right. Null when this person can't. */ fix?: string | null; onPause: () => void; onResume: () => void; onChange: () => void; onAdvanced: () => void; onRunNow: () => void; onFix: () => void; onDelete: () => void; allPaused: boolean }
 export function AgentHeader({ name, status, line, canAdvance, mayEdit, fix = 'Fix it', allPaused, ...on }: P) {
   const stopped = status === 'stopped', paused = status === 'paused'
   return (
@@ -13,7 +13,7 @@ export function AgentHeader({ name, status, line, canAdvance, mayEdit, fix = 'Fi
         <p className="mt-1 flex items-start gap-2 text-muted"><span className="flex h-5.5 items-center"><AgentMark status={status} named={false} /></span><span><span className="text-ink">{statusWord[status]}</span> · {line}</span></p>
       </div>
       {mayEdit && <div data-tour="agent-actions" className="flex items-center gap-2">
-        {stopped ? <Button look="main" icon={Wrench} onClick={on.onFix}>{fix}</Button> : <Button icon={PencilLine} onClick={on.onChange}>Change</Button>}
+        {stopped ? fix && <Button look="main" icon={Wrench} onClick={on.onFix}>{fix}</Button> : <Button icon={PencilLine} onClick={on.onChange}>Change</Button>}
         {!allPaused && (paused ? <Button icon={CirclePlay} onClick={on.onResume}>Resume</Button> : <Button icon={CirclePause} onClick={on.onPause}>Pause</Button>)}
         <Menu trigger={<IconButton label="More" icon={MoreHorizontal} className="size-9 border border-line2" />}>
           <MenuItem icon={Play} onClick={on.onRunNow}>Run now</MenuItem>

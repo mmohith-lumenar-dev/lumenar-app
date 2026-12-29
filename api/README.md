@@ -47,6 +47,9 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
 - **Reading a sentence** can take a minute. The app waits, lets the person leave the page, and keeps their words if it fails. It shows
   your `message` next to the box, so say what to do next in it.
 - **`next_run_at`** is the only thing the app promises a run from. Leave it null whenever nothing would run.
+- **Company rules** (`PATCH /workspace`): an admin can block sending or sending outside, limit the people per message, block outside
+  addresses, turn personal accounts off, choose what is hidden from the AI, and tick off the checklist. The rest is shown as it is or not
+  at all. If you refuse a change, the switch goes back and the page shows your `message`. A rule that can't be turned off says `locked: true`.
 - **Keys** that were revoked leave the list.
 
 Routes marked `x-release: later` are not called yet. The screens for them are finished, and only the one-file demo shows them

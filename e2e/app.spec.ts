@@ -113,8 +113,9 @@ test('what comes later is not offered yet', async ({ page }) => {
   await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeVisible()
   await page.keyboard.press('Escape')
   await visit(page, '/policies')
-  await expect(page.getByText('Business users can open Advanced').first()).toBeVisible()
-  await expect(page.getByText('Approvers may stop the questions')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'When nobody answers' })).toBeVisible()
+  // Only what the server enforces: no "Allow", no reminder or stand-in, and no Advanced for everyone.
+  for (const text of ['Allow', 'Send a reminder after', 'Then ask someone else', 'Business users can open Advanced', 'Approvers may stop the questions']) await expect(page.getByText(text, { exact: true })).toHaveCount(0)
   await visit(page, '/approvals')
   await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
   await expect(button(page, 'Send to 8 people')).toBeVisible()

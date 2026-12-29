@@ -48,7 +48,7 @@ function Ask({ s, q }: { s: State; q: Schemas['AdminRequest'] }) {
 }
 function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas['Source']) => void }) {
   const [phone, setPhone] = useState(false), id = k.slice(2)
-  if (k[0] === 'f') { const a = agentOf(s, id); return a?.stopped ? <StoppedCard agent={a.plan.name} msg={a.stopped.message} tries={attemptsWords(a.stopped.attempts)} tech={a.stopped.detail} onFix={() => act.fix(id)} onOpen={() => go('agent-' + id)} /> : null }
+  if (k[0] === 'f') { const a = agentOf(s, id); return a?.stopped ? <StoppedCard agent={a.plan.name} msg={a.stopped.message} tries={attemptsWords(a.stopped.attempts)} tech={a.stopped.detail} onFix={a.stopped.code === 'personal_accounts_off' && !isAdmin(s) ? undefined : () => act.fix(id)} onOpen={() => go('agent-' + id)} /> : null }
   if (k[0] === 'q') {
     const q = s.requests.find((x) => x.id === id)
     return !q ? null : q.kind === 'app' ? <Ask s={s} q={q} /> : <ExceptionRequest who={q.by.name} agent={agentOf(s, q.agent_id ?? '')?.plan.name ?? 'An agent'} rule={q.title} why={q.reason} onDecide={(v) => act.answerRequest(id, v)} />
@@ -69,7 +69,7 @@ function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas[
       line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} agentOff={!!a?.stopped?.connection_id || a?.status === 'paused'} admin={isAdmin(s)} canAlways={__LATER__ && P.standing_yes}
       timeout={{ remind: P.remind_after_hours < P.cancel_after_hours ? hours(P.remind_after_hours) : undefined, backup: s.people.find((x) => x.id === P.backup_approver_id)?.name }}
       onSend={(standing) => act.decide(p.id, { action: 'approve', standing })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={(reason) => act.decide(p.id, { action: 'reject', reason: reason || undefined })} onSendRest={(without) => act.decide(p.id, { action: 'approve', without })}
-      onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a && (a.stopped?.connection_id || a.status === 'paused') ? 'agent-' + a.id : 'policies')}
+      onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a && (a.stopped?.connection_id || a.status === 'paused') ? 'agent-' + a.id : a?.stopped?.code === 'personal_accounts_off' ? 'connections' : 'policies')}
     />
   )
   return <>{card}{demo && !p.items && <PhonePreview w={s} p={p} agent={p.agent_name} blocked={p.check.result === 'block' ? p.check.reason : null} out={p.status === 'waiting' ? null : outcome(p)} open={phone} onClose={() => setPhone(false)} onSend={() => act.decide(p.id, { action: 'approve' })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={() => act.decide(p.id, { action: 'reject' })} />}</>
