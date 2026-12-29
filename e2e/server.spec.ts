@@ -72,7 +72,7 @@ test('an ended session is noticed on a page that asks for nothing', async ({ pag
 test('every page opens, and each missing part says so', async ({ page }) => {
   const wrong = await start(page)
   await expect(missing(page)).toHaveCount(2)
-  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/templates', '/connections', '/settings/my-connections', '/settings/setup', '/settings/people', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
+  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/connections', '/settings/my-connections', '/settings/setup', '/settings/people', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
     await visit(page, path)
     await expect(missing(page), path).toHaveCount(1)
     await expect(page.getByText(/ran into a problem|didn't load|yet to|No agents yet|Nothing is waiting/), path).toHaveCount(0)

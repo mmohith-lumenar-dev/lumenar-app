@@ -39,7 +39,7 @@ export function Agents() {
             </tr>
           ))}
         </Table>
-      ) : <Empty icon={Bot} title="No agents yet" action={<Button look="main" onClick={act.newAgent}>New agent</Button>}>Describe a job in your own words, or start from a template.</Empty>}
+      ) : <Empty icon={Bot} title="No agents yet" action={<Button look="main" onClick={act.newAgent}>New agent</Button>}>Describe a job in your own words{__LATER__ && ', or start from a template'}.</Empty>}
     </Page>
   )
 }

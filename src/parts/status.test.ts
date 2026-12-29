@@ -4,7 +4,7 @@ import { runWords, usd } from '../model/format'
 import { wordDiff } from '../model/diff'
 import { keyOf, pathOf } from '../model/nav'
 import { practiceDraft } from '../model/practice'
-import type { State } from '../model/store'
+import { type State, notSentWords } from '../model/store'
 import { gateOf, gateOfApproval, gateOfPlan, gateOfRun, statusOf } from './status'
 
 const { plan } = practiceDraft('ready'), ask = { result: 'ask' as const, reason: null, addresses: [] }, jordan = { id: 'p', name: 'Jordan Lee' }
@@ -28,7 +28,8 @@ test('the gate shows where an agent stands', () => {
 })
 test('a question never looks sent before it is', () => {
   const p = (x: object) => gateOfApproval(world(), { status: 'waiting', send_at: null, check: ask, ...x } as unknown as Schemas['Approval']).kind
-  expect([p({}), p({ status: 'sending', send_at: 'x' }), p({ status: 'sent' }), p({ status: 'rejected' }), p({ status: 'expired' }), p({ check: { result: 'block' } })]).toEqual(['waiting', 'opening', 'sent', 'unsent', 'unsent', 'blocked'])
+  expect([p({}), p({ status: 'sending', send_at: 'x' }), p({ status: 'sent' }), p({ status: 'rejected' }), p({ status: 'expired' }), p({ status: 'not_sent' }), p({ check: { result: 'block' } })]).toEqual(['waiting', 'opening', 'sent', 'unsent', 'unsent', 'unsent', 'blocked'])
+  expect(notSentWords({ reason: null })).toMatch(/^Not sent/)
 })
 test('past runs never look sent when they were not', () => {
   const both = (r: Schemas['Run']) => [gateOfRun(r).kind, runWords(r)]
@@ -37,6 +38,7 @@ test('past runs never look sent when they were not', () => {
   expect(both(run('sent', 'edited'))).toEqual(['sent', 'Sent with edits'])
   expect(both(run('sent', 'standing'))).toEqual(['sent', 'Sent, already allowed'])
   expect(both(run('not_sent', 'blocked'))).toEqual(['blocked', 'Not sent: blocked by a company rule'])
+  expect(both(run('not_sent', 'approved'))).toEqual(['unsent', 'Not sent: sending failed'])
   expect(both(run('not_sent', 'rejected'))).toEqual(['unsent', 'Jordan Lee chose not to send it'])
   expect(both(run('not_sent', 'expired'))).toEqual(['unsent', 'Nobody answered. Nothing was sent'])
   expect(both(run('skipped', 'not_needed'))).toEqual(['unsent', "Skipped, because its condition wasn't true"])
@@ -44,8 +46,8 @@ test('past runs never look sent when they were not', () => {
   expect(runWords(run('pending', 'not_needed', { status: 'queued' }))).toBe('Waiting for a model')
 })
 test('addresses and pages match both ways, and odd ones are not found', () => {
-  for (const r of ['home', 'approvals', 'agents', 'templates', 'guide', 'agent-a b/c', 'draft-d1', 'keys', 'policies', 'connections', 'preferences']) expect(keyOf(pathOf(r))).toBe(r)
-  expect(['/settings', '/settings/nope', '/agents', '/x', '/agents/%', '/inbox/?a=1', '/library', '/settings/keys', '/settings/pause'].map(keyOf)).toEqual(['preferences', 'lost', 'agents', 'lost', 'lost', 'approvals', 'templates', 'keys', 'lost'])
+  for (const r of ['home', 'approvals', 'agents', 'guide', 'agent-a b/c', 'draft-d1', 'keys', 'policies', 'connections', 'preferences']) expect(keyOf(pathOf(r))).toBe(r)
+  expect(['/settings', '/settings/nope', '/agents', '/x', '/agents/%', '/inbox/?a=1', '/library', '/settings/keys', '/settings/pause'].map(keyOf)).toEqual(['preferences', 'lost', 'agents', 'lost', 'lost', 'approvals', 'lost', 'keys', 'lost'])
 })
 test('tiny amounts keep the digits that matter', () => {
   expect([0, 0.000086, 0.0123, 0.5, 12.3, 1234.5].map(usd)).toEqual(['$0', '$0.000086', '$0.012', '$0.50', '$12.30', '$1,234.50'])

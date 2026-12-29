@@ -25,6 +25,24 @@ Refuse `mock` on a live server. A session that has ended must answer 401 on ever
 
 `e2e/stand-in.mjs` is a tiny server for the browser tests. It only shows that the app opens with nothing but `/me`.
 
+## The first version
+
+One kind of agent: it reads one source, writes, asks for a yes and sends one email, or shows the result in Lumenar.
+
+Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine), then `/apps`, `/sources`, `/connections` and
+`/requests`, then `/people` and `/teams`, then `/audit`, then drafts, runs and approvals.
+
+- **`/apps` is never empty.** Apps, plugins and MCP servers share this list. Return the apps and leave out the other two. The
+  app that sends email has the id `mail` and a tool named exactly `Send email`.
+- **`/teams`** leaves out the kind `customers`, because one message to each customer is a group approval. `items` stays null.
+- **`not_sent`** on an approval means that someone said yes, sending failed and nothing left. `reason` says why in one sentence.
+- **An assistant's approval** has no `agent_id` and no `run_id`. Its `agent_name` is "Your assistant" and `subject` is the
+  subject of the email. The page can only show emails, no other kind of action.
+- **Keys** that were revoked leave the list.
+
+Routes marked `x-release: later` are not called yet. The screens for them are finished, and only the one-file demo shows them
+(`__LATER__` in `vite.config.ts`).
+
 ## Four routes to pass through
 
 The app reads Inferstack's own field names, so these need no work beyond adding the key.

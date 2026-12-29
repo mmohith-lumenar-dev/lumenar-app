@@ -7,7 +7,7 @@ import { NotBuilt } from '../../shell/Boot'
 import { Button, Empty, List, SearchBox, Section } from '../../ui'
 
 /** Only what this person may do, and only what the server can do today. */
-export const topicsFor = (s: State) => GUIDE.filter((t) => (!t.only || (t.only === 'admin' ? isAdmin(s) : canAdvance(s))) && !isOff(s, pageOf(t)))
+export const topicsFor = (s: State) => GUIDE.filter((t) => (__LATER__ || !t.later) && (!t.only || (t.only === 'admin' ? isAdmin(s) : canAdvance(s))) && !isOff(s, pageOf(t)))
 /** The practice agent and the job box need a server that can build one. "Stop everything" is a company rule. */
 const pageOf = ({ id, place: { to } }: Topic) => (id === 'pause' ? 'policies' : to === 'home' || to === 'draft-practice' ? 'draft' : to.startsWith('agent-') ? 'agent' : to)
 

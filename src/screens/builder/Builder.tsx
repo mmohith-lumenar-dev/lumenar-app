@@ -39,7 +39,7 @@ function Dock({ s, d, k, app, asked }: { s: State; d: Draft; k: Question; app?: 
   if (k === 'source_id') return <QuestionDock key={k} {...base} options={sourceOptions(s, p.source_id ? undefined : app)} value={p.source_id} onAnswer={(source_id) => act.answer(d.id, { source_id })} />
   if (k === 'recipients') return (
     <QuestionDock key={k} {...base} value={p.recipients.team_id} onAnswer={(team_id) => act.answer(d.id, { recipients: { ...p.recipients, team_id } })}
-      options={s.teams.map((t) => ({ v: t.id, l: t.kind === 'me' ? 'Just me, for now' : t.name, d: t.kind === 'customers' ? 'People outside your company' : t.kind === 'team' ? `${t.members.length} people` : undefined }))}
+      options={s.teams.filter((t) => __LATER__ || t.kind !== 'customers').map((t) => ({ v: t.id, l: t.kind === 'me' ? 'Just me, for now' : t.name, d: t.kind === 'customers' ? 'People outside your company' : t.kind === 'team' ? `${t.members.length} people` : undefined }))}
       onUnsure={me && !p.recipients.team_id ? { label: "I'm not sure, just me for now", run: () => act.answer(d.id, { recipients: { ...p.recipients, team_id: me.id } }, 'recipients') } : undefined} />
   )
   const ways = [...new Set([p.write, ...(/remind/i.test(p.write) ? ['Write a polite reminder for each', 'Write a short, direct reminder for each'] : ['Write a short summary', 'Write bullet points', 'Write one line'])])]
@@ -73,7 +73,7 @@ export function Builder({ id }: { id: string }) {
   const connect = (
     <div role="region" aria-label="Connect" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <ConnectStep
-        request={d.request ?? ''} onAdd={() => link.add()} admin={isAdmin(s)} said={s.connected} needs={want.flatMap((n) => card(n.app, n))} extras={extras.flatMap((u) => card(u.app_id))}
+        request={d.request ?? ''} onAdd={__LATER__ ? () => link.add() : undefined} admin={isAdmin(s)} said={s.connected} needs={want.flatMap((n) => card(n.app, n))} extras={extras.flatMap((u) => card(u.app_id))}
         where={source ? undefined : { value: b.app ?? null, options: s.apps.filter((a) => s.sources.some((x) => x.app_id === a.id)), onPick: (a) => void act.pickApp(id, a) }}
       />
     </div>

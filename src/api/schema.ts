@@ -162,7 +162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Groups an agent can send to, with who is in them */
+        /** Groups an agent can send to, with who is in them. Leave out `customers` in the first version */
         get: operations["listTeams"];
         put?: never;
         post?: never;
@@ -239,7 +239,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pause, resume, end a standing yes, or start and stop learning the team's style */
+        /** Pause, resume, end a standing yes, or start and stop learning the team's style. The last three come later */
         post: operations["agentAction"];
         delete?: never;
         options?: never;
@@ -627,7 +627,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Apps, plugins and MCP servers this company can use or ask for */
+        /**
+         * Apps, plugins and MCP servers this company can use or ask for. Only apps in the first version
+         * @description Never empty. The app that sends email has the id `mail` and a tool named `Send email`, because the app looks for exactly those.
+         */
         get: operations["listApps"];
         put?: never;
         /**
@@ -847,7 +850,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** API keys, never their secrets. Admins only */
+        /** API keys that still work, never their secrets. Admins only */
         get: operations["listKeys"];
         put?: never;
         /** Make a key. The page shows the secret once and does not keep it. Admins only */
@@ -870,7 +873,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Stop a key working. Admins only */
+        /** Stop a key working and take it off the list. Admins only */
         delete: operations["revokeKey"];
         options?: never;
         head?: never;
@@ -1335,10 +1338,14 @@ export interface components {
             id: string;
             /** @description Goes up with every change */
             revision: number;
-            agent_id: string;
+            /** @description Null when a person's own assistant asks */
+            agent_id: string | null;
+            /** @description "Your assistant" when there is no agent */
             agent_name: string;
-            run_id: string;
+            run_id: string | null;
             question: string;
+            /** @description The subject of the email. Null shows agent_name */
+            subject: string | null;
             recipients: components["schemas"]["Recipients"];
             people: number;
             body: string;
@@ -1346,8 +1353,11 @@ export interface components {
             /** @description Anything unusual, most important first */
             notices: string[];
             check: components["schemas"]["Check"];
-            /** @enum {string} */
-            status: "waiting" | "sending" | "sent" | "rejected" | "expired";
+            /**
+             * @description not_sent: someone said yes, then sending failed and nothing left. `reason` says why. It is a decided one
+             * @enum {string}
+             */
+            status: "waiting" | "sending" | "sent" | "not_sent" | "rejected" | "expired";
             /** Format: date-time */
             asked_at: string;
             /** Format: date-time */
@@ -1361,8 +1371,9 @@ export interface components {
             /** Format: date-time */
             decided_at: string | null;
             edited: boolean;
+            /** @description With rejected, what the person wrote. With not_sent, one plain sentence that can be shown as it is */
             reason: string | null;
-            /** @description One per message when it is a group */
+            /** @description One per message when it is a group. Always null in the first version */
             items: components["schemas"]["ApprovalItem"][] | null;
         };
         Decision: {
@@ -1375,7 +1386,7 @@ export interface components {
             body?: string;
             /** @description Leave these addresses out */
             without?: string[];
-            /** @description Also allow the same agent and people for 30 days */
+            /** @description Also allow the same agent and people for 30 days. Not used in the first version */
             standing?: boolean;
             reason?: string;
         };
@@ -1491,15 +1502,10 @@ export interface components {
              * @example sk-lmn-…4f2a
              */
             hint: string;
-            created_by: components["schemas"]["PersonRef"];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             last_used_at: string | null;
-            /** Format: date-time */
-            expires_at: string | null;
-            /** Format: date-time */
-            revoked_at: string | null;
         };
         GatewayStats: {
             totals: {
@@ -3003,8 +3009,6 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    /** Format: date-time */
-                    expires_at?: string | null;
                 };
             };
         };

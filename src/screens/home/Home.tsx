@@ -1,4 +1,5 @@
 import { Inbox } from 'lucide-react'
+import type { Schemas } from '../../api/client'
 import { readHints } from '../../model/hints'
 import { sourceOf } from '../../model/rules'
 import { when } from '../../model/schedule'
@@ -10,9 +11,17 @@ import { Button, Empty, Section } from '../../ui'
 import { Composer, type Start } from './Composer'
 import { NeedsYou } from './HomeLists'
 
-/** Every template as a starting point. The ones that suit this person's work come first. */
+/** Starting points of the first version, which has no templates yet. Each reads one thing and sends one email. */
+const STARTS: Pick<Schemas['Template'], 'name' | 'request' | 'job'>[] = [
+  { name: 'Weekly sales summary', request: "Every Monday at 9, pull last week's sales, write a short summary and email it to me.", job: 'Sales' },
+  { name: 'New leads digest', request: 'Every weekday at 8, list new leads and email them to me.', job: 'Sales' },
+  { name: 'Friday cash summary', request: 'Every Friday at 4, read the invoices, write a short summary of what came in and email it to me.', job: 'Finance' },
+  { name: 'Daily support digest', request: "Every weekday at 8, summarise yesterday's support tickets and email it to me.", job: 'Support' },
+  { name: 'Weekly stock check', request: 'Every Friday at 3, check the stock for items below minimum and email the list to me.', job: 'Operations' },
+]
+/** The ones that suit this person's work come first. */
 export const startsFor = (s: Pick<State, 'templates' | 'sources' | 'teams' | 'me'>): Start[] =>
-  [...s.templates].sort((a, b) => +(b.job === s.me.job) - +(a.job === s.me.job)).map((t) => { const h = readHints(t.request, s); return { title: t.name, request: t.request, when: when(h.schedule), source: sourceOf(s, h.source_id)?.name ?? 'You choose the data' } })
+  [...(__LATER__ ? s.templates : STARTS)].sort((a, b) => +(b.job === s.me.job) - +(a.job === s.me.job)).map((t) => { const h = readHints(t.request, s); return { title: t.name, request: t.request, when: when(h.schedule), source: sourceOf(s, h.source_id)?.name ?? 'You choose the data' } })
 
 export function Home() {
   const s = useStore(), items = inboxItems(s), starts = startsFor(s)

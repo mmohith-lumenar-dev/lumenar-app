@@ -8,7 +8,7 @@ export type StoredAgent = Pick<S['Agent'], 'id' | 'owner' | 'status' | 'version'
 export type StoredVersion = Omit<S['Version'], 'sample'>
 export type StoredDraft = Pick<S['Draft'], 'id' | 'request' | 'agent_id' | 'reason' | 'plan' | 'guessed'> & { owner: string; test: { plan: string; runs: string[] } | null }
 /** `pending` is a yes that can still be taken back. */
-export type StoredApproval = Omit<S['Approval'], 'check' | 'agent_name'> & { pending?: { ids: string[] | null; body?: string; dropped: string[]; standing: boolean } }
+export type StoredApproval = Omit<S['Approval'], 'check' | 'agent_name' | 'agent_id' | 'run_id'> & { agent_id: string; run_id: string; pending?: { ids: string[] | null; body?: string; dropped: string[]; standing: boolean } }
 export type Job = { run: string; starts: number; ends: number; text: string }
 export type Db = {
   signedIn: boolean; me: S['Me']; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
@@ -83,7 +83,7 @@ export function seed(now = Date.now()): Db {
   ]
   const version = (v: number, days: number, note: string, p: S['Plan']): StoredVersion => ({ version: v, created_at: ago(days * DAY), by: JORDAN, note, plan: p })
   const asked = (id: string, agent_id: string, run_id: string, ms: number, x: Partial<StoredApproval> & Pick<StoredApproval, 'question' | 'recipients' | 'people'>): StoredApproval => ({
-    id, revision: 1, agent_id, run_id, body: '', facts: null, notices: [], status: 'waiting', asked_at: ago(ms), expires_at: new Date(now - ms + DAY).toISOString(), send_at: null, decided_by: null, decided_at: null, edited: false, reason: null, items: null, ...x,
+    id, revision: 1, agent_id, run_id, subject: null, body: '', facts: null, notices: [], status: 'waiting', asked_at: ago(ms), expires_at: new Date(now - ms + DAY).toISOString(), send_at: null, decided_by: null, decided_at: null, edited: false, reason: null, items: null, ...x,
   })
   const reminder = (n: string, amt: string, rest: string) => `Hello ${n}, a quick reminder that ${rest.replace('%', amt)} Reply to this email if you have already paid. Thank you!`
   const items: S['ApprovalItem'][] = [
@@ -142,8 +142,8 @@ export function seed(now = Date.now()): Db {
       log(13 * DAY, 'Jordan Lee', 'agent_change', 'Monday sales brief version 3: Now it will write a short summary', 9),
     ].sort((a, b) => b.at.localeCompare(a.at)),
     keys: [
-      { id: 'k-1', name: 'Website chat', hint: 'sk-lmn-…4f2a', created_by: RAVI, created_at: ago(64 * DAY), last_used_at: ago(26 * MIN), expires_at: null, revoked_at: null },
-      { id: 'k-2', name: 'Old test script', hint: 'sk-lmn-…9c01', created_by: JORDAN, created_at: ago(88 * DAY), last_used_at: ago(41 * DAY), expires_at: null, revoked_at: ago(40 * DAY) },
+      { id: 'k-1', name: 'Website chat', hint: 'sk-lmn-…4f2a', created_at: ago(64 * DAY), last_used_at: ago(26 * MIN) },
+      { id: 'k-2', name: 'Old test script', hint: 'sk-lmn-…9c01', created_at: ago(88 * DAY), last_used_at: ago(41 * DAY) },
     ],
     ledger: history(now),
   }

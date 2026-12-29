@@ -54,7 +54,7 @@ export function Policies() {
     </Section>
     <Section title="For trusted people">
       <List>
-        <SettingRow title="Approvers may stop the questions" hint="For one agent and the same people, for 30 days."><Switch label="Approvers may stop the questions" on={P.standing_yes} onChange={(standing_yes) => set({ standing_yes })} /></SettingRow>
+        {__LATER__ && <SettingRow title="Approvers may stop the questions" hint="For one agent and the same people, for 30 days."><Switch label="Approvers may stop the questions" on={P.standing_yes} onChange={(standing_yes) => set({ standing_yes })} /></SettingRow>}
         <SettingRow title="Business users can open Advanced" hint="It can never change the rules on this page."><Switch label="Business users can open Advanced" on={P.members_advanced} onChange={(members_advanced) => set({ members_advanced })} /></SettingRow>
       </List>
     </Section>

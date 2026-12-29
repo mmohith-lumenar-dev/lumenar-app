@@ -55,6 +55,7 @@ export function gateOf(s: State, a: Agent): Gate {
 export function gateOfApproval(s: Pick<State, 'workspace'>, p: Approval): Gate {
   if (p.send_at) return OPENING
   if (p.status === 'rejected') return { kind: 'unsent', note: 'Not sent' }
+  if (p.status === 'not_sent') return { kind: 'unsent', note: 'Not sent. Sending failed' }
   if (p.status === 'expired') return { kind: 'unsent', note: 'Nobody answered. Nothing was sent' }
   if (p.status === 'sent') return { kind: 'sent', note: p.decided_by ? `Yes from ${p.decided_by.name}` : 'Sent after a yes' }
   if (s.workspace.paused) return { kind: 'paused', note: 'All agents are paused' }
@@ -69,7 +70,7 @@ export function gateOfRun(r: Schemas['Run']): Gate {
   if (state === 'blocked') return BLOCKED
   if (state === 'waiting') return { kind: 'waiting', note: 'Waiting for a yes' }
   if (r.delivery.state === 'sent') return { kind: 'sent', note: by ? `${state === 'standing' ? 'Allowed ahead by' : 'Yes from'} ${by.name}${at ? `, ${moment(at)}` : ''}${state === 'edited' ? ', with edits' : ''}` : 'Already allowed' }
-  return { kind: 'unsent', note: state === 'rejected' ? `No from ${by?.name ?? 'someone'}` : state === 'expired' ? 'Nobody answered' : 'Nothing to send' }
+  return { kind: 'unsent', note: state === 'rejected' ? `No from ${by?.name ?? 'someone'}` : state === 'expired' ? 'Nobody answered' : r.delivery.state === 'not_sent' ? 'Not sent. Sending failed' : 'Nothing to send' }
 }
 /** The apps a plan is waiting for, by name. */
 export const waitsFor = (s: Pick<State, 'sources' | 'apps'>, p: Plan, ids: string[]) => ids.map((id) => appOf(s, id)?.name ?? needs(s, p).find((n) => n.app === id)?.app ?? id)

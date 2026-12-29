@@ -51,7 +51,7 @@ export function AddDialog({ offers, admin, blocked, start = 'app', review, onClo
   return (
     <Dialog open onClose={onClose} title="Add something it can use" hint={said} className="h-[min(86dvh,620px)] w-[min(94vw,580px)]">
       <div className="grid gap-4">
-        <Segmented label="Kind" value={kind} onChange={(k) => { setKind(k); setQ('') }} className="flex w-full" options={[{ v: 'app', l: 'Apps' }, { v: 'plugin', l: 'Plugins' }, { v: 'mcp', l: 'MCP servers' }]} />
+        {__LATER__ && <Segmented label="Kind" value={kind} onChange={(k) => { setKind(k); setQ('') }} className="flex w-full" options={[{ v: 'app', l: 'Apps' }, { v: 'plugin', l: 'Plugins' }, { v: 'mcp', l: 'MCP servers' }]} />}
         {kind === 'mcp' ? (
           <form noValidate className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (busy) return; setBusy(true); onInspect(url).then(open, (x: Error) => setErr(x.message)).finally(() => setBusy(false)) }}>
             <div className="min-w-0 flex-1"><Field label="Paste a link" error={err} hint="It starts with https://">{(p) => <Input {...p} type="url" value={url} onChange={(e) => { setUrl(e.target.value); setErr('') }} placeholder="https://mcp.example.com" />}</Field></div>

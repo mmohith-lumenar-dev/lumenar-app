@@ -13,6 +13,8 @@ info:
 
     Only signing in and `GET /me` are needed for the app to open. A route that isn't built yet answers 404 or 501, and the
     page that needs it says "This part isn't connected yet". A session that has ended answers 401 on every route.
+
+    `x-release: later` marks what the first version does without. The app doesn't call those routes yet.
 servers: [{ url: /api/app }]
 security: [{ session: [] }]
 tags:
@@ -119,18 +121,20 @@ paths:
     get:
       tags: [workspace]
       operationId: listTeams
-      summary: Groups an agent can send to, with who is in them
+      summary: Groups an agent can send to, with who is in them. Leave out `customers` in the first version
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Team' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /templates:
     get:
       tags: [workspace]
       operationId: listTemplates
+      x-release: later
       summary: Starting points, ours and the team's
       x-inferstack: { route: GET /v1/inferstack/agent-templates, status: confirmed }
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Template' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
       tags: [workspace]
       operationId: saveTemplate
+      x-release: later
       summary: Share an agent's steps with the team. Copies no accounts and no recipients
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [agent_id], properties: { agent_id: { type: string } } } } } }
       responses: { '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Template' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
@@ -164,7 +168,7 @@ paths:
     post:
       tags: [agents]
       operationId: agentAction
-      summary: Pause, resume, end a standing yes, or start and stop learning the team's style
+      summary: Pause, resume, end a standing yes, or start and stop learning the team's style. The last three come later
       responses: { '200': { $ref: '#/components/responses/Agent' }, '4XX': { $ref: '#/components/responses/Error' } }
   /agents/{id}/budget:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -272,6 +276,7 @@ paths:
     post:
       tags: [drafts]
       operationId: compareModels
+      x-release: later
       summary: The same input once at lowest cost and once at best quality. Two runs come back, cost first
       x-inferstack: { route: 'POST /v1/inferstack/tasks/{id}/compare', status: confirmed }
       responses: { '202': { description: Queued, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, minItems: 2, maxItems: 2, items: { $ref: '#/components/schemas/Run' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
@@ -361,11 +366,13 @@ paths:
     get:
       tags: [connections]
       operationId: listApps
-      summary: Apps, plugins and MCP servers this company can use or ask for
+      summary: Apps, plugins and MCP servers this company can use or ask for. Only apps in the first version
+      description: Never empty. The app that sends email has the id `mail` and a tool named `Send email`, because the app looks for exactly those.
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/App' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
       tags: [connections]
       operationId: inspectServer
+      x-release: later
       summary: Read an MCP server's tools from its link, without adding it
       description: The server fetches this address, so it must refuse private and local ranges unless an admin listed the host.
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri, pattern: '^https://' } } } } } }
@@ -375,12 +382,14 @@ paths:
     put:
       tags: [connections]
       operationId: approveApp
+      x-release: later
       summary: Let the company use a plugin or MCP server, with only these tools. Admins only
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [tools], properties: { tools: { type: array, items: { type: string } } } } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/App' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     delete:
       tags: [connections]
       operationId: unapproveApp
+      x-release: later
       summary: Take it away. Agents that use it stop. Admins only
       responses: { '204': { description: Removed }, '4XX': { $ref: '#/components/responses/Error' } }
   /connections:
@@ -487,7 +496,7 @@ paths:
     get:
       tags: [platform]
       operationId: listKeys
-      summary: API keys, never their secrets. Admins only
+      summary: API keys that still work, never their secrets. Admins only
       x-inferstack: { status: proposed }
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ApiKey' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
@@ -495,14 +504,14 @@ paths:
       operationId: createKey
       summary: Make a key. The page shows the secret once and does not keep it. Admins only
       x-inferstack: { status: proposed }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 }, expires_at: { type: [string, 'null'], format: date-time } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } } }
       responses: { '201': { description: Created, content: { application/json: { schema: { type: object, required: [key, secret], properties: { key: { $ref: '#/components/schemas/ApiKey' }, secret: { type: string } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /inferstack/keys/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     delete:
       tags: [platform]
       operationId: revokeKey
-      summary: Stop a key working. Admins only
+      summary: Stop a key working and take it off the list. Admins only
       x-inferstack: { status: proposed }
       responses: { '204': { description: Revoked }, '4XX': { $ref: '#/components/responses/Error' } }
 
@@ -851,29 +860,30 @@ components:
         status: { type: string, enum: [waiting, sending, sent, not_sent] }
     Approval:
       type: object
-      required: [id, revision, agent_id, agent_name, run_id, question, recipients, people, body, facts, notices, check, status, asked_at, expires_at, send_at, decided_by, decided_at, edited, reason, items]
+      required: [id, revision, agent_id, agent_name, run_id, question, subject, recipients, people, body, facts, notices, check, status, asked_at, expires_at, send_at, decided_by, decided_at, edited, reason, items]
       properties:
         id: { type: string }
         revision: { type: integer, description: Goes up with every change }
-        agent_id: { type: string }
-        agent_name: { type: string }
-        run_id: { type: string }
+        agent_id: { type: [string, 'null'], description: Null when a person's own assistant asks }
+        agent_name: { type: string, description: '"Your assistant" when there is no agent' }
+        run_id: { type: [string, 'null'] }
         question: { type: string }
+        subject: { type: [string, 'null'], description: The subject of the email. Null shows agent_name }
         recipients: { $ref: '#/components/schemas/Recipients' }
         people: { type: integer }
         body: { type: string }
         facts: { type: [string, 'null'] }
         notices: { type: array, items: { type: string }, description: 'Anything unusual, most important first' }
         check: { $ref: '#/components/schemas/Check' }
-        status: { type: string, enum: [waiting, sending, sent, rejected, expired] }
+        status: { type: string, enum: [waiting, sending, sent, not_sent, rejected, expired], description: 'not_sent: someone said yes, then sending failed and nothing left. `reason` says why. It is a decided one' }
         asked_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         send_at: { type: [string, 'null'], format: date-time, description: Set while it can still be undone }
         decided_by: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/PersonRef' }] }
         decided_at: { type: [string, 'null'], format: date-time }
         edited: { type: boolean }
-        reason: { type: [string, 'null'] }
-        items: { type: [array, 'null'], items: { $ref: '#/components/schemas/ApprovalItem' }, description: One per message when it is a group }
+        reason: { type: [string, 'null'], description: 'With rejected, what the person wrote. With not_sent, one plain sentence that can be shown as it is' }
+        items: { type: [array, 'null'], items: { $ref: '#/components/schemas/ApprovalItem' }, description: One per message when it is a group. Always null in the first version }
     Decision:
       type: object
       required: [action, revision]
@@ -883,7 +893,7 @@ components:
         item_ids: { type: array, minItems: 1, items: { type: string }, description: Only these messages of a group. Left out means all that still wait }
         body: { type: string, minLength: 1, maxLength: 20000, description: The message as the person edited it. Checked for held-back data like any other }
         without: { type: array, items: { type: string }, description: Leave these addresses out }
-        standing: { type: boolean, description: Also allow the same agent and people for 30 days }
+        standing: { type: boolean, description: Also allow the same agent and people for 30 days. Not used in the first version }
         reason: { type: string, maxLength: 1000 }
 
     Source:
@@ -964,16 +974,13 @@ components:
 
     ApiKey:
       type: object
-      required: [id, name, hint, created_by, created_at, last_used_at, expires_at, revoked_at]
+      required: [id, name, hint, created_at, last_used_at]
       properties:
         id: { type: string }
         name: { type: string }
         hint: { type: string, examples: [sk-lmn-…4f2a], description: 'Start and last four characters. Enough to recognise it, useless to call with' }
-        created_by: { $ref: '#/components/schemas/PersonRef' }
         created_at: { type: string, format: date-time }
         last_used_at: { type: [string, 'null'], format: date-time }
-        expires_at: { type: [string, 'null'], format: date-time }
-        revoked_at: { type: [string, 'null'], format: date-time }
 
     # ---------- Inferstack's own shapes, as its Console reads them ----------
     GatewayStats:

@@ -126,6 +126,13 @@ function flush(p: StoredApproval) {
   if (c.result === 'block') { takeBack(p); return log('approval', `Blocked just before sending: ${a?.plan.name ?? 'a deleted agent'} to ${what}. ${c.reason}`) }
   p.send_at = null; p.revision++
   delete p.pending
+  if (trouble === 'send_fails') {
+    const reason = "The email service didn't accept the message, so nobody got it.", r = runOf(p)
+    p.items?.forEach((i) => { if (i.status === 'sending') i.status = 'not_sent' })
+    if (!p.items?.some((i) => i.status === 'waiting')) Object.assign(p, { status: 'not_sent', reason })
+    if (r) { r.approval = { state: 'approved', by: p.decided_by, at: p.decided_at }; r.delivery = { state: 'not_sent', people: null } }
+    return log('approval', `Could not send: ${a!.plan.name} to ${what}. ${reason}`)
+  }
   if (h.body !== undefined) { if (p.items) p.items.forEach((i) => { if (h.ids!.includes(i.id)) i.body = h.body! }); else p.body = h.body; if (a && ++a.edits >= 3 && a.style === 'none') a.style = 'offered' }
   if (h.standing) { a!.standing = { to: toText(world(), p.recipients), until: iso(clock() + MONTH) }; log('agent_change', `${a!.plan.name} may send to ${a!.standing.to} without asking for 30 days`) }
   if (p.items) { p.items.forEach((i) => { if (i.status === 'sending') i.status = 'sent' }); closeGroup(p) } else {
@@ -207,7 +214,7 @@ function finishRun(run: Schemas['Run'], text: string) {
   if ((blocked && !some) || (blocked && db.approvals.some((x) => x.agent_id === a.id && x.status === 'waiting' && toText(w, x.recipients) === to))) return
   const first = !db.runs.some((r) => r.agent_id === a.id && r.id !== run.id && r.delivery.state === 'sent')
   db.approvals.unshift({
-    id: uid('a'), revision: 1, agent_id: a.id, run_id: run.id, question: `Email this to ${count === null ? 'each customer' : count === 1 ? 'you' : `${count} people`}?`, recipients: structuredClone(p.recipients), people: count ?? 0, body: text, facts: PAST[s.id]?.facts ?? null,
+    id: uid('a'), revision: 1, agent_id: a.id, run_id: run.id, question: `Email this to ${count === null ? 'each customer' : count === 1 ? 'you' : `${count} people`}?`, recipients: structuredClone(p.recipients), people: count ?? 0, subject: null, body: text, facts: PAST[s.id]?.facts ?? null,
     notices: blocked ? [] : [...(first ? [`This is the first time ${p.name} sends to ${to}.`] : []), ...(teamOf(w, p.recipients.team_id)?.kind === 'customers' ? ['These people are outside your company.'] : [])],
     status: 'waiting', asked_at: iso(), expires_at: iso(clock() + db.workspace.policies.cancel_after_hours * 36e5), send_at: null, decided_by: null, decided_at: null, edited: false, reason: null, items: null,
   })
@@ -518,10 +525,10 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     if (!body.name.trim()) refuse(422, 'invalid', 'Give the key a name.', { name: 'Give the key a name, so you know later what uses it.' })
     // Marked as a sample, so nobody mistakes it for one that works.
     const secret = 'sk-lmn-sample-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
-    const key: Schemas['ApiKey'] = { id: uid('k'), name: body.name.trim(), hint: `sk-lmn-…${secret.slice(-4)}`, created_by: me(), created_at: iso(), last_used_at: null, expires_at: body.expires_at ?? null, revoked_at: null }
+    const key: Schemas['ApiKey'] = { id: uid('k'), name: body.name.trim(), hint: `sk-lmn-…${secret.slice(-4)}`, created_at: iso(), last_used_at: null }
     db.keys.unshift(key); log('admin_change', `Made the API key "${key.name}"`); return { key, secret }
   },
-  revokeKey({ p }) { adminOnly(); const k = found(db.keys.find((x) => x.id === p.id)); k.revoked_at ??= iso(); log('admin_change', `Revoked the API key "${k.name}"`); return null },
+  revokeKey({ p }) { adminOnly(); const k = found(db.keys.find((x) => x.id === p.id)); db.keys = db.keys.filter((x) => x !== k); log('admin_change', `Revoked the API key "${k.name}"`); return null },
   getStats() {
     adminOnly()
     const L = db.ledger, add = (k: 'cost_usd' | 'reference_cost_usd' | 'cache_n' | 'prompt_n' | 'latency_ms') => L.reduce((n, r) => n + (r[k] ?? 0), 0), cost_usd = add('cost_usd'), reference_cost_usd = add('reference_cost_usd')
@@ -572,7 +579,7 @@ const OPEN: Op[] = ['startSignIn']
 const ONCE: Op[] = ['decide', 'startRun']
 
 /** Makes things go wrong on purpose, to see what the app does. */
-export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'not_built'
+export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails' | 'not_built'
 let trouble: Trouble = 'none'
 export const mock = {
   cause: (t: Trouble) => { trouble = t },
