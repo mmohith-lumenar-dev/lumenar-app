@@ -11,8 +11,11 @@ info:
     seen in use by the Lumenar Console. `proposed` means nobody has confirmed it yet. Operations without the mark
     are product routes the backend team builds.
 
+    Only signing in and `GET /me` are needed for the app to open. A route that isn't built yet answers 404 or 501, and the
+    page that needs it says "This part isn't connected yet". A session that has ended answers 401 on every route.
+
     `x-release: later` marks what the first version does without. The app doesn't call those routes yet.
-servers: [{ url: /api }]
+servers: [{ url: /api/app }]
 security: [{ session: [] }]
 tags:
   - { name: account, description: Signing in and the person who is signed in }
@@ -33,21 +36,15 @@ paths:
       operationId: startSignIn
       summary: Leave for the identity provider. A page navigation, not a fetch
       description: |
+        `mock` signs in a test person without a real account. The app offers it only in development, and a live server refuses it.
+
         When the person comes back without a session, send them to `/?signin=failed` (the provider said no, or something
         broke) or `/?signin=no_company` (the account is real, but no company here uses it). The sign-in page explains each.
       security: []
       parameters:
-        - { name: provider, in: path, required: true, schema: { type: string, enum: [microsoft, google, okta] } }
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [microsoft, google, mock] } }
         - { name: return_to, in: query, description: 'A path inside the app: one slash first, and no second slash or backslash after it. Refuse anything else', schema: { type: string } }
       responses: { '302': { description: To the provider }, '4XX': { $ref: '#/components/responses/Error' } }
-  /auth/email:
-    post:
-      tags: [account]
-      operationId: emailSignIn
-      summary: Send a sign-in link. Answers the same whether or not the address is known
-      security: []
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email }, return_to: { type: string } } } } } }
-      responses: { '204': { description: Sent }, '4XX': { $ref: '#/components/responses/Error' } }
   /auth/logout:
     post:
       tags: [account]

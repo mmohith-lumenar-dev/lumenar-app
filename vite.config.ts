@@ -15,7 +15,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     base: demo ? './' : '/',
     // Sample data only without a server to talk to, or for the browser tests. A normal build never has any.
-    define: { __MOCK__: JSON.stringify(demo || check || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway), __LATER__: JSON.stringify(demo) },
+    define: { __MOCK__: JSON.stringify(demo || check || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway), __DEV_SERVER__: JSON.stringify(dev && !!server), __LATER__: JSON.stringify(demo) },
     // The demo is one file with everything inside, to open from disk or send to someone.
     plugins: [react(), tailwindcss(), ...(demo ? [viteSingleFile()] : dev ? [] : [policy])],
     build: { outDir: demo ? 'dist-demo' : check ? 'dist-e2e' : 'dist' },
@@ -23,7 +23,7 @@ export default defineConfig(({ command, mode }) => {
       proxy: {
         ...(server && { '/api': { target: server, changeOrigin: true } }),
         // For developers: read a real gateway while the rest is sample data. The key stays in this process.
-        ...(gateway && { '/api/inferstack': { target: gateway, changeOrigin: true, headers: { Authorization: `Bearer ${env.INFERSTACK_KEY ?? ''}` }, rewrite: (p: string) => p.replace(/^\/api\/inferstack\/(health)/, '/$1').replace(/^\/api\/inferstack\/(models)/, '/v1/$1').replace(/^\/api\/inferstack/, '/v1/inferstack') } }),
+        ...(gateway && { '/api/app/inferstack': { target: gateway, changeOrigin: true, headers: { Authorization: `Bearer ${env.INFERSTACK_KEY ?? ''}` }, rewrite: (p: string) => p.replace(/^\/api\/app\/inferstack\/(health)/, '/$1').replace(/^\/api\/app\/inferstack\/(models)/, '/v1/$1').replace(/^\/api\/app\/inferstack/, '/v1/inferstack') } }),
       },
     },
   }

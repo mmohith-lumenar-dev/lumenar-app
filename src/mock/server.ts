@@ -1,7 +1,7 @@
 /* A stand-in for the backend. It takes a Request and gives a Response, so the app, the tests and the one-file demo all
    talk to it the way they will talk to the real one. Its rules are the reference for the real one too. */
 import type { operations } from '../api/schema'
-import type { Schemas } from '../api/client'
+import { PREFIX, type Schemas } from '../api/client'
 import { readHints } from '../model/hints'
 import { badVars, heldColumns, ifNow, ifText, openQuestions, planChanges } from '../model/plan'
 import {
@@ -275,7 +275,6 @@ const data = <T>(x: T[]) => ({ data: x })
 
 const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   startSignIn: () => { db.signedIn = true; return new Response(null, { status: 302, headers: { Location: '/' } }) },
-  emailSignIn: ({ body }) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email)) refuse(422, 'invalid', 'Check the address.', { email: 'Enter your work email, for example you@company.com.' }); return null },
   signOut: () => { db.signedIn = false; return null },
   reportClientError: () => null,
   getMe: () => db.me,
@@ -566,7 +565,7 @@ function follow(id: string, signal: AbortSignal) {
 
 /* ---------- from a Request to an operation ---------- */
 export const ROUTES: Record<Op, string> = {
-  startSignIn: 'GET /auth/:provider/start', emailSignIn: 'POST /auth/email', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me',
+  startSignIn: 'GET /auth/:provider/start', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me',
   getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
   listAgents: 'GET /agents', getAgent: 'GET /agents/:id', deleteAgent: 'DELETE /agents/:id', setBudget: 'PUT /agents/:id/budget', listRuns: 'GET /agents/:id/runs', startRun: 'POST /agents/:id/runs 202', listVersions: 'GET /agents/:id/versions', restoreVersion: 'POST /agents/:id/versions/:version/restore',
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',
@@ -575,12 +574,12 @@ export const ROUTES: Record<Op, string> = {
   listSources: 'GET /sources', listApps: 'GET /apps', inspectServer: 'POST /apps', approveApp: 'PUT /apps/:id/approval', unapproveApp: 'DELETE /apps/:id/approval', listConnections: 'GET /connections', startConnection: 'POST /connections', disconnect: 'DELETE /connections/:id', listRequests: 'GET /requests', askAdmin: 'POST /requests 201', answerRequest: 'PATCH /requests/:id',
   previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /inferstack/keys', createKey: 'POST /inferstack/keys 201', revokeKey: 'DELETE /inferstack/keys/:id', getStats: 'GET /inferstack/stats', listCalls: 'GET /inferstack/ledger', getHealth: 'GET /inferstack/health', listModels: 'GET /inferstack/models',
 }
-const table = (Object.entries(ROUTES) as [Op, string][]).map(([op, r]) => { const [method, path, status] = r.split(' '); return { op, method, status: +(status ?? 200), re: new RegExp('^/api' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') } })
-const OPEN: Op[] = ['startSignIn', 'emailSignIn']
+const table = (Object.entries(ROUTES) as [Op, string][]).map(([op, r]) => { const [method, path, status] = r.split(' '); return { op, method, status: +(status ?? 200), re: new RegExp('^' + PREFIX + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') } })
+const OPEN: Op[] = ['startSignIn']
 const ONCE: Op[] = ['decide', 'startRun']
 
 /** Makes things go wrong on purpose, to see what the app does. */
-export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails'
+export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails' | 'not_built'
 let trouble: Trouble = 'none'
 export const mock = {
   cause: (t: Trouble) => { trouble = t },
@@ -601,7 +600,8 @@ export async function handle(req: Request): Promise<Response> {
   if (trouble === 'offline') throw new TypeError('Failed to fetch')
   if (trouble === 'slow') await new Promise((f) => setTimeout(f, 2500))
   if (trouble === 'server_error') return new Response('<html>Bad gateway</html>', { status: 502 })
-  if (!hit) return error(404, 'not_found', "This isn't here.")
+  // A server that only knows who is signed in, which is where a real one starts.
+  if (!hit || (trouble === 'not_built' && !['getMe', 'startSignIn', 'signOut'].includes(hit.op))) return error(404, 'not_found', "This isn't here.")
   if (!db.signedIn && !OPEN.includes(hit.op)) return error(401, 'signed_out', 'Sign in to carry on.')
   if (trouble === 'rate_limited' && req.method !== 'GET') return error(429, 'rate_limited', 'Too many requests at once. Try again in 12 seconds.', {}, { 'Retry-After': '12' })
   if (trouble === 'forbidden' && !/\/(me|workspace|agents)$/.test(url.pathname)) return error(403, 'forbidden', "You don't have access to this.")

@@ -69,8 +69,8 @@ const db = seed(), world = practiceWorld('plan'), { apps: APPS, sources: SOURCES
 const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Schemas['Agent'] => ({ ...a, my_role: 'owner', next_run_at: new Date(Date.now() + 864e5).toISOString(), check: checkPeople(W, a.plan.recipients), waiting_approval_id: null, standing_yes: null, spent_usd: [0.021, 0.034, 0.008, 5.02][i], reference_spent_usd: [0.09, 0.12, 0.03, 9.4][i] }))
 const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)!.plan.name, check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group] = approvals
 const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
-const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines } }
-function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {} } }
+const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines }, off: [] }
+function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, welcomed: false } }
 const sales = agents[0], sup = agents[3], tested = practiceDraft('test'), said = practiceDraft('plan').plan, full = tested.plan, job: Job = jobOf(W, full), test = tested.test!
 const running = { ...test, status: 'running' as const, runs: test.runs.map((r, i) => ({ ...r, status: (['done', 'running', 'queued'] as const)[i], output: i ? null : r.output })) }
 const stopped = { msg: sup.stopped!.message, tries: attemptsWords(sup.stopped!.attempts), tech: sup.stopped!.detail }
@@ -230,7 +230,7 @@ export function Components() {
           <Show name="KeyTable" wide><KeyTable keys={db.keys} onRevoke={no} /></Show>
           <Show name="SecretBox"><SecretBox secret="sk-lmn-sample-0000" /></Show>
         </Group>
-        <Group title="Sign-in"><Show name="SignInCard"><div className="flex justify-center py-4"><SignInCard onIn={no} onEmail={soon} /></div></Show><Show name="WelcomeCard"><div className="flex justify-center py-4"><WelcomeCard name="Jordan Lee" onDone={no} /></div></Show></Group>
+        <Group title="Sign-in"><Show name="SignInCard"><div className="flex justify-center py-4"><SignInCard onIn={no} /></div></Show><Show name="WelcomeCard"><div className="flex justify-center py-4"><WelcomeCard name="Jordan Lee" onDone={no} /></div></Show></Group>
       </main>
     </div></Store.Provider>
   )

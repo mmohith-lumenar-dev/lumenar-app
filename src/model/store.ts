@@ -1,7 +1,7 @@
 /* What the screens read (`useStore`) and what a person can do (`act`). The server owns the data. This page only owns how it looks. */
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from 'react'
-import { ApiError, type Schemas, api, ok, onSignedOut } from '../api/client'
+import { ApiError, PREFIX, type Schemas, api, notBuilt, ok, onSignedOut } from '../api/client'
 import { demo } from '../api/demo'
 import type { Engines } from '../api/inferstack'
 import { Q, type Topic, client, drop, put, refresh } from '../api/queries'
@@ -15,6 +15,7 @@ import { type Use, accountsFor, appOf, connOf, isAdmin, mayConnect, mayManage, n
 export { go, isAdmin }
 type S = Schemas
 export type Theme = 'Light' | 'Dark' | 'System'
+export type Provider = 'microsoft' | 'google' | 'mock'
 export type Question = 'schedule' | 'source_id' | 'recipients' | 'write'
 type Bench = { stage: 'connect' | 'plan' | 'test'; open: Question | null; advanced: boolean; app?: string }
 export type Ui = {
@@ -27,16 +28,20 @@ export type Ui = {
   live: Record<string, { agent: string; status: S['RunStatus']; text: string }>
   /** A message someone is rewriting before they send it, by approval. Kept while the page is open, so looking at another row loses nothing. */
   edits: Record<string, string>
+  /** The two questions were answered, but the server couldn't keep the answers. Without this they would be asked for ever. */
+  welcomed: boolean
 }
 export type Data = {
   me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
   templates: S['Template'][]; sources: S['Source'][]; apps: S['App'][]; connections: S['Connection'][]; requests: S['AdminRequest'][]; engines: Engines
+  /** Parts the server doesn't have yet. Their lists are empty here, which is not the same as having nothing in them. */
+  off: Name[]
 }
 export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
-const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {} }
+const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed'] as const
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, welcomed: false }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -54,29 +59,51 @@ type Name = (typeof ALL)[number]
 /** The first version has no templates, so it doesn't ask for them. */
 const NAMES = ALL.filter((n) => __LATER__ || n !== 'templates')
 const NO_ENGINES: Engines = { status: 'ok', version: '', uptime_s: 0, policy: null, data: [] }
+/** Holds the frame together until the server has company rules. Asks before everything, and no page shows it as the company's own (`isOff`). */
+const NO_RULES: S['Workspace'] = {
+  policies: { send: 'ask', share_outside: 'ask', delete: 'ask', spend: 'ask', standing_yes: false, members_advanced: false, personal_accounts: false, remind_after_hours: 1, cancel_after_hours: 1, backup_approver_id: null },
+  max_people_per_message: 1, block_unknown_addresses: true, allowed_addresses: [], join_by_domain: false, rules: [], protected_columns: [], routing: ['balanced'], setup: [], paused: null,
+}
+type Boots = { queryKey: readonly unknown[]; queryFn: (c: unknown) => Promise<unknown>; refetchInterval?: number | ((q: unknown) => number | false) }
+/** Here a missing route answers null instead of failing, so the rest of the app opens. It isn't asked again on a timer, only when the page is opened or looked at again. */
+const BOOT = NAMES.map((n) => {
+  const { queryFn, refetchInterval: every, ...q } = Q[n] as unknown as Boots
+  return {
+    ...q, queryFn: (c: unknown) => queryFn(c).catch((e) => { if (notBuilt(e)) return null; throw e }),
+    refetchInterval: (x: { state: { data?: unknown } }) => (x.state.data === null ? false : typeof every === 'function' ? every(x) : (every ?? false)),
+  } as unknown as typeof Q.me
+})
+/** What a page can't do without. Pages that ask for their own data say it themselves. */
+const NEEDS: Record<string, Name[]> = {
+  approvals: ['approvals'], agents: ['agents'], agent: ['agents', 'workspace', 'apps', 'connections'], draft: ['drafts', 'workspace', 'sources', 'apps', 'connections'], templates: ['templates', 'drafts'],
+  connections: ['apps', 'connections', 'workspace'], 'my-connections': ['apps', 'connections', 'workspace'], people: ['people'], setup: ['workspace'], policies: ['workspace'], rules: ['workspace'], engines: ['engines'],
+}
+export const isOff = (s: Pick<State, 'off'>, r: string) => r !== 'draft-' + PRACTICE && (NEEDS[/^(agent|draft)-/.exec(r)?.[1] ?? r] ?? []).some((n) => s.off.includes(n))
+/** The tour builds an agent and then goes to Approvals, so it waits until both are there. */
+export const hasTour = (s: Pick<State, 'off'>) => !isOff(s, 'draft') && !isOff(s, 'approvals')
 const shape = (me: S['Me'], got: Record<Name, unknown>): Data => {
   const { decided, engines, ...rest } = got
   const lists = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? []]))
-  return { me, templates: [], ...lists, decided_list: decided ?? [], engines: engines ?? NO_ENGINES } as unknown as Data
+  return { me, templates: [], ...lists, workspace: got.workspace ?? NO_RULES, decided_list: decided ?? [], engines: engines ?? NO_ENGINES, off: NAMES.filter((n) => got[n] === null) } as unknown as Data
 }
 /** The practice agent of the tour sits next to the real drafts, but only in this page. */
 const withPractice = (d: Data, u: Ui): State => ({ ...d, ...u, drafts: u.practice ? [...d.drafts, u.practice.draft] : d.drafts })
 export type Boot = { is: 'loading' } | { is: 'signed-out' } | { is: 'failed'; error: unknown; retry: () => void } | { is: 'ready'; state: State; partly: string[]; retry: () => void }
 export function useBoot(): Boot {
   const u = useUi(), me = useQuery(Q.me), out = useRef(false)
-  const rest = useQueries({ queries: NAMES.map((n) => ({ ...(Q[n] as unknown as typeof Q.me), enabled: !!me.data })) })
+  const rest = useQueries({ queries: BOOT.map((q) => ({ ...q, enabled: !!me.data })) })
   const bits = rest.map((r) => r.data)
   const data = useMemo(() => (me.data ? shape(me.data, Object.fromEntries(NAMES.map((n, i) => [n, bits[i]])) as Record<Name, unknown>) : null), [me.data, ...bits])
   const state = useMemo(() => data && withPractice(data, u), [data, u])
   const retry = () => { if (me.error) void me.refetch(); rest.forEach((r) => { if (r.error) void r.refetch() }) }
   if (me.error instanceof ApiError && me.error.status === 401) { out.current = true; return { is: 'signed-out' } }
-  // Without these two nothing can be drawn. The others leave a gap that the page explains.
-  const broken = me.error ?? rest.slice(0, 2).find((r) => r.error && !r.data)?.error
-  if (broken && !(me.data && rest[0].data && rest[1].data)) { out.current = false; return { is: 'failed', error: broken, retry } }
+  // Without these nothing can be drawn. The others leave a gap that the page explains, and so does a route that isn't there yet.
+  const broken = me.data ? rest.slice(0, 2).find((r) => r.error && r.data === undefined)?.error : me.error
+  if (broken) { out.current = false; return { is: 'failed', error: broken, retry } }
   // Asking again who is here clears the 401. Sign-in stays on screen until there is an answer, so it never blinks.
   if (!state || rest.some((r) => r.isPending)) return { is: out.current ? 'signed-out' : 'loading' }
   out.current = false
-  return { is: 'ready', state, retry, partly: NAMES.filter((_, i) => rest[i].error && !rest[i].data) }
+  return { is: 'ready', state, retry, partly: NAMES.filter((_, i) => rest[i].error && rest[i].data === undefined) }
 }
 export const Store = createContext<State | null>(null)
 export function useStore(): State {
@@ -318,7 +345,12 @@ export const act = {
   async updateMe(body: S['MePatch']) {
     const was = client.getQueryData(Q.me.queryKey)
     client.setQueryData(Q.me.queryKey, (m) => m && ({ ...m, ...body } as S['Me']))
-    try { client.setQueryData(Q.me.queryKey, await ok(api.PATCH('/me', { body }))) } catch (e) { client.setQueryData(Q.me.queryKey, was); notice(words(e)) }
+    try { client.setQueryData(Q.me.queryKey, await ok(api.PATCH('/me', { body }))) } catch (e) {
+      client.setQueryData(Q.me.queryKey, was)
+      if (!notBuilt(e)) return notice(words(e))
+      notice("That wasn't saved. Your server can't keep it yet.")
+      if (body.job || body.onboarded) setUi((u) => { u.welcomed = true })
+    }
   },
 
   /* connections */
@@ -378,7 +410,7 @@ export const act = {
 
   /* tour and Guide */
   tour(at: number | null) {
-    if (at === null || at >= TOUR.length) { leave(); if (!get().me.onboarded) void act.updateMe({ onboarded: true }); return go('home') }
+    if (at === null || at >= TOUR.length) { leave(); if (!get().me.onboarded && !ui.welcomed) void act.updateMe({ onboarded: true }); return go('home') }
     setUi((u) => { u.tour.at = at; u.tour.tip = null })
     visit(TOUR[at].place)
   },
@@ -389,13 +421,11 @@ export const act = {
   tipDone(back: boolean) { const practice = route() === 'draft-' + PRACTICE; leave(); if (back || practice) go('guide') },
 
   /* signing in */
-  async signIn(provider: 'microsoft' | 'google' | 'okta') {
-    if (!demo) return location.assign(`/api/auth/${provider}/start?return_to=${encodeURIComponent(pathOf(route()))}`)
+  async signIn(provider: Provider) {
+    if (!demo) return location.assign(`${PREFIX}/auth/${provider}/start?return_to=${encodeURIComponent(pathOf(route()))}`)
     demo.signIn()
     await client.resetQueries()
   },
-  /** Throws, so the form can say what is wrong. */
-  emailLink: (email: string) => ok(api.POST('/auth/email', { body: { email, return_to: pathOf(route()) } })),
   async signOut() {
     try { await ok(api.POST('/auth/logout')) } catch (e) { return notice(words(e)) }
     leftThisPage()

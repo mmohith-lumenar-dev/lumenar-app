@@ -5,7 +5,8 @@ export type Schemas = components['schemas']
 
 /** Requests need a full address outside a web page (tests) and in the one-file demo, where the origin is "null". */
 const origin = typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'http://localhost'
-export const BASE = origin + '/api'
+export const PREFIX = '/api/app'
+export const BASE = origin + PREFIX
 
 type Send = (req: Request) => Promise<Response>
 let send: Send = (req) => fetch(req)
@@ -35,6 +36,9 @@ const WORDS: Record<number, string> = {
   429: 'Too many requests at once. Try again in a moment.',
 }
 const words = (status: number) => WORDS[status] ?? (status >= 500 ? 'Something went wrong on the server. Try again in a moment.' : "That didn't work. Check it and try again.")
+
+/** The server has no such route yet. Nothing is broken, and asking again won't help. */
+export const notBuilt = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 501)
 
 /** Reads our error shape, and the two the gateway uses: `{error:{message}}` and FastAPI's `{detail}`. Never shows raw HTML. */
 export async function toError(res: Response): Promise<ApiError> {

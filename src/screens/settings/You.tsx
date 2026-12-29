@@ -1,7 +1,7 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
 import type { Schemas } from '../../api/client'
 import { demo } from '../../api/demo'
-import { type Theme, act, useStore } from '../../model/store'
+import { type Theme, act, hasTour, useStore } from '../../model/store'
 import { Button, Input, List, Section, Segmented, Switch, Table, Checkbox } from '../../ui'
 import { SettingRow } from './rows'
 
@@ -26,7 +26,7 @@ export function Preferences() {
         <SettingRow title="Quiet hours" hint="Messages outside the app wait until these hours are over."><div className="flex items-center gap-2">{([['quiet_from', 'from'], ['quiet_to', 'to']] as const).map(([k, l]) => <Input key={k + n[k]} type="time" aria-label={`Quiet hours ${l}`} className="w-auto! text-sm" defaultValue={n[k]} onBlur={(e) => e.target.value && e.target.value !== n[k] && set({ [k]: e.target.value })} />)}</div></SettingRow>
       </List>
     </Section>
-    <Section title="Help"><List><SettingRow title="The tour" hint="Five short stops. Docs have every feature."><Button onClick={() => act.tour(0)}>Take the tour again</Button></SettingRow>{demo && <SettingRow title="Reset the sample data" hint="Puts every agent, approval and setting back to how it was."><Button onClick={async () => { demo!.reset(); await act.refreshAll(); act.say('Everything is back to the sample data.') }}>Reset</Button></SettingRow>}</List></Section>
+    <Section title="Help"><List>{hasTour(s) && <SettingRow title="The tour" hint="Five short stops. Docs have every feature."><Button onClick={() => act.tour(0)}>Take the tour again</Button></SettingRow>}{demo && <SettingRow title="Reset the sample data" hint="Puts every agent, approval and setting back to how it was."><Button onClick={async () => { demo!.reset(); await act.refreshAll(); act.say('Everything is back to the sample data.') }}>Reset</Button></SettingRow>}</List></Section>
   </>
 }
 

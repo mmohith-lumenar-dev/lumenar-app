@@ -6,9 +6,9 @@ import { GUIDE, TOUR } from './model/guide'
 import { open, useRoute } from './model/nav'
 import { appOf } from './model/rules'
 import { CONSOLE, SETTINGS, isConsole, isSettings } from './model/settings'
-import { type State, Store, act, agentOf, draftOf, go, isAdmin, openTab, tabOf, useBoot, useStore, useUi } from './model/store'
+import { type State, Store, act, agentOf, draftOf, go, hasTour, isAdmin, isOff, openTab, tabOf, useBoot, useStore, useUi } from './model/store'
 import { AgentMark } from './parts/AgentMark'
-import { Page } from './parts/Page'
+import { Page, PageHead } from './parts/Page'
 import { inboxItems, nextRun, statusOf, statusWord } from './parts/status'
 import { Agents, rank } from './screens/agents/Agents'
 import { Guide, topicsFor } from './screens/guide/Guide'
@@ -16,7 +16,7 @@ import { Home } from './screens/home/Home'
 import { InboxScreen } from './screens/inbox/Inbox'
 import { Library } from './screens/library/Library'
 import { SignIn } from './screens/signin/SignIn'
-import { Crash, Failed, Loading } from './shell/Boot'
+import { Crash, Failed, Loading, NotBuilt } from './shell/Boot'
 import { Coach } from './shell/Coach'
 import { type Command, CommandPalette } from './shell/CommandPalette'
 import { ServerStatus } from './shell/ServerStatus'
@@ -35,10 +35,14 @@ const AuthHandoff = lazy(() => import('./screens/auth/AuthHandoff').then((m) => 
 
 const names: Record<string, string> = { home: 'New agent', approvals: 'Approvals', agents: 'Agents', templates: 'Templates', connections: 'Connections', guide: 'Docs', lost: 'Not found' }
 const label = (s: State, r: string) => names[r] ?? (isSettings(r) ? 'Settings' : isConsole(r) ? pages.find((p) => p.id === r)?.label : r.startsWith('agent-') ? agentOf(s, r.slice(6))?.plan.name : draftOf(s, r.slice(6))?.plan.name) ?? 'Closed'
+const titled = (page: string) => `${page} · Lumenar${demo ? ' demo' : ''}`
 const pages = CONSOLE.flatMap((g) => g.pages)
 const dark = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-color-scheme: dark)')
 
 function Screen({ r }: { r: string }) {
+  const s = useStore()
+  // Settings says it below its own heading, so the menu beside it stays.
+  if (isOff(s, r) && !isSettings(r) && !isConsole(r)) return <Page><PageHead title={names[r] ?? (r.startsWith('draft-') ? 'Draft' : 'Agent')} /><NotBuilt /></Page>
   if (r.startsWith('draft-')) return <Builder key={r} id={r.slice(6)} />
   if (r.startsWith('agent-')) return <Agent key={r} id={r.slice(6)} />
   if (r === 'approvals') return <InboxScreen />
@@ -68,9 +72,11 @@ function useTheme() {
 export function App() {
   const r = useRoute(), boot = useBoot()
   useTheme()
+  // The last page's title can name an agent, so it goes with the session.
+  useEffect(() => { if (boot.is === 'signed-out') document.title = titled('Sign in') }, [boot.is])
   const inside = boot.is === 'signed-out' ? <SignIn /> : boot.is === 'loading' ? <Loading full /> : boot.is === 'failed' ? <Failed full error={boot.error} retry={boot.retry} />
     // Outside the Store on purpose: the same place in the tree as the sign-in above, so its panel stays and only the card changes.
-    : !boot.state.me.job && !boot.state.me.onboarded ? <SignIn welcome={boot.state.me.name} />
+    : !boot.state.me.job && !boot.state.me.onboarded && !boot.state.welcomed ? <SignIn welcome={boot.state.me.name} tour={hasTour(boot.state)} />
     : <Store.Provider value={boot.state}><Shell r={r} partly={boot.partly} retry={boot.retry} /></Store.Provider>
   return <TipProvider delay={400}><Suspense fallback={<Loading full />}>{r === 'components' && Components ? <><Components /><Toasts raise="bottom-4" /></> : inside}</Suspense></TipProvider>
 }
@@ -78,7 +84,7 @@ export function App() {
 function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () => void }) {
   const s = useStore(), [find, setFind] = useState(false), [drawer, setDrawer] = useState(false), title = label(s, r), admin = isAdmin(s)
   useEffect(() => { openTab(r); setDrawer(false); act.cameBack() }, [r])
-  useEffect(() => { document.title = `${title} · Lumenar` }, [title])
+  useEffect(() => { document.title = titled(title) }, [title])
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind((x) => !x) } }
     addEventListener('keydown', on)
@@ -100,19 +106,20 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
     ...s.agents.filter((a) => a.status === 'on' && !paused).flatMap((a) => [{ group: 'Actions', label: `Change ${a.plan.name}`, run: () => void act.change(a.id) }, { group: 'Actions', label: `Pause ${a.plan.name}`, run: () => void act.does(a.id, 'pause') }]),
     ...s.agents.filter((a) => a.status === 'stopped').map((a) => ({ group: 'Actions', label: `Fix ${a.plan.name}`, run: () => void act.fix(a.id) })),
     ...topicsFor(s).map((t) => ({ group: 'Guide', label: t.title, hint: 'Show me', run: () => act.showMe(t.id) })),
-    { group: 'Actions', label: 'Take the tour', run: () => act.tour(0) },
+    ...(hasTour(s) ? [{ group: 'Actions', label: 'Take the tour', run: () => act.tour(0) }] : []),
     { group: 'Actions', label: s.theme === 'Dark' ? 'Use the light theme' : 'Use the dark theme', run: () => act.look((u) => { u.theme = s.theme === 'Dark' ? 'Light' : 'Dark' }) },
   ]
   const side = (
     <Sidebar
       at={r} agents={s.agents.length} inbox={inboxItems(s).length} me={s.me.name} role={s.me.role} onGo={(x) => { setDrawer(false); go(x) }} onNew={() => { setDrawer(false); act.newAgent() }}
       onViewAs={demo ? (v) => { demo!.viewAs(v); void act.refreshAll() } : undefined} onSignOut={act.signOut}
-      server={<ServerStatus paused={paused} engines={s.engines.data} admin={admin} onEngines={() => go('engines')} onPause={act.pauseAll} onResume={act.resumeAll} next={paused ? 'All agents are paused.' : live ? `${live.plan.name}. ${nextRun(s, live)}.` : 'No agent is on.'} />}
+      server={<ServerStatus paused={paused} engines={isOff(s, 'engines') ? null : s.engines.data} admin={admin} mayPause={!isOff(s, 'policies')} onEngines={() => go('engines')} onPause={act.pauseAll} onResume={act.resumeAll} next={paused ? 'All agents are paused.' : live ? `${live.plan.name}. ${nextRun(s, live)}.` : isOff(s, 'agents') ? null : 'No agent is on.'} />}
     />
   )
   return (
     <>
       <div className="flex h-dvh flex-col bg-chrome">
+        {demo && <p className="shrink-0 border-b border-line bg-layer2 px-3 py-1 text-center text-sm text-ink">Demo with sample data. Nothing is real or sent.</p>}
         <TitleBar tabs={s.tabs.map((t) => { const a = t.startsWith('agent-') ? agentOf(s, t.slice(6)) : undefined; return { id: t, label: label(s, t), status: a && statusOf(s, a) } })} at={tabOf(r) ?? r} title={title} side={s.side} onSide={act.toggleSide} onDrawer={() => setDrawer(true)} onGo={go} onClose={act.closeTab} onSearch={() => setFind(true)} />
         <div className="flex min-h-0 flex-1">
           <aside inert={!s.side} data-open={s.side || undefined} className="side shrink-0 overflow-hidden max-md:hidden"><div>{side}</div></aside>

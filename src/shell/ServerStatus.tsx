@@ -19,27 +19,29 @@ export function PauseAll({ paused, onPause, onResume }: { paused: Paused; onPaus
 }
 
 /** Where everything runs, and the emergency stop. */
-export function ServerStatus({ paused, engines, next, admin, onEngines, onPause, onResume }: { paused: Paused; engines: Engine[]; next: string; admin: boolean; onEngines: () => void; onPause: (why: string) => unknown; onResume: () => unknown }) {
-  const [ask, setAsk] = useState(false), up = engines.filter((e) => e.up).length
+/** `engines` and `next` are null when the server can't say yet, so nothing is claimed about them. */
+export function ServerStatus({ paused, engines, next, admin, mayPause = true, onEngines, onPause, onResume }: { paused: Paused; engines: Engine[] | null; next: string | null; admin: boolean; mayPause?: boolean; onEngines: () => void; onPause: (why: string) => unknown; onResume: () => unknown }) {
+  const [ask, setAsk] = useState(false), up = engines?.filter((e) => e.up).length
   return (
     <>
       <Popover
         side="top" title="Runs on your company's servers"
         trigger={
           <button type="button" data-tour="status" className="tap press flex h-8 w-full items-center gap-3 rounded-ctl px-3 text-muted hover:text-ink">
-            <span className="flex w-4 justify-center"><span aria-hidden className={cx('size-2 rounded-full', paused ? 'bg-light ring-1 ring-wait/70' : up ? 'bg-agent' : 'bg-stop')} /></span>
-            <span className="truncate">{paused ? 'All agents paused' : <><span className="font-mono text-sm">{up}/{engines.length}</span> engines · your servers</>}</span>
+            <span className="flex w-4 justify-center"><span aria-hidden className={cx('size-2 rounded-full', paused ? 'bg-light ring-1 ring-wait/70' : up ? 'bg-agent' : engines ? 'bg-stop' : 'bg-line2')} /></span>
+            <span className="truncate">{paused ? 'All agents paused' : !engines ? 'Engines not connected yet' : <><span className="font-mono text-sm">{up}/{engines.length}</span> engines · your servers</>}</span>
           </button>
         }
       >
         <dl className="grid gap-2 text-sm">
-          {engines.map((e) => <div key={e.name} className="flex justify-between gap-4"><dt className="text-muted">{e.model}</dt><dd>{e.up ? 'Ready' : 'Not answering'}</dd></div>)}
-          <div className="mt-1 border-t border-line pt-2"><dt className="text-muted">Next up</dt><dd>{next}</dd></div>
+          {engines?.map((e) => <div key={e.name} className="flex justify-between gap-4"><dt className="text-muted">{e.model}</dt><dd>{e.up ? 'Ready' : 'Not answering'}</dd></div>)}
+          {!engines && <div><dt className="text-muted">Engines</dt><dd>Not connected yet</dd></div>}
+          {next && <div className="mt-1 border-t border-line pt-2"><dt className="text-muted">Next up</dt><dd>{next}</dd></div>}
         </dl>
         {admin && (
           <div className="mt-3 flex gap-2">
             <PopoverClose render={<Button size="sm" onClick={onEngines} />}>Engines</PopoverClose>
-            <PopoverClose render={<Button size="sm" onClick={() => (paused ? onResume() : setAsk(true))} />}>{paused ? 'Resume all' : 'Pause all'}</PopoverClose>
+            {mayPause && <PopoverClose render={<Button size="sm" onClick={() => (paused ? onResume() : setAsk(true))} />}>{paused ? 'Resume all' : 'Pause all'}</PopoverClose>}
           </div>
         )}
       </Popover>

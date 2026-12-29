@@ -14,6 +14,7 @@ async function start(page: Page) {
   await button(page, 'Start').click()
   await button(page, 'Skip the tour').click()
   await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
+  await expect(page.getByText('Demo with sample data.')).toBeVisible()
   return wrong
 }
 const cause = (page: Page, trouble: string) => page.evaluate((t) => (globalThis as unknown as { lumenar: { cause: (t: string) => void } }).lumenar.cause(t), trouble)

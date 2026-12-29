@@ -18,9 +18,9 @@ addEventListener('unhandledrejection', (e) => report(e.reason))
 async function start() {
   if (__MOCK__) {
     const { handle, mock } = await import('./mock/server')
-    setTransport((r) => (__GATEWAY__ && /\/api\/inferstack\/(stats|ledger|health|models)/.test(r.url) ? fetch(r) : handle(r)))
+    setTransport((r) => (__GATEWAY__ && /\/inferstack\/(stats|ledger|health|models)/.test(r.url) ? fetch(r) : handle(r)))
     setDemo(mock)
-    // In the browser console: lumenar.cause('offline'), 'server_error', 'rate_limited', 'forbidden', 'slow', 'engine_down' or 'none'.
+    // In the browser console: lumenar.cause('offline'), 'server_error', 'rate_limited', 'forbidden', 'slow', 'engine_down', 'send_fails', 'not_built' or 'none'.
     Object.assign(globalThis, { lumenar: mock })
   }
   createRoot(document.getElementById('app')!).render(<Crash><QueryClientProvider client={client}><App /></QueryClientProvider></Crash>)

@@ -13,29 +13,14 @@ export interface paths {
         };
         /**
          * Leave for the identity provider. A page navigation, not a fetch
-         * @description When the person comes back without a session, send them to `/?signin=failed` (the provider said no, or something
+         * @description `mock` signs in a test person without a real account. The app offers it only in development, and a live server refuses it.
+         *
+         *     When the person comes back without a session, send them to `/?signin=failed` (the provider said no, or something
          *     broke) or `/?signin=no_company` (the account is real, but no company here uses it). The sign-in page explains each.
          */
         get: operations["startSignIn"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send a sign-in link. Answers the same whether or not the address is known */
-        post: operations["emailSignIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1663,7 +1648,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                provider: "microsoft" | "google" | "okta";
+                provider: "microsoft" | "google" | "mock";
             };
             cookie?: never;
         };
@@ -1671,33 +1656,6 @@ export interface operations {
         responses: {
             /** @description To the provider */
             302: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            "4XX": components["responses"]["Error"];
-        };
-    };
-    emailSignIn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: email */
-                    email: string;
-                    return_to?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Sent */
-            204: {
                 headers: {
                     [name: string]: unknown;
                 };
