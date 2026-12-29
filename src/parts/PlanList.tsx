@@ -52,7 +52,7 @@ export function PlanList({ w, plan: p, guessed = [], open, gate, onOpen, onDrop,
     onOpen ? <PlanChip k={k} text={text} state={!text ? 'choose' : guessed.includes(guess) ? 'guess' : 'said'} open={open === k} onOpen={onOpen} />
       : <strong className="font-medium">{text ?? 'You choose'}</strong>
   const steps: (() => ReactNode)[] = [
-    () => <Step key="when" label="When it runs">{days && <span>Every</span>}{chip('schedule', days, 'days')}<span>at</span>{chip('schedule', p.schedule.time, 'time')}</Step>,
+    () => <Step key="when" label="When it runs">{days && <span>Every</span>}{chip('schedule', days)}<span>at</span>{chip('schedule', p.schedule.time, 'time')}</Step>,
     () => (
       <Step key="read" label="What it reads" note={<>{s && heldText(s) && <p><DarkBar /> {heldText(s)}{s.rule && ` by the ${s.rule.toLowerCase()} rule`}. The AI never gets it.</p>}{sourceNote}</>}>
         <span>Read</span>{chip('source_id', s?.name ?? null)}

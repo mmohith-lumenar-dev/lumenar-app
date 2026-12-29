@@ -8,7 +8,7 @@ const practice = (kind: Place['practice'], at: string): Place => ({ to: 'draft-p
 export const TOUR: Stop[] = [
   { title: 'Say what should be done', text: "Type the job the way you'd ask a colleague, or tap a starting point and change the words. Nothing runs yet.", place: { to: 'home', at: 'composer' } },
   { title: 'Connect what it needs', text: 'This is a practice agent. You see which apps it needs, whose account it uses, and what it may do. Connect anything missing right here.', place: practice('connect', 'connect') },
-  { title: 'See it tested', text: 'It runs on your last three weeks and one odd case. You read the exact messages. Nothing is sent until you turn it on.', place: practice('test', 'tests') },
+  { title: 'See it tested', text: 'It runs as if on the last three days it was due, and asks about one odd case. You read the exact messages. Nothing is sent until you turn it on.', place: practice('test', 'tests') },
   { title: 'Give your yes', text: 'Agents ask here before they send anything. Read what is unusual first, then decide. After you send, you have 20 seconds to undo.', place: { to: 'approvals', at: 'detail', sel: 'single' }, small: { at: 'decision' } },
   { title: 'Find your way back', text: 'Docs explain every feature and take you to it. Press Ctrl and K to search for anything.', place: { to: 'home', at: 'guide' }, small: { text: 'Docs are in this menu. They explain every feature and take you to it. Tap the magnifying glass to search for anything.' } },
 ]

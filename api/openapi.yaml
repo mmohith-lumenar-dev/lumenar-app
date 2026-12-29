@@ -233,7 +233,10 @@ paths:
       tags: [drafts]
       operationId: createDraft
       summary: Describe a job in words, or open an agent to change or fix it
-      description: For a described job the backend asks a model to fill in the plan and leaves what it can't tell empty. It never guesses a recipient.
+      description: |
+        For a described job the backend asks a model to fill in the plan and leaves what it can't tell empty. It never guesses a recipient.
+        The answer can take a minute or more. When it fails, no draft is kept: the app still has the person's words and offers to try again.
+        422 `not_understood`, 409 `consent_required`, 409 `too_many` unfinished drafts, 429 `budget`, 503 `unavailable`.
       x-inferstack: { route: 'POST /v1/chat/completions (X-Inferstack-Policy: balanced)', status: confirmed }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DraftCreate' } } } }
       responses: { '201': { $ref: '#/components/responses/Draft' }, '4XX': { $ref: '#/components/responses/Error' } }
@@ -247,7 +250,7 @@ paths:
     patch:
       tags: [drafts]
       operationId: updateDraft
-      summary: Change the plan. Any change throws away earlier test results
+      summary: Change the plan. A change to what the agent does throws away earlier test results. The name, the cost limit and `empty_case` don't
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PlanPatch' } } } }
       responses: { '200': { $ref: '#/components/responses/Draft' }, '4XX': { $ref: '#/components/responses/Error' } }
     delete:
@@ -260,7 +263,7 @@ paths:
     post:
       tags: [drafts]
       operationId: sayChange
-      summary: Change the plan in words. 422 when nothing in it could be understood
+      summary: Change the plan in words. 422 `not_understood` when nothing in it could be read as a change. Fails like creating a draft, 409 `busy` while an earlier change is still being read, and 409 `changed` when the draft was changed by hand meanwhile
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 2000 } } } } } }
       responses: { '200': { $ref: '#/components/responses/Draft' }, '4XX': { $ref: '#/components/responses/Error' } }
   /drafts/{id}/test:
@@ -268,7 +271,8 @@ paths:
     post:
       tags: [drafts]
       operationId: testDraft
-      summary: Run it on past data. The gate stays shut and nothing may leave
+      summary: Run it as if on the last days it was due. The gate stays shut and nothing may leave
+      description: Answers at once. Read the draft until `test.status` is no longer `running`. 409 `not_ready` with the first blocker, `paused`, `busy` or `consent_required`. 503 `unavailable` when it can't start.
       x-inferstack: { route: POST /v1/inferstack/tasks, status: confirmed }
       responses: { '202': { $ref: '#/components/responses/Draft' }, '4XX': { $ref: '#/components/responses/Error' } }
   /drafts/{id}/compare:
@@ -285,7 +289,7 @@ paths:
     post:
       tags: [drafts]
       operationId: publishDraft
-      summary: Turn it on, or switch to the new version. 409 unless this exact plan passed its test
+      summary: Turn it on, or switch to the new version. 409 `needs_test` unless this exact plan passed its test, `needs_answer` until `empty_case` is set, `not_ready` with the first blocker, and `too_many` agents
       x-inferstack: { route: 'POST /v1/inferstack/agents or PATCH /v1/inferstack/agents/{id}', status: confirmed }
       responses: { '200': { $ref: '#/components/responses/Agent' }, '4XX': { $ref: '#/components/responses/Error' } }
 
@@ -543,7 +547,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, rate_limited, budget_reached, engine_unavailable] }
+            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable] }
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }
@@ -731,7 +735,7 @@ components:
         status: { type: string, enum: ['on', paused, stopped] }
         version: { type: integer }
         plan: { $ref: '#/components/schemas/Plan' }
-        next_run_at: { type: [string, 'null'], format: date-time }
+        next_run_at: { type: [string, 'null'], format: date-time, description: Null whenever nothing would run. The app then promises no run }
         check: { $ref: '#/components/schemas/Check' }
         waiting_approval_id: { type: [string, 'null'] }
         standing_yes: { oneOf: [{ type: 'null' }, { type: object, required: [until], properties: { until: { type: string, format: date-time } } }] }
@@ -775,7 +779,7 @@ components:
         agent_id: { type: [string, 'null'] }
         reason: { type: string, enum: [new, change, fix] }
         plan: { $ref: '#/components/schemas/Plan' }
-        guessed: { type: array, items: { type: string }, description: Fields the model filled in without being told }
+        guessed: { type: array, items: { type: string }, description: "Fields filled in without being told: name, schedule (the days), time, source_id, write" }
         questions: { type: array, items: { type: string, enum: [schedule, source_id, recipients] }, description: What a person still has to answer }
         blockers: { type: array, items: { type: string }, description: "Why it can't be tested yet, one sentence each" }
         check: { $ref: '#/components/schemas/Check' }

@@ -76,7 +76,10 @@ export const accountsFor = (w: World, app: string) => w.connections.filter((c) =
 export type Need = { app: string; tools: string[]; why: string }
 export function needs(w: Pick<World, 'sources'>, p: Pick<Plan, 'source_id' | 'sends'>): Need[] {
   const s = sourceOf(w, p.source_id)
-  return [...(s ? [{ app: s.app_id, tools: [s.read_tool], why: `To read ${s.name === 'HubSpot' ? 'your leads' : `the ${s.name}`}` }] : []), ...(p.sends ? [{ app: 'mail', tools: ['Send email'], why: 'To send it' }] : [])]
+  const read = s && { app: s.app_id, tools: [s.read_tool], why: `To read ${s.name === 'HubSpot' ? 'your leads' : `the ${s.name}`}` }, send = p.sends && { app: 'mail', tools: ['Send email'], why: 'To send it' }
+  // One account can do both, and then it is asked for once.
+  if (read && send && read.app === send.app) return [{ app: read.app, tools: [...new Set([...read.tools, ...send.tools])], why: `${read.why} and to send it` }]
+  return [read, send].filter((x) => !!x)
 }
 /** Tools the agent can really use right now. The account, the approval and the company rules can only take away. */
 export function granted(w: World, u: Use): string[] {

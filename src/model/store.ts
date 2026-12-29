@@ -11,13 +11,14 @@ import { GUIDE, type Place, TOUR } from './guide'
 import { go, open, pathOf, route, search } from './nav'
 import { PRACTICE, practiceDraft, practiceWorld } from './practice'
 import { type Use, accountsFor, appOf, connOf, isAdmin, isMessage, mayConnect, mayManage, needs, toText, verbs } from './rules'
+import { ZONE } from './schedule'
 
 export { go, isAdmin }
 type S = Schemas
 export type Theme = 'Light' | 'Dark' | 'System'
 export type Provider = 'microsoft' | 'google' | 'mock'
 export type Question = 'schedule' | 'source_id' | 'recipients' | 'write'
-type Bench = { stage: 'connect' | 'plan' | 'test'; open: Question | null; advanced: boolean; app?: string }
+type Bench = { stage: 'connect' | 'plan' | 'test'; open: Question | null; advanced: boolean; app?: string; /** Why the server said no to the last thing asked of it. Gone with the next change. */ problem?: string | null }
 export type Ui = {
   theme: Theme; side: boolean; tabs: string[]; agentTab: Record<string, string>
   sel: string | null; decided: boolean; justOn: string | null; bench: Record<string, Bench>
@@ -28,6 +29,8 @@ export type Ui = {
   live: Record<string, { agent: string; status: S['RunStatus']; text: string }>
   /** A message someone is rewriting before they send it, by approval. Kept while the page is open, so looking at another row loses nothing. */
   edits: Record<string, string>
+  /** The job someone is describing on Home. Reading it can take a minute, so it is kept here while they look at other pages, and when it fails. */
+  job: { text: string; busy: boolean; problem: { text: string; again: boolean } | null }
   /** The two questions were answered, but the server couldn't keep the answers. Without this they would be asked for ever. */
   welcomed: boolean
 }
@@ -41,7 +44,7 @@ export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
 const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, welcomed: false }
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, welcomed: false }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -158,7 +161,7 @@ async function rules(body: S['WorkspacePatch'], ...touches: Topic[]) {
   const key = Q.workspace.queryKey, was = client.getQueryData(key)
   await client.cancelQueries({ queryKey: key })
   client.setQueryData(key, (w: S['Workspace'] | undefined) => w && ({ ...w, ...body, policies: { ...w.policies, ...body.policies }, setup: w.setup.map((x) => (body.setup_done?.includes(x.id) ? { ...x, status: 'done' as const } : x)) }))
-  try { client.setQueryData(key, await ok(api.PATCH('/workspace', { body }))); void refresh('agents', 'approvals', 'audit', ...touches) } catch (e) { client.setQueryData(key, was); notice(words(e)) }
+  try { client.setQueryData(key, await ok(api.PATCH('/workspace', { body }))); void refresh('agents', 'approvals', 'audit', ...touches) } catch (e) { client.setQueryData(key, was); notice(notBuilt(e) ? "That can't be changed here yet. Nothing changed." : words(e)) }
 }
 
 /* ---------- drafts ---------- */
@@ -172,16 +175,29 @@ function inOrder<T>(id: string, work: () => Promise<T>): Promise<T> {
 const bench = (id: string, x: Partial<Bench>) => setUi((u) => { const d = draftOf(get(), id); u.bench[id] = { ...(u.bench[id] ?? (d ? benchOf(u, d) : { stage: 'plan', open: null, advanced: false })), ...x } })
 async function edit(id: string, body: S['PlanPatch']): Promise<S['Draft'] | null> {
   if (id === PRACTICE) { setUi((u) => { const { guessed: _, ...plan } = body; if (u.practice) { Object.assign(u.practice.draft.plan, plan); u.practice.draft.questions = []; u.practice.draft.blockers = [] } }); return ui.practice?.draft ?? null }
+  if (ui.bench[id]?.problem) bench(id, { problem: null })
   const d = await call(() => inOrder(id, () => ok(api.PATCH('/drafts/{id}', { ...byId(id), body }))))
   if (d) put(Q.drafts.queryKey, d)
   return d
 }
+/** Asks for something about a draft. A refusal stays on its page, because it says what to do first. */
+async function onDraft<T>(id: string, work: () => Promise<T>, ...touches: Topic[]): Promise<T | null> {
+  bench(id, { problem: null })
+  try {
+    const out = await work()
+    void refresh(...touches, 'audit')
+    return out
+  } catch (e) {
+    await refresh('drafts')
+    if (draftOf(get(), id)) bench(id, { problem: words(e) })
+    if (route() !== 'draft-' + id) notice(words(e))
+    return null
+  }
+}
+const began = (d: S['Draft'], x: Partial<Bench>) => { put(Q.drafts.queryKey, d); setUi((u) => { u.bench[d.id] = { stage: 'plan', open: d.questions[0] ?? null, advanced: false, ...x } }) }
 async function openDraft(body: S['DraftCreate'], x: Partial<Bench>) {
   const d = await call(() => ok(api.POST('/drafts', { body })))
-  if (!d) return
-  put(Q.drafts.queryKey, d)
-  setUi((u) => { u.bench[d.id] = { stage: 'plan', open: d.questions[0] ?? null, advanced: false, ...x } })
-  go('draft-' + d.id)
+  if (d) { began(d, x); go('draft-' + d.id) }
 }
 const newUses = (d: S['Draft'], u: Use) => [...d.plan.uses.filter((x) => x.app_id !== u.app_id), u]
 
@@ -237,11 +253,36 @@ export const act = {
   toggleSide: () => setUi((u) => { u.side = !u.side }),
 
   /* drafts */
-  describe: (text: string) => openDraft({ request: text.trim() }, { stage: 'connect' }),
+  typeJob: (text: string) => setUi((u) => { u.job.text = text; u.job.problem = null }),
+  /** A model reads the sentence, which takes a while. Whoever stays goes to the draft; whoever left is told where it is. */
+  async describe(text: string) {
+    const request = text.trim(), from = route()
+    if (!request || ui.job.busy) return
+    setUi((u) => { u.job = { text, busy: true, problem: null } })
+    try {
+      let d = await ok(api.POST('/drafts', { body: { request } }))
+      // "At 9" means 9 where this person is, and only the browser knows where that is. If it can't be saved, the plan says which zone it uses.
+      const { schedule } = d.plan
+      if (schedule.timezone !== ZONE) d = await ok(api.PATCH('/drafts/{id}', { ...byId(d.id), body: { schedule: { ...schedule, timezone: ZONE }, guessed: d.guessed } })).catch(() => d)
+      // Signed out in the meantime: nothing of it belongs on this page any more.
+      if (!ui.job.busy) return
+      began(d, { stage: 'connect' })
+      void refresh('audit')
+      setUi((u) => { u.job = { text: '', busy: false, problem: null } })
+      if (route() === from) go('draft-' + d.id); else notice(`${d.plan.name} is ready to check. It's under Agents.`)
+    } catch (e) {
+      if (!ui.job.busy) return
+      const again = e instanceof ApiError && (!e.status || e.status >= 500)
+      setUi((u) => { u.job.busy = false; u.job.problem = { text: words(e), again } })
+      if (route() !== 'home') notice(`${words(e)} Your words are still on the New agent page.`)
+    }
+  },
   change: (agent: string, advanced = false, stage: 'connect' | 'plan' = 'plan') => openDraft({ agent_id: agent, reason: 'change' }, { stage, advanced }),
   async fix(agent: string) {
     const lost = agentOf(get(), agent)?.stopped?.connection_id
     if (lost && connOf(get(), lost)) return act.reconnect(lost)
+    // Nothing in its steps is wrong, so there is nothing to change or test.
+    if (agentOf(get(), agent)?.stopped?.code === 'budget_reached') { act.agentTab(agent, 'settings'); return go('agent-' + agent) }
     await openDraft({ agent_id: agent, reason: 'fix' }, {})
   },
   ask: (id: string, q: Question | null) => bench(id, { open: q }),
@@ -250,36 +291,36 @@ export const act = {
     if (d) bench(id, { open: d.questions[0] ?? null, stage: 'plan' })
   },
   async dropExtra(id: string, x: string) { const d = draftOf(get(), id); if (d) await edit(id, { recipients: { ...d.plan.recipients, extra: d.plan.recipients.extra.filter((y) => y !== x) } }) },
-  /** False when nothing in the sentence could be understood. */
-  async sayChange(id: string, text: string): Promise<boolean> {
+  /** Null when the plan was changed, or else why not. */
+  async sayChange(id: string, text: string): Promise<string | null> {
     const before = draftOf(get(), id)
-    if (id === PRACTICE || !before) return true
+    if (id === PRACTICE || !before) return null
     try {
       const d = await inOrder(id, () => ok(api.POST('/drafts/{id}/say', { ...byId(id), body: { text } })))
       put(Q.drafts.queryKey, d)
-      bench(id, { open: d.questions[0] ?? null, stage: 'plan' })
+      bench(id, { open: d.questions[0] ?? null, stage: 'plan', problem: null })
       const { name, schedule, recipients } = before.plan
       notice('Changed the plan.', () => void edit(id, { name, schedule, recipients }))
-      return true
+      return null
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'not_understood') return false
-      notice(words(e))
-      return true
+      if (route() !== 'draft-' + id) notice(words(e))
+      return words(e)
     }
   },
   async rename(id: string, name: string) { const d = draftOf(get(), id); if (d && name.trim() && name.trim() !== d.plan.name) await edit(id, { name: name.trim() }) },
   advanced: (id: string, on: boolean) => bench(id, { advanced: on }),
   edit,
-  stage: (id: string, to: 'connect' | 'plan') => { bench(id, { stage: to, open: to === 'plan' ? (draftOf(get(), id)?.questions[0] ?? null) : null }); setUi((u) => { u.connected = null }) },
+  stage: (id: string, to: 'connect' | 'plan') => { bench(id, { problem: null, stage: to, open: to === 'plan' ? (draftOf(get(), id)?.questions[0] ?? null) : null }); setUi((u) => { u.connected = null }) },
   async test(id: string) {
     if (id === PRACTICE) return visit({ to: 'draft-practice', at: 'tests', practice: 'test' })
-    const d = await call(() => inOrder(id, () => ok(api.POST('/drafts/{id}/test', byId(id)))))
+    const d = await onDraft(id, () => inOrder(id, () => ok(api.POST('/drafts/{id}/test', byId(id)))))
     if (d) { put(Q.drafts.queryKey, d); bench(id, { stage: 'test', open: null }) }
   },
   async turnOn(id: string) {
     if (id === PRACTICE) return notice('This is a practice agent, so nothing is turned on.')
-    const was = draftOf(get(), id), a = await onAgent(() => ok(api.POST('/drafts/{id}/publish', byId(id))), 'versions', 'runs', 'approvals')
+    const was = draftOf(get(), id), a = await onDraft(id, () => ok(api.POST('/drafts/{id}/publish', byId(id))), 'versions', 'runs', 'approvals')
     if (!a) return
+    put(Q.agents.queryKey, a)
     setUi((u) => { u.justOn = a.id; u.agentTab[a.id] = 'runs'; delete u.bench[id]; u.tabs = [...new Set(u.tabs.map((t) => (t === 'draft-' + id ? 'agent-' + a.id : t)))] })
     go('agent-' + a.id, true)
     drop(Q.drafts.queryKey, id)
@@ -365,7 +406,8 @@ export const act = {
     if (x.draft === PRACTICE) return notice('This is a practice agent, so nothing is connected.')
     const s = get(), app = appOf(s, x.app)
     if (!app || (!x.conn && !mayConnect(s, app, x.owner))) return notice('Only an admin can connect that. You can ask from here.')
-    const r = await call(() => ok(api.POST('/connections', { body: { app_id: x.app, owner: x.owner, tools: x.tools, connection_id: x.conn, draft_id: x.draft, return_to: pathOf(route()) } })))
+    const r = await call(() => ok(api.POST('/connections', { body: { app_id: x.app, owner: x.owner, tools: x.tools, connection_id: x.conn, draft_id: x.draft, return_to: pathOf(route()) } }))
+      .catch((e) => { throw notBuilt(e) ? new ApiError(e.status, `Connecting ${app.name} from this page isn't possible yet. Nothing changed.`) : e }))
     if (!r) return
     if (r.redirect_url) open(r.redirect_url)
     else await refresh('connections', 'drafts', 'agents', 'requests')

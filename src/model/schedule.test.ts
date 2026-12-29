@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { readHints } from './hints'
 import { SOURCES, TEAMS } from './samples'
-import { WEEKDAYS, nextRunAt, readDays, readTime, runDates, when } from './schedule'
+import { WEEKDAYS, nextRunAt, readDays, readTime, runDates, when, zoneName } from './schedule'
 
 const at = (days: typeof WEEKDAYS, time: string, timezone = 'Europe/London') => ({ days, time, timezone })
 const read = (t: string) => readHints(t, { sources: SOURCES, teams: TEAMS })
@@ -43,4 +43,7 @@ test('a request is matched to the company\'s own data and teams, and gaps stay g
   const d = read('email me something')
   expect([d.schedule.days, d.source_id, d.recipients.team_id]).toEqual([[], null, 't-me'])
   expect(read('Every Monday, email the sales team').source_id).toBeNull()
+})
+test('zones go to the server by the name they have today', () => {
+  expect(['Asia/Calcutta', 'Europe/Kiev', 'Europe/London', 'UTC'].map(zoneName)).toEqual(['Asia/Kolkata', 'Europe/Kyiv', 'Europe/London', 'UTC'])
 })

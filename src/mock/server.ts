@@ -361,7 +361,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
       const { guessed, ...h } = readHints(body.request, world()), s = sourceOf(world(), h.source_id), d = h.schedule.days
       const lead = !d.length ? 'Weekly' : d.length >= 5 ? 'Daily' : d.length > 1 ? 'Regular' : ({ mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' })[d[0]]
       const plan: Plan = { ...h, name: freshName(`${lead} ${(s?.name ?? 'numbers').replace(/ (sheet|\(?\d{4}\)?)/g, '').toLowerCase()} brief`), only_if: null, instructions: null, routing: db.workspace.routing[0], engine: null, budget_usd: null, empty_case: null, cases: [], uses: [], customised_by: {} }
-      db.drafts.push({ ...base, request: body.request, agent_id: null, reason: 'new', plan, guessed })
+      db.drafts.push({ ...base, request: body.request, agent_id: null, reason: 'new', plan, guessed: ['name', ...guessed] })
     } else {
       const a = mayEdit(agentById(body.agent_id)), had = db.drafts.find((x) => x.agent_id === a.id && x.reason === body.reason && x.owner === db.me.id)
       if (had) return draftView(had)

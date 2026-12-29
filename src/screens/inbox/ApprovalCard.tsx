@@ -1,7 +1,7 @@
 import { ShieldAlert, Smartphone } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
-import { since } from '../../model/format'
+import { since, moment } from '../../model/format'
 import { type World, audience, canEdit, headcount, isMessage, sendLabel, toText, verbs } from '../../model/rules'
 import { DecisionBar, UnusualFacts } from '../../parts/Decide'
 import { MessagePreview, WordDiff } from '../../parts/Message'
@@ -28,7 +28,7 @@ export type ApprovalActions = {
   onSend: (always?: boolean) => unknown; /** False when the server refused it, so the rewrite is kept. */ onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
   onSaw?: () => void; onPhone?: () => void; onRule: () => void
 }
-type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; timeout: { remind: string; backup: string; expire: string } }
+type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; /** Only what the server really does while nobody answers. */ timeout: { remind?: string; backup?: string } }
 
 /** Unusual facts, exact recipients, the message, the evidence. Then the decision, with no answer highlighted. */
 export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedOut, admin, canAlways, timeout, ...on }: P) {
@@ -86,7 +86,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
             <Button className="mt-2" onClick={() => on.onSend(true)}>Send, and allow for 30 days</Button>
           </Fold>
         )}
-        <Fold title="What happens if nobody answers?"><p className="text-muted">After {timeout.remind} there's a reminder, then it goes to {timeout.backup}. Still nothing after {timeout.expire}: it's cancelled, and nothing is {v.sent}.</p></Fold>
+        <Fold title="What happens if nobody answers?"><p className="text-muted">{timeout.remind && `After ${timeout.remind} there's a reminder. `}{timeout.backup && `Then it goes to ${timeout.backup}. `}Without an answer by {moment(p.expires_at)}, it's cancelled and nothing is {v.sent}.</p></Fold>
         {on.onPhone && <button type="button" onClick={on.onPhone} className="tap flex min-h-7 items-center gap-2 rounded-in text-sm text-muted transition-colors duration-120 hover:text-ink"><span className="flex w-2.5 justify-center"><Smartphone size={14} className="shrink-0" aria-hidden /></span>See it on a phone</button>}
       </div>
     </CardFrame>

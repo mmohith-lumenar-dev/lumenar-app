@@ -1,7 +1,6 @@
 import type { Schemas } from '../api/client'
 import { date, moment, since } from '../model/format'
 import { type Plan, appOf, isAdmin, needs, verbs } from '../model/rules'
-import { runDates } from '../model/schedule'
 import type { State } from '../model/store'
 
 type Agent = Schemas['Agent']
@@ -13,8 +12,9 @@ export function statusOf(s: Pick<State, 'workspace' | 'live'>, a: Agent): Status
   if (s.workspace.paused || a.status === 'paused') return 'paused'
   return Object.values(s.live).some((l) => l.agent === a.id) ? 'working' : a.waiting_approval_id ? 'waiting' : 'live'
 }
+/** Only the server knows when it runs next. The schedule alone is no promise. */
 export const nextRun = (s: Pick<State, 'workspace'>, a: Agent) =>
-  s.workspace.paused ? 'Paused by an admin' : a.status === 'paused' ? 'No runs until you resume it' : a.next_run_at ? `Next run ${moment(a.next_run_at)}` : `Next run ${runDates(a.plan.schedule, 1, 1)[0] ?? 'not planned'}`
+  s.workspace.paused ? 'Paused by an admin' : a.status === 'paused' ? 'No runs until you resume it' : a.next_run_at ? `Next run ${moment(a.next_run_at)}` : 'No run is planned'
 
 /** Everything that needs a person, most urgent first. */
 export type InboxItem = { key: string; kind: 'yes' | 'stopped' | 'request'; title: string; agent: string; why?: string; wait?: string }
