@@ -84,3 +84,24 @@ test('every page opens, and each missing part says so', async ({ page }) => {
   }
   expect(wrong).toEqual([])
 })
+
+test('engines: partly up, one down, none up and no answer each say so', async ({ page }) => {
+  const engine = (up: number, of: number, model: string) => ({ up: up > 0, model, tier: 'cheap', replicas: of, healthy_replicas: up })
+  const health = (small: number, large: number) => { const engines = { small: engine(small, 2, 'Small model'), large: engine(large, 1, 'Large model') }, all = small > 0 && large > 0; return { status: all ? 200 : 503, json: { status: all ? 'ok' : 'degraded', engines } } }
+  let now: object = health(1, 1)
+  await page.route('**/api/app/inferstack/health', (r) => r.fulfill(now))
+  await page.route('**/api/app/inferstack/models', (r) => r.fulfill({ json: { data: [] } }))
+  await start(page)
+  await visit(page, '/engines')
+  const main = page.getByRole('main'), again = async (x: object) => { now = x; await page.reload(); await expect(main.getByRole('heading', { name: 'Engines', exact: true }).first()).toBeVisible() }
+  await expect(main.getByText('Partly up')).toBeVisible()
+  await expect(main.getByText(/1 of 2 copies answer/)).toBeVisible()
+  await again(health(2, 0))
+  await expect(main.getByText("Large model isn't answering")).toBeVisible()
+  await expect(main.getByText('Ready', { exact: true })).toBeVisible()
+  await again(health(0, 0))
+  await expect(main.getByText('No engine is answering')).toBeVisible()
+  await again({ status: 502, body: 'Bad gateway' })
+  await expect(main.getByText("The engines can't be reached")).toBeVisible()
+  await expect(main.getByText(/No engine is set up/)).toHaveCount(0)
+})

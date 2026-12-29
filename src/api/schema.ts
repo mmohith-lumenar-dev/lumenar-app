@@ -1498,7 +1498,7 @@ export interface components {
             id: string;
             name: string;
             /**
-             * @description Start and last four characters. Enough to recognise it, useless to call with
+             * @description The start of the key, and its last four characters if the server knows them. Enough to recognise it, useless to call with
              * @example sk-lmn-…4f2a
              */
             hint: string;
@@ -1554,6 +1554,10 @@ export interface components {
                     up?: boolean;
                     model?: string;
                     tier?: string;
+                    /** @description On how many machines it runs */
+                    replicas?: number;
+                    /** @description How many of those answer */
+                    healthy_replicas?: number;
                     error?: string | null;
                 };
             };
@@ -2944,6 +2948,15 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayHealth"];
+                };
+            };
+            /** @description At least one engine is down. The same full list, so the page can say which. Keep the 503 and the list, also without `url` */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

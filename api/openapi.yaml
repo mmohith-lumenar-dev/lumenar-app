@@ -8,7 +8,7 @@ info:
     `sk-lmn` key and forwards model work to the Inferstack gateway.
 
     `x-inferstack` on an operation names the gateway route behind it. `confirmed` means the route and its fields were
-    seen in use by the Lumenar Console. `proposed` means nobody has confirmed it yet. Operations without the mark
+    seen in use by the Lumenar Console, or answered by a gateway on a developer's machine. `proposed` means nobody has confirmed it yet. Operations without the mark
     are product routes the backend team builds.
 
     Only signing in and `GET /me` are needed for the app to open. A route that isn't built yet answers 404 or 501, and the
@@ -484,7 +484,7 @@ paths:
       summary: Which engines answer. Members may read it, so the app can explain a wait
       description: Leave out each engine's `url`, and for members also `error`. The app doesn't read the first and shows the second to admins only; both can hold addresses inside your network.
       x-inferstack: { route: GET /health, status: confirmed }
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GatewayHealth' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GatewayHealth' } } } }, '503': { description: 'At least one engine is down. The same full list, so the page can say which. Keep the 503 and the list, also without `url`', content: { application/json: { schema: { $ref: '#/components/schemas/GatewayHealth' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /inferstack/models:
     get:
       tags: [platform]
@@ -497,13 +497,13 @@ paths:
       tags: [platform]
       operationId: listKeys
       summary: API keys that still work, never their secrets. Admins only
-      x-inferstack: { status: proposed }
+      x-inferstack: { route: GET /v1/keys, status: confirmed }
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ApiKey' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
       tags: [platform]
       operationId: createKey
       summary: Make a key. The page shows the secret once and does not keep it. Admins only
-      x-inferstack: { status: proposed }
+      x-inferstack: { route: POST /v1/keys, status: confirmed }
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 80 } } } } } }
       responses: { '201': { description: Created, content: { application/json: { schema: { type: object, required: [key, secret], properties: { key: { $ref: '#/components/schemas/ApiKey' }, secret: { type: string } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /inferstack/keys/{id}:
@@ -512,7 +512,7 @@ paths:
       tags: [platform]
       operationId: revokeKey
       summary: Stop a key working and take it off the list. Admins only
-      x-inferstack: { status: proposed }
+      x-inferstack: { route: 'DELETE /v1/keys/{id}', status: confirmed }
       responses: { '204': { description: Revoked }, '4XX': { $ref: '#/components/responses/Error' } }
 
 components:
@@ -978,7 +978,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        hint: { type: string, examples: [sk-lmn-…4f2a], description: 'Start and last four characters. Enough to recognise it, useless to call with' }
+        hint: { type: string, examples: [sk-lmn-…4f2a], description: 'The start of the key, and its last four characters if the server knows them. Enough to recognise it, useless to call with' }
         created_at: { type: string, format: date-time }
         last_used_at: { type: [string, 'null'], format: date-time }
 
@@ -1015,7 +1015,7 @@ components:
         status: { type: string, examples: [ok] }
         version: { type: string }
         uptime_s: { type: number }
-        engines: { type: object, additionalProperties: { type: object, properties: { up: { type: boolean }, model: { type: string }, tier: { type: string }, error: { type: [string, 'null'] } } } }
+        engines: { type: object, additionalProperties: { type: object, properties: { up: { type: boolean }, model: { type: string }, tier: { type: string }, replicas: { type: integer, description: On how many machines it runs }, healthy_replicas: { type: integer, description: How many of those answer }, error: { type: [string, 'null'] } } } }
     GatewayModels:
       type: object
       required: [data]

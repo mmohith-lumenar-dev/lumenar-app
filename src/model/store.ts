@@ -58,7 +58,8 @@ const ALL = ['workspace', 'agents', 'drafts', 'approvals', 'decided', 'people', 
 type Name = (typeof ALL)[number]
 /** The first version has no templates, so it doesn't ask for them. */
 const NAMES = ALL.filter((n) => __LATER__ || n !== 'templates')
-const NO_ENGINES: Engines = { status: 'ok', version: '', uptime_s: 0, policy: null, data: [] }
+/** Nothing is known: the list didn't load. Not the same as a list without engines. */
+const NO_ENGINES: Engines = { status: 'unknown', version: '', uptime_s: 0, policy: null, data: [] }
 /** Holds the frame together until the server has company rules. Asks before everything, and no page shows it as the company's own (`isOff`). */
 const NO_RULES: S['Workspace'] = {
   policies: { send: 'ask', share_outside: 'ask', delete: 'ask', spend: 'ask', standing_yes: false, members_advanced: false, personal_accounts: false, remind_after_hours: 1, cancel_after_hours: 1, backup_approver_id: null },
