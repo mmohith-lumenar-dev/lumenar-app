@@ -10,6 +10,7 @@ import { type State, act, agentOf, approvalOf, go, isAdmin, notSentWords, useSto
 import { lookTools } from '../../parts/AddDialog'
 import { useConnector } from '../../parts/Connector'
 import { DataSeenDialog } from '../../parts/DataSeen'
+import { DecisionBar } from '../../parts/Decide'
 import { GateLine } from '../../parts/Gate'
 import { MessagePreview } from '../../parts/Message'
 import { gateOfApproval, inboxItems } from '../../parts/status'
@@ -40,7 +41,8 @@ function AskCard({ s, q, app }: { s: State; q: Schemas['AdminRequest']; app: Sch
 }
 /** A request can be for an app we know, or for a link the server has to read first. */
 function Ask({ s, q }: { s: State; q: Schemas['AdminRequest'] }) {
-  const known = appOf(s, q.app_id ?? ''), look = useQuery({ queryKey: ['inspect', q.url], queryFn: () => act.inspect(q.url!), enabled: !known && !!q.url, retry: false }), app = known ?? look.data
+  const known = appOf(s, q.app_id ?? ''), notYet = !__LATER__ && (known ? known.kind !== 'app' : !!q.url), look = useQuery({ queryKey: ['inspect', q.url], queryFn: () => act.inspect(q.url!), enabled: !known && !!q.url && !notYet, retry: false }), app = known ?? look.data
+  if (notYet) return <CardFrame agent="Connections" title={`${q.by.name} asks for ${q.title}`} bar={<DecisionBar status="You can only decline this for now."><Button size="lg" onClick={() => act.answerRequest(q.id, 'declined')}>Decline</Button></DecisionBar>}><p>Plugins and MCP servers can't be added yet.</p></CardFrame>
   return app ? <AskCard s={s} q={q} app={app} /> : look.error ? <Failed error={look.error} retry={() => void look.refetch()} /> : q.url ? <Loading /> : <Empty icon={FileQuestion} title="This app isn't there any more" />
 }
 function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas['Source']) => void }) {

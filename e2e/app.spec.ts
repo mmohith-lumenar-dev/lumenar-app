@@ -84,7 +84,12 @@ test('what comes later is not offered yet', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Templates' })).toHaveCount(0)
   await visit(page, '/connections')
   await expect(page.getByRole('heading', { name: 'Apps', exact: true })).toBeVisible()
-  await expect(page.getByText(/MCP server/)).toHaveCount(0)
+  // Nothing new can be added, but what is already approved can still be taken away.
+  await expect(button(page, 'Add an MCP server')).toHaveCount(0)
+  await expect(button(page, 'Add a plugin')).toHaveCount(0)
+  await button(page, 'More for Order system').click()
+  await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await visit(page, '/policies')
   await expect(page.getByText('Business users can open Advanced').first()).toBeVisible()
   await expect(page.getByText('Approvers may stop the questions')).toHaveCount(0)

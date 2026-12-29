@@ -51,12 +51,13 @@ export function Connections() {
   const mine = s.connections.filter((c) => c.owner), affected = s.agents.filter((a) => a.plan.uses.some((u) => mine.some((c) => c.id === u.connection_id))).map((a) => a.plan.name)
   return <>
     <Section title="Apps"><List>{ok('app').map(row)}</List></Section>
-    {__LATER__ && <><Section title="Plugins" aside={<Button size="sm" icon={Plus} onClick={() => link.add('plugin')}>Add a plugin</Button>}><p className="-mt-2 text-sm text-muted">Small add-ons that give an agent one more skill.</p><List>{ok('plugin').map(row)}</List></Section>
-    <Section title="MCP servers" aside={<Button size="sm" icon={Plus} onClick={() => link.add('mcp')}>Add an MCP server</Button>}>
+    {/* Adding these comes later. Anything already approved stays here, so it can always be taken away. */}
+    {(__LATER__ || ok('plugin').length > 0) && <Section title="Plugins" aside={__LATER__ && <Button size="sm" icon={Plus} onClick={() => link.add('plugin')}>Add a plugin</Button>}><p className="-mt-2 text-sm text-muted">Small add-ons that give an agent one more skill.</p><List>{ok('plugin').map(row)}</List></Section>}
+    {(__LATER__ || ok('mcp').length > 0) && <Section title="MCP servers" aside={__LATER__ && <Button size="sm" icon={Plus} onClick={() => link.add('mcp')}>Add an MCP server</Button>}>
       <p className="-mt-2 text-sm text-muted">Links to another system's tools. Nobody can use one until you approve it.</p>
       {links.length > 0 && <p>{links.length} request{links.length > 1 ? 's are' : ' is'} waiting for you in <button type="button" className="underline underline-offset-3" onClick={() => go('approvals')}>Approvals</button>.</p>}
       <List>{ok('mcp').map(row)}</List>
-    </Section></>}
+    </Section>}
     <Section title="Personal accounts">
       <List><SettingRow title="People can connect their own accounts" hint={`Only their own agents can use them. ${mine.length ? `${mine.length} connected now.` : 'Nobody has connected one yet.'}`}>
         <Switch label="People can connect their own accounts" on={s.workspace.policies.personal_accounts} onChange={(on) => (!on && affected.length ? setOff({ title: 'Stop personal accounts?', action: 'Stop them', agents: affected, run: () => act.personalAccounts(false) }) : void act.personalAccounts(on))} />
