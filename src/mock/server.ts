@@ -5,7 +5,7 @@ import { PREFIX, type Schemas } from '../api/client'
 import { readHints } from '../model/hints'
 import { badVars, heldColumns, ifNow, ifText, openQuestions, planChanges } from '../model/plan'
 import {
-  type Check, type Plan, type Recipients, type World, accessState, appOf, checkPeople, clampTools, connOf, headcount, isMessage, mayConnect, mayManage, missing, needs,
+  type Check, type Plan, type Recipients, type World, accessState, appOf, canEdit, checkPeople, clampTools, connOf, headcount, isMessage, mayConnect, mayManage, missing, needs,
   offered, settleUses, sourceOf, teamOf, toText,
 } from '../model/rules'
 import { PAST } from '../model/samples'
@@ -443,7 +443,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     if (a && !['owner', 'approver'].includes(roleOn(a)) && db.me.role !== 'admin') refuse(403, 'forbidden', `You can't answer for ${a.plan.name}.`)
     if (x.pending && x.items) flush(x)
     if (x.status !== 'waiting') refuse(409, 'already_decided', x.status === 'expired' ? 'Too late: this question has expired. Nothing was sent.' : `${x.decided_by?.name ?? 'Someone'} already answered this.`)
-    if (body.body !== undefined && !isMessage(x.recipients)) refuse(422, 'invalid', 'Only a message can be edited.')
+    if (body.body !== undefined && !canEdit(x)) refuse(422, 'invalid', "This can't be edited.")
     if (body.revision !== x.revision && !x.items) refuse(409, 'already_decided', 'This changed while you were reading it. Check it again.')
     const items = x.items ? stillWaiting(x, one) : null
     if (items && !items.length) refuse(409, 'already_decided', 'Someone already answered this.')

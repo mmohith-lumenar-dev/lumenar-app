@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Schemas } from '../../api/client'
-import { type World, isMessage, sendLabel, toText, verbs } from '../../model/rules'
+import { type World, canEdit, isMessage, sendLabel, toText, verbs } from '../../model/rules'
 import { UnusualFacts } from '../../parts/Decide'
 import { Button, Dialog, Facts, Segmented, Textarea } from '../../ui'
 
@@ -10,7 +10,7 @@ export function PhonePreview({ w, p, agent, blocked, out, open, onClose, onSend,
   const buttons = out ? <p role="status" className="font-medium">{out}</p> : blocked ? <p className="text-stop">This can't be {v.sent}. {blocked}</p> : (
     <div className="grid gap-2">
       <Button size="lg" onClick={onSend}>{sendLabel(w, p.recipients)}</Button>
-      {message && <Button size="lg" onClick={() => { setTab('page'); setEdit(true) }}>Edit first</Button>}
+      {canEdit(p) && <Button size="lg" onClick={() => { setTab('page'); setEdit(true) }}>Edit first</Button>}
       <Button size="lg" onClick={onReject}>{v.no}</Button>
     </div>
   )

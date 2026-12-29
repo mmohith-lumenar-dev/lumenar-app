@@ -145,6 +145,15 @@ test('when someone else answered first, their answer is shown', async ({ page })
   await expect(page.getByText(/^Not done\. Priya Nair.*Reason: We should hear them out$/)).toBeVisible()
 })
 
+test('a message that can only go as it is offers no edit', async ({ page }) => {
+  await lists(page, [{ ...MEETING, question: 'Suggest new times?', recipients: { team_id: null, extra: ['ana@company.com'] }, body: 'Could we meet on Friday?', editable: false }], [])
+  await start(page)
+  await visit(page, '/approvals')
+  await expect(button(page, 'Send to 1 person')).toBeVisible()
+  await expect(button(page, "Don't send")).toBeVisible()
+  await expect(button(page, 'Edit first')).toHaveCount(0)
+})
+
 test('an edit the server refuses is explained, and the words are kept', async ({ page }) => {
   await lists(page, [{ ...MEETING, question: 'Suggest Friday instead?', recipients: { team_id: null, extra: ['ana@company.com'] }, body: 'Could we meet on Friday?' }], [])
   await page.route('**/api/app/approvals/a1/decision', (r) => r.fulfill({ status: 422, json: { error: { code: 'not_supported', message: "This can't be edited here." } } }))

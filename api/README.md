@@ -41,6 +41,7 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
 - **An approval that isn't a message**, such as answering a meeting or sharing a file, has nobody in `recipients`. `body` says
   exactly what will happen. The page then says "done" instead of "sent", and offers no edit. If you refuse an edit for another
   reason, the page shows your `message` and keeps what the person typed.
+- **A message that can't be edited**, such as a suggested meeting time, says `editable: false`. The page then offers no edit.
 - **Keys** that were revoked leave the list.
 
 Routes marked `x-release: later` are not called yet. The screens for them are finished, and only the one-file demo shows them

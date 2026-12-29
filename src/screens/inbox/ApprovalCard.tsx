@@ -2,7 +2,7 @@ import { ShieldAlert, Smartphone } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { since } from '../../model/format'
-import { type World, audience, headcount, isMessage, sendLabel, toText, verbs } from '../../model/rules'
+import { type World, audience, canEdit, headcount, isMessage, sendLabel, toText, verbs } from '../../model/rules'
 import { DecisionBar, UnusualFacts } from '../../parts/Decide'
 import { MessagePreview, WordDiff } from '../../parts/Message'
 import { Button, Field, Fold, Input, Notice, Textarea } from '../../ui'
@@ -62,7 +62,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
   ) : (
     <DecisionBar status={`You can undo for 20 seconds after ${message ? 'sending' : 'you approve'}.`}>
       <Button size="lg" onClick={() => setMode('reject')}>{v.no}</Button>
-      {message && <Button size="lg" onClick={() => setMode('edit')}>Edit first</Button>}
+      {canEdit(p) && <Button size="lg" onClick={() => setMode('edit')}>Edit first</Button>}
       <Button size="lg" onClick={() => on.onSend()}>{sendLabel(w, to)}</Button>
     </DecisionBar>
   )
