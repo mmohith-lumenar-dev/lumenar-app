@@ -11,8 +11,8 @@ export function PauseAll({ paused, onPause, onResume }: { paused: Paused; onPaus
   const [why, setWhy] = useState(''), [err, setErr] = useState('')
   if (paused) return <Notice tone="wait" icon={CirclePause} title="All agents are paused" action={<Button look="main" onClick={onResume}>Resume all agents</Button>}>{paused.by.name}, {moment(paused.at)}: "{paused.reason}"</Notice>
   return (
-    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (why.trim()) onPause(why.trim()); else setErr('Add a reason first. It goes in the audit log.') }}>
-      <Field label="Why are you pausing everything?" hint="Your name and the reason go in the audit log." error={err}>{(p) => <Input {...p} autoFocus maxLength={500} value={why} onChange={(e) => { setWhy(e.target.value); setErr('') }} />}</Field>
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (why.trim()) onPause(why.trim()); else setErr('Add a reason first, so people know why.') }}>
+      <Field label="Why are you pausing everything?" hint="Everyone in your company sees your name and the reason." error={err}>{(p) => <Input {...p} autoFocus maxLength={500} value={why} onChange={(e) => { setWhy(e.target.value); setErr('') }} />}</Field>
       <div><Button type="submit" size="lg" icon={CirclePause}>Pause all agents</Button></div>
     </form>
   )
