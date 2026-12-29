@@ -26,9 +26,9 @@ export function Guide() {
   const hits = all.filter((t) => words.every((w) => `${t.title} ${t.how.join(' ')} ${t.group}`.toLowerCase().includes(w))), done = all.filter((t) => s.tour.done.includes(t.id)).length
   return (
     <Page>
-      <PageHead title="Guide" hint="Every feature, and a button that takes you there." aside={<Button icon={Compass} onClick={() => act.tour(0)}>Take the tour</Button>} />
+      <PageHead title="Docs" hint="Every feature, and a button that takes you there." aside={<Button icon={Compass} onClick={() => act.tour(0)}>Take the tour</Button>} />
       <div className="-mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SearchBox label="Search the Guide" placeholder="What do you want to do?" value={q} onChange={setQ} />
+        <SearchBox label="Search Docs" placeholder="What do you want to do?" value={q} onChange={setQ} />
         <p role="status" className="text-sm text-muted">{q ? `${hits.length} found` : `${done} of ${all.length} tried`}</p>
       </div>
       {(['Build', 'Decide', 'Look after', 'Advanced', 'Admin'] as const).map((g) => {

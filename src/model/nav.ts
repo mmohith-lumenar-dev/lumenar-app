@@ -1,23 +1,27 @@
 /* Where the person is. Pages have short names inside the app and real addresses outside it. */
 import { useSyncExternalStore } from 'react'
-import { isSettings } from './settings'
+import { isConsole, isSettings } from './settings'
 
 /** The one-file demo opens from disk or inside a frame, where only the part after # may change. */
 const HASH = import.meta.env.MODE === 'demo'
-const PATHS: Record<string, string> = { home: '/', approvals: '/inbox', templates: '/library', guide: '/guide', components: '/components' }
+const PATHS: Record<string, string> = { home: '/', approvals: '/approvals', agents: '/agents', templates: '/templates', guide: '/docs', components: '/components' }
+/** Addresses from before the pages were renamed. */
+const OLD: Record<string, string> = { '/inbox': 'approvals', '/library': 'templates', '/guide': 'guide' }
 const KINDS: Record<string, string> = { agent: '/agents/', draft: '/drafts/', connect: '/connect/' }
 
 export function pathOf(r: string): string {
   const [, kind, id] = /^(agent|draft|connect)-(.+)$/.exec(r) ?? []
-  return kind ? KINDS[kind] + encodeURIComponent(id) : isSettings(r) ? `/settings/${r}` : (PATHS[r] ?? '/')
+  return kind ? KINDS[kind] + encodeURIComponent(id) : isSettings(r) ? `/settings/${r}` : isConsole(r) ? `/${r}` : (PATHS[r] ?? '/')
 }
 export function keyOf(path: string): string {
   const p = path.replace(/[?#].*$/, '').replace(/(.)\/+$/, '$1') || '/', fixed = Object.entries(PATHS).find(([, v]) => v === p)
   if (fixed) return fixed[0]
+  if (OLD[p]) return OLD[p]
+  if (isConsole(p.slice(1))) return p.slice(1)
   const [, kind, id] = /^\/(agents|drafts|connect)\/([^/]+)$/.exec(p) ?? []
   try { if (kind) return `${{ agents: 'agent', drafts: 'draft', connect: 'connect' }[kind]}-${decodeURIComponent(id)}` } catch { return 'lost' }
   const page = /^\/settings(?:\/([\w-]+))?$/.exec(p)
-  return page ? (!page[1] ? 'preferences' : isSettings(page[1]) ? page[1] : 'lost') : 'lost'
+  return page ? (!page[1] ? 'preferences' : isSettings(page[1]) || isConsole(page[1]) ? page[1] : 'lost') : 'lost'
 }
 
 const inPage = typeof location !== 'undefined', subs = new Set<() => void>()

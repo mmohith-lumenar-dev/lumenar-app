@@ -47,10 +47,10 @@ export function Library() {
     .map((g) => ({ ...g, items: g.items.filter((t) => `${t.name} ${t.request} ${t.by?.name ?? ''}`.toLowerCase().includes(q.toLowerCase().trim())) })).filter((g) => g.items.length)
   return (
     <Page>
-      <PageHead title="Library" hint="Start from a job that already works. You can change everything before it goes live." />
+      <PageHead title="Templates" hint="Start from a job that already works. You can change everything before it goes live." />
       <div data-tour="library" className="-mt-6 flex flex-wrap items-center gap-3">
         <div className="max-w-full overflow-x-auto"><Segmented label="Show" value={role} onChange={setRole} options={['All', ...all.map((g) => g.role)].map((v) => ({ v, l: v }))} /></div>
-        <SearchBox label="Search the Library" value={q} onChange={setQ} />
+        <SearchBox label="Search Templates" value={q} onChange={setQ} />
       </div>
       {groups.map((g) => <Section key={g.role} title={g.role}><List>{g.items.map((t) => { const h = readHints(t.request, s); return <TemplateRow key={t.id} t={t} runs={when(h.schedule)} source={sourceOf(s, h.source_id)?.name} onOpen={() => setOpen(t)} /> })}</List></Section>)}
       {!groups.length && <Empty icon={LibraryBig} title={q ? `Nothing matches "${q}"` : 'Nothing here yet'} action={q ? <Button onClick={() => act.describe(q)}>Describe it instead</Button> : undefined}>{q ? 'You can describe the job in your own words.' : 'Save any agent here from its Sharing tab.'}</Empty>}

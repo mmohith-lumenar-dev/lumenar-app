@@ -100,7 +100,7 @@ test('a failed sign-in is explained, pages are real links and a rewrite is kept'
   await page.goto('/?signin=no_company')
   await expect(page.getByText("Your company isn't on Lumenar yet")).toBeVisible()
   await start(page)
-  await expect(page.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/library')
+  await expect(page.getByRole('link', { name: 'Templates' })).toHaveAttribute('href', '/templates')
   await visit(page, '/inbox')
   await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
   await button(page, 'Edit first').click()
@@ -152,6 +152,13 @@ test.describe('when things go wrong', () => {
     await visit(page, '/settings/engines')
     await expect(page.getByText('No model is answering right now')).toBeVisible({ timeout: 35_000 })
   })
+  test('signing in changes the card and leaves the panel beside it alone', async ({ page }) => {
+    await page.goto('/')
+    const panel = await page.getByRole('region', { name: 'What Lumenar does' }).elementHandle()
+    await button(page, 'Continue with Microsoft').click()
+    await expect(page.getByRole('heading', { name: 'Two quick questions' })).toBeVisible()
+    expect(await panel!.evaluate((el) => el.isConnected)).toBe(true)
+  })
   test('an ended session returns to sign-in and leaves nothing behind', async ({ page }) => {
     await start(page)
     await button(page, /Jordan Lee/).click()
@@ -168,7 +175,7 @@ test.describe('when things go wrong', () => {
   })
 })
 
-const PAGES = ['/', '/inbox', '/library', '/guide', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/setup', '/settings/connections', '/settings/people', '/settings/policies', '/settings/rules', '/settings/exceptions', '/settings/pause', '/settings/audit', '/settings/engines', '/settings/usage', '/settings/requests', '/settings/keys', '/components']
+const PAGES = ['/', '/approvals', '/agents', '/templates', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
 for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
   test(`every page works and can be read: ${look}`, async ({ page }) => {
     test.setTimeout(90_000)

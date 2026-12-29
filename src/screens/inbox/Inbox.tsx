@@ -84,7 +84,7 @@ export function InboxScreen() {
         <InboxList items={items} done={done} view={s.decided ? 'done' : 'waiting'} onView={(v) => act.decided(v === 'done')} sel={at ?? null} onSel={act.select} />
       </div>
       <section aria-label="Details" data-tour="detail" className={cx('min-w-0 flex-1 flex-col md:flex', known ? 'flex' : 'max-md:hidden')}>
-        {known && <div className="border-b border-line px-2 py-2 md:hidden"><Button look="quiet" icon={ArrowLeft} onClick={() => act.select(null)}>Inbox</Button></div>}
+        {known && <div className="border-b border-line px-2 py-2 md:hidden"><Button look="quiet" icon={ArrowLeft} onClick={() => act.select(null)}>Approvals</Button></div>}
         {at ? <Detail key={at} s={s} k={at} onSaw={setSaw} /> : <div className="m-auto p-6"><Empty icon={Inbox} title="All clear">You have nothing to decide.</Empty></div>}
       </section>
       <DataSeenDialog source={saw} onClose={() => setSaw(null)} />

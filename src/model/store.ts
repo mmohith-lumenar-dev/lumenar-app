@@ -1,6 +1,6 @@
 /* What the screens read (`useStore`) and what a person can do (`act`). The server owns the data. This page only owns how it looks. */
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
+import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from 'react'
 import { ApiError, type Schemas, api, ok, onSignedOut } from '../api/client'
 import { demo } from '../api/demo'
 import type { Engines } from '../api/inferstack'
@@ -61,17 +61,19 @@ const shape = (me: S['Me'], got: Record<Name, unknown>): Data => {
 const withPractice = (d: Data, u: Ui): State => ({ ...d, ...u, drafts: u.practice ? [...d.drafts, u.practice.draft] : d.drafts })
 export type Boot = { is: 'loading' } | { is: 'signed-out' } | { is: 'failed'; error: unknown; retry: () => void } | { is: 'ready'; state: State; partly: string[]; retry: () => void }
 export function useBoot(): Boot {
-  const u = useUi(), me = useQuery(Q.me)
+  const u = useUi(), me = useQuery(Q.me), out = useRef(false)
   const rest = useQueries({ queries: NAMES.map((n) => ({ ...(Q[n] as unknown as typeof Q.me), enabled: !!me.data })) })
   const bits = rest.map((r) => r.data)
   const data = useMemo(() => (me.data ? shape(me.data, Object.fromEntries(NAMES.map((n, i) => [n, bits[i]])) as Record<Name, unknown>) : null), [me.data, ...bits])
   const state = useMemo(() => data && withPractice(data, u), [data, u])
   const retry = () => { if (me.error) void me.refetch(); rest.forEach((r) => { if (r.error) void r.refetch() }) }
-  if (me.error instanceof ApiError && me.error.status === 401) return { is: 'signed-out' }
+  if (me.error instanceof ApiError && me.error.status === 401) { out.current = true; return { is: 'signed-out' } }
   // Without these two nothing can be drawn. The others leave a gap that the page explains.
   const broken = me.error ?? rest.slice(0, 2).find((r) => r.error && !r.data)?.error
-  if (broken && !(me.data && rest[0].data && rest[1].data)) return { is: 'failed', error: broken, retry }
-  if (!state || rest.some((r) => r.isPending)) return { is: 'loading' }
+  if (broken && !(me.data && rest[0].data && rest[1].data)) { out.current = false; return { is: 'failed', error: broken, retry } }
+  // Asking again who is here clears the 401. Sign-in stays on screen until there is an answer, so it never blinks.
+  if (!state || rest.some((r) => r.isPending)) return { is: out.current ? 'signed-out' : 'loading' }
+  out.current = false
   return { is: 'ready', state, retry, partly: NAMES.filter((_, i) => rest[i].error && !rest[i].data) }
 }
 export const Store = createContext<State | null>(null)
@@ -247,7 +249,7 @@ export const act = {
     if (id === PRACTICE) return notice('This is a practice agent, so nothing is turned on.')
     const was = draftOf(get(), id), a = await onAgent(() => ok(api.POST('/drafts/{id}/publish', byId(id))), 'versions', 'runs', 'approvals')
     if (!a) return
-    setUi((u) => { u.justOn = a.id; u.agentTab[a.id] = 'results'; delete u.bench[id]; u.tabs = [...new Set(u.tabs.map((t) => (t === 'draft-' + id ? 'agent-' + a.id : t)))] })
+    setUi((u) => { u.justOn = a.id; u.agentTab[a.id] = 'runs'; delete u.bench[id]; u.tabs = [...new Set(u.tabs.map((t) => (t === 'draft-' + id ? 'agent-' + a.id : t)))] })
     go('agent-' + a.id, true)
     drop(Q.drafts.queryKey, id)
     notice(was?.reason === 'fix' ? `${a.plan.name} is back on.` : was?.reason === 'change' ? `Version ${a.version} is on.` : `${a.plan.name} is on.`)
@@ -269,7 +271,7 @@ export const act = {
   },
   async runNow(id: string) {
     const r = await call(() => ok(api.POST('/agents/{id}/runs', { params: { path: { id }, header: { 'Idempotency-Key': crypto.randomUUID() } } })), 'runs', 'agents')
-    if (r) { act.agentTab(id, 'results'); void follow(r, id) }
+    if (r) { act.agentTab(id, 'runs'); void follow(r, id) }
   },
   async cancelRun(id: string) { await call(() => ok(api.POST('/runs/{id}/cancel', byId(id))), 'runs') },
   async deleteAgent(id: string) {
@@ -283,7 +285,7 @@ export const act = {
   async budget(id: string, budget_usd: number | null) { await onAgent(() => ok(api.PUT('/agents/{id}/budget', { ...byId(id), body: { budget_usd } }))) },
   async share(id: string, person_id: string, role: S['ShareRole']) { await onAgent(() => ok(api.PUT('/agents/{id}/shares/{person_id}', { params: { path: { id, person_id } }, body: { role } }))) },
   async unshare(id: string, person_id: string) { await onAgent(() => ok(api.DELETE('/agents/{id}/shares/{person_id}', { params: { path: { id, person_id } } }))) },
-  async saveTemplate(agent_id: string) { if (await call(() => ok(api.POST('/templates', { body: { agent_id } })), 'templates')) notice('Saved to the Library for your team.') },
+  async saveTemplate(agent_id: string) { if (await call(() => ok(api.POST('/templates', { body: { agent_id } })), 'templates')) notice('Saved to Templates for your team.') },
 
   /* inbox */
   select: (key: string | null) => setUi((u) => { u.sel = key }),

@@ -46,7 +46,7 @@ export function SignInCard({ onIn, onEmail, onOpenLink }: { onIn: (p: Provider) 
 export function WelcomeCard({ name: known, onDone }: { name: string; onDone: (name: string, job: string) => void }) {
   const [name, setName] = useState(known), [job, setJob] = useState<string | null>(null)
   return (
-    <form noValidate className="grid w-full max-w-88 gap-8" onSubmit={(e) => { e.preventDefault(); if (name.trim() && job) onDone(name.trim(), job) }}>
+    <form noValidate className="rise grid w-full max-w-88 gap-8" onSubmit={(e) => { e.preventDefault(); if (name.trim() && job) onDone(name.trim(), job) }}>
       <Head title="Two quick questions" text="So the first page shows jobs that suit you." />
       <Field label="Your name">{(p) => <Input {...p} autoComplete="name" className="h-10" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
       <div className="grid gap-2"><h2 className="text-sm font-medium">What do you do?</h2><ChoiceList label="What do you do?" value={job} onChange={setJob} options={ROLES.map((v) => ({ v, l: v }))} /></div>
@@ -54,13 +54,13 @@ export function WelcomeCard({ name: known, onDone }: { name: string; onDone: (na
     </form>
   )
 }
-/** Always graphite, in both themes. The wordmark, the star and the promise in words. Each line of the promise rises from behind its own edge; the padding keeps the tails of y and j inside the clip. */
+/** Always graphite, in both themes. The wordmark, the star and the promise in words. Each line of the promise rises from behind its own edge; the padding keeps the tails of p and y inside the clip. */
 const Panel = () => (
   <section data-theme="dark" aria-label="What Lumenar does" className="relative flex shrink-0 flex-col justify-between gap-6 overflow-hidden bg-chrome p-6 text-ink md:w-[54%] md:gap-12 md:p-12">
     <div className="relative"><Wordmark height={16} /></div>
     <Star3D className="star-float pointer-events-none absolute top-4 right-6 h-24 -translate-x-0 md:top-[10%] md:right-auto md:left-[calc(48px+(100%-96px)*0.6+10px)] md:h-[56%] md:-translate-x-1/2" />
     <h2 className="relative text-[24px] leading-[28px] tracking-[-0.03em] md:text-[clamp(30px,3.05vw,52px)] md:leading-[1.08] md:tracking-[-0.035em]">
-      {['Say the job once.', 'It waits for your yes.'].map((t, i) => (
+      {['Put work on autopilot.', 'Stay the pilot.'].map((t, i) => (
         <span key={t} className="-mb-[0.14em] block overflow-hidden pb-[0.14em]"><span className="line-rise block" style={{ animationDelay: `${150 + i * 120}ms` }}>{t} </span></span>
       ))}
     </h2>

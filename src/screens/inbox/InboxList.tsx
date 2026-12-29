@@ -20,7 +20,7 @@ export function InboxList({ items, done, view, onView, sel, onSel }: { items: In
   )
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 px-6 pt-5 pb-3"><h1 className="text-title">Inbox</h1><Segmented label="Show" value={view} onChange={onView} options={[{ v: 'waiting', l: 'Waiting', n: items.length }, { v: 'done', l: 'Decided' }]} /></div>
+      <div className="flex items-center justify-between gap-2 px-6 pt-5 pb-3"><h1 className="text-title">Approvals</h1><Segmented label="Show" value={view} onChange={onView} options={[{ v: 'waiting', l: 'Waiting', n: items.length }, { v: 'done', l: 'Decided' }]} /></div>
       <div className="fades min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-4">
         {view === 'done'
           ? done.length ? <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{done.map((d) => row(d.key, d.title, d.agent, d.out))}</ul> : <Empty icon={Inbox} title="Nothing decided yet" />

@@ -24,7 +24,7 @@ export function ShareList({ owner, runsAs, share, others, mayEdit = true, onAdd,
       </Section>
       <Section title="Let colleagues copy it">
         <p className="text-muted">They get their own version, and only answer what's personal to them.</p>
-        <div><Button icon={LibraryBig} onClick={onTemplate}>Save to the Library</Button></div>
+        <div><Button icon={LibraryBig} onClick={onTemplate}>Save to Templates</Button></div>
       </Section>
     </div>
   )
