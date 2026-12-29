@@ -22,7 +22,8 @@ export function UndoBar({ label, words: v, until, onUndo, onSend }: { label: str
 }
 /** One bar for everything on its way out, and a message once the server says what became of it. */
 export function Sending() {
-  const s = useStore(), going = s.approvals.filter((p) => p.send_at), was = useRef(new Map<string, { label: string; items: string[] }>())
+  // Followed until the server is done with it, which is a little longer than it can be undone.
+  const s = useStore(), going = s.approvals.filter((p) => p.send_at || p.status === 'sending'), was = useRef(new Map<string, { label: string; items: string[] }>())
   useEffect(() => {
     const now = new Map(going.map((p) => [p.id, { label: goingWords(s, p), items: p.items?.filter((i) => i.status === 'sending').map((i) => i.id) ?? [] }]))
     for (const [id, { label, items }] of was.current) {
@@ -34,5 +35,5 @@ export function Sending() {
     }
     was.current = now
   }, [s.approvals])
-  return going.map((p) => <UndoBar key={p.id} label={goingWords(s, p)} words={verbs(p.recipients)} until={Date.parse(p.send_at!)} onUndo={() => act.undo(p.id)} onSend={() => act.sendNow(p.id)} />)
+  return going.filter((p) => p.send_at).map((p) => <UndoBar key={p.id} label={goingWords(s, p)} words={verbs(p.recipients)} until={Date.parse(p.send_at!)} onUndo={() => act.undo(p.id)} onSend={() => act.sendNow(p.id)} />)
 }

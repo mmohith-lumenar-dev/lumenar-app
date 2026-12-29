@@ -322,13 +322,15 @@ export const act = {
   select: (key: string | null) => setUi((u) => { u.sel = key }),
   keepEdit: (id: string, text: string | null) => setUi((u) => { if (text === null) delete u.edits[id]; else u.edits[id] = text }),
   decided: (on: boolean) => setUi((u) => { u.decided = on; u.sel = null }),
+  /** Answers whether the server took it. */
   async decide(id: string, body: Omit<S['Decision'], 'revision'>) {
     const p = approvalOf(get(), id)
-    if (!p) return
+    if (!p) return false
     // Kept open from the start, so if someone else answered first, their answer is what you see next.
     setUi((u) => { u.sel = 'a:' + id })
     const out = await onApproval(() => ok(api.POST('/approvals/{id}/decision', { params: { path: { id }, header: { 'Idempotency-Key': crypto.randomUUID() } }, body: { ...body, revision: p.revision } })))
     if (out && body.action === 'reject') notice(`Nothing was ${verbs(out.recipients).sent}.`)
+    return !!out
   },
   async undo(id: string) { const p = await onApproval(() => ok(api.POST('/approvals/{id}/undo', byId(id)))); if (p) { setUi((u) => { u.sel = 'a:' + id }); notice(`Taken back. Nothing was ${verbs(p.recipients).sent}.`) } },
   /** The undo time is over and the question left the open list. Only the server knows what became of it, so nothing is called sent before it says so. */

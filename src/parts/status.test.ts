@@ -29,6 +29,8 @@ test('the gate shows where an agent stands', () => {
 test('a question never looks sent before it is', () => {
   const gate = (x: object) => gateOfApproval(world(), { status: 'waiting', send_at: null, check: ask, recipients: { team_id: 't-sales', extra: [] }, ...x } as unknown as Schemas['Approval']), p = (x: object) => gate(x).kind
   expect([p({}), p({ status: 'sending', send_at: 'x' }), p({ status: 'sent' }), p({ status: 'rejected' }), p({ status: 'expired' }), p({ status: 'not_sent' }), p({ check: { result: 'block' } })]).toEqual(['waiting', 'opening', 'sent', 'unsent', 'unsent', 'unsent', 'blocked'])
+  // Past the undo time the server is still at work: not waiting any more, and not sent yet.
+  expect(gate({ status: 'sending' })).toEqual({ kind: 'opening', note: 'Sending now' })
   const recipients = { team_id: null, extra: [] }
   expect(notSentWords({ reason: null, recipients: { team_id: null, extra: ['a@b.example'] } })).toMatch(/^Not sent/)
   // A meeting is never sent, so no word about it may say so.

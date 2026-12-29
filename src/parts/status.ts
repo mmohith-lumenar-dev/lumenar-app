@@ -55,6 +55,8 @@ export function gateOf(s: State, a: Agent): Gate {
 export function gateOfApproval(s: Pick<State, 'workspace'>, p: Approval): Gate {
   const v = verbs(p.recipients)
   if (p.send_at) return { ...OPENING, note: `${v.soon} soon. You can undo` }
+  // The time to undo is over and the server is at work. It isn't sent until the server says so.
+  if (p.status === 'sending') return { ...OPENING, note: `${v.soon} now` }
   if (p.status === 'rejected') return { kind: 'unsent', note: v.not }
   if (p.status === 'not_sent') return { kind: 'unsent', note: `${v.not}. ${v.did === 'Sent' ? 'Sending failed' : "It didn't work"}` }
   if (p.status === 'expired') return { kind: 'unsent', note: `Nobody answered. Nothing was ${v.sent}` }

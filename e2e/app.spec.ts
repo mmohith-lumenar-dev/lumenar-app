@@ -163,8 +163,8 @@ test('connecting an account comes back to the same place', async ({ page }) => {
 })
 
 test('a failed sign-in is explained, pages are real links and a rewrite is kept', async ({ page }) => {
-  await page.goto('/?signin=no_company')
-  await expect(page.getByText("Your company isn't on Lumenar yet")).toBeVisible()
+  await page.goto('/?signin=failed')
+  await expect(page.getByText("That sign-in didn't work")).toBeVisible()
   await start(page)
   await expect(page.getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/audit')
   await visit(page, '/inbox')

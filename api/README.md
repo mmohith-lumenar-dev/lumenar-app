@@ -37,7 +37,10 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
 - **`/teams`** leaves out the kind `customers`, because one message to each customer is a group approval. `items` stays null.
 - **`not_sent`** on an approval means that someone said yes, sending failed and nothing left. `reason` says why in one sentence.
 - **An assistant's approval** has no `agent_id` and no `run_id`. Its `agent_name` is "Your assistant" and `subject` is the
-  subject of the email. The page can only show emails, no other kind of action.
+  subject of the email.
+- **An approval that isn't a message**, such as answering a meeting or sharing a file, has nobody in `recipients`. `body` says
+  exactly what will happen. The page then says "done" instead of "sent", and offers no edit. If you refuse an edit for another
+  reason, the page shows your `message` and keeps what the person typed.
 - **Keys** that were revoked leave the list.
 
 Routes marked `x-release: later` are not called yet. The screens for them are finished, and only the one-file demo shows them
