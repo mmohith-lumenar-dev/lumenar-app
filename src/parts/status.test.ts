@@ -27,9 +27,13 @@ test('the gate shows where an agent stands', () => {
   expect(statusOf(world({ live: { r: { agent: 'a' } } }), agent())).toBe('working')
 })
 test('a question never looks sent before it is', () => {
-  const p = (x: object) => gateOfApproval(world(), { status: 'waiting', send_at: null, check: ask, ...x } as unknown as Schemas['Approval']).kind
+  const gate = (x: object) => gateOfApproval(world(), { status: 'waiting', send_at: null, check: ask, recipients: { team_id: 't-sales', extra: [] }, ...x } as unknown as Schemas['Approval']), p = (x: object) => gate(x).kind
   expect([p({}), p({ status: 'sending', send_at: 'x' }), p({ status: 'sent' }), p({ status: 'rejected' }), p({ status: 'expired' }), p({ status: 'not_sent' }), p({ check: { result: 'block' } })]).toEqual(['waiting', 'opening', 'sent', 'unsent', 'unsent', 'unsent', 'blocked'])
-  expect(notSentWords({ reason: null })).toMatch(/^Not sent/)
+  const recipients = { team_id: null, extra: [] }
+  expect(notSentWords({ reason: null, recipients: { team_id: null, extra: ['a@b.example'] } })).toMatch(/^Not sent/)
+  // A meeting is never sent, so no word about it may say so.
+  expect(notSentWords({ reason: null, recipients })).toMatch(/^Not done/)
+  for (const x of [{ send_at: 'x' }, { status: 'sent' }, { status: 'rejected' }, { status: 'expired' }, { status: 'not_sent' }]) expect(gate({ ...x, recipients }).note).not.toMatch(/sen[dt]/i)
 })
 test('past runs never look sent when they were not', () => {
   const both = (r: Schemas['Run']) => [gateOfRun(r).kind, runWords(r)]

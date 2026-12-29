@@ -21,12 +21,12 @@ export function Recipients({ w, to }: { w: W; to: To }) {
   )
 }
 
-/** The message as the person receiving it would see it. */
-export function MessagePreview({ w, to, subject, body, sends = true, note, children }: { w: W; to: To; subject: string; body: string | null; sends?: boolean; note?: string; children?: ReactNode }) {
+/** The message as the person receiving it would see it. `to` is null when it isn't a message. */
+export function MessagePreview({ w, to, subject, body, sends = true, note, children }: { w: W; to: To | null; subject: string; body: string | null; sends?: boolean; note?: string; children?: ReactNode }) {
   return (
     <article className="overflow-hidden rounded-card border border-line bg-canvas shadow-raised">
       <div className="border-b border-line px-6 py-4">
-        <Facts rows={sends ? [['To', <Recipients key="to" w={w} to={to} />], ['Subject', subject]] : [['Shown to', 'You, in Lumenar'], ['Title', subject]]} />
+        <Facts rows={!to ? [['About', subject]] : sends ? [['To', <Recipients key="to" w={w} to={to} />], ['Subject', subject]] : [['Shown to', 'You, in Lumenar'], ['Title', subject]]} />
       </div>
       <div className="px-6 py-6">
         {children || (body

@@ -84,3 +84,40 @@ test('every page opens, and each missing part says so', async ({ page }) => {
   }
   expect(wrong).toEqual([])
 })
+
+/** One question that waits, on a server that has approvals and little else. */
+const MEETING = {
+  id: 'a1', revision: 1, agent_id: null, agent_name: 'Your assistant', run_id: null, question: 'Decline "Vendor demo"?', subject: null, recipients: { team_id: null, extra: [] }, people: 0, body: '', facts: null, notices: [],
+  check: { result: 'ask', reason: null, addresses: [] }, status: 'waiting', asked_at: '2026-12-29T08:00:00Z', expires_at: '2030-01-01T00:00:00Z', send_at: null, decided_by: null, decided_at: null, edited: false, reason: null, items: null,
+}
+const lists = (page: Page, open: object[], decided: object[]) => page.route('**/api/app/approvals?*', (r) => r.fulfill({ json: { data: r.request().url().includes('state=decided') ? decided : open, next_cursor: null } }))
+
+test('a list that keeps failing never takes away what someone is typing', async ({ page }) => {
+  await page.clock.install()
+  let asked = 0
+  await lists(page, [MEETING], [])
+  await page.route('**/api/app/inferstack/health', (r) => { asked++; return r.fulfill({ status: 500, json: { error: { code: 'broken', message: 'Broken.' } } }) })
+  await start(page)
+  await visit(page, '/approvals')
+  await button(page, "Don't do it").click()
+  await page.getByLabel(/^Why not/).fill('I want to go to this one')
+  await page.clock.runFor(5_000)
+  const before = asked
+  await page.clock.runFor(65_000)
+  expect(asked).toBeGreaterThan(before)
+  await expect(page.getByLabel(/^Why not/)).toHaveValue('I want to go to this one')
+})
+
+test('when someone else answered first, their answer is shown', async ({ page }) => {
+  await lists(page, [MEETING, { ...MEETING, id: 'a2', question: 'Accept "Budget review"?' }], [])
+  await start(page)
+  await visit(page, '/approvals')
+  await expect(page.getByRole('heading', { name: 'Decline "Vendor demo"?' })).toBeVisible()
+  await page.route('**/api/app/approvals/a1/decision', async (r) => {
+    await lists(page, [{ ...MEETING, id: 'a2', question: 'Accept "Budget review"?' }], [{ ...MEETING, status: 'rejected', revision: 2, decided_by: { id: 'p2', name: 'Priya Nair' }, decided_at: '2026-12-29T08:05:00Z', reason: 'We should hear them out' }])
+    await r.fulfill({ status: 409, json: { error: { code: 'already_decided', message: 'Priya Nair already answered this.' } } })
+  })
+  await button(page, 'Approve').click()
+  await expect(page.getByText('Priya Nair already answered this.')).toBeVisible()
+  await expect(page.getByText(/^Not done\. Priya Nair.*Reason: We should hear them out$/)).toBeVisible()
+})

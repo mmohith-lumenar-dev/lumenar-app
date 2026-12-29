@@ -10,7 +10,7 @@ import { runWords } from './format'
 import { GUIDE, type Place, TOUR } from './guide'
 import { go, open, pathOf, route, search } from './nav'
 import { PRACTICE, practiceDraft, practiceWorld } from './practice'
-import { type Use, accountsFor, appOf, connOf, isAdmin, mayConnect, mayManage, needs, toText } from './rules'
+import { type Use, accountsFor, appOf, connOf, isAdmin, isMessage, mayConnect, mayManage, needs, toText, verbs } from './rules'
 
 export { go, isAdmin }
 type S = Schemas
@@ -101,9 +101,10 @@ export function useBoot(): Boot {
   const broken = me.data ? rest.slice(0, 2).find((r) => r.error && r.data === undefined)?.error : me.error
   if (broken) { out.current = false; return { is: 'failed', error: broken, retry } }
   // Asking again who is here clears the 401. Sign-in stays on screen until there is an answer, so it never blinks.
-  if (!state || rest.some((r) => r.isPending)) return { is: out.current ? 'signed-out' : 'loading' }
+  // Only the first answer is waited for. A list that never loaded is asked for again, and that may not take away what someone is typing.
+  if (!state || rest.slice(0, 2).some((r) => r.data === undefined) || rest.some((r) => r.isPending && !r.isFetched)) return { is: out.current ? 'signed-out' : 'loading' }
   out.current = false
-  return { is: 'ready', state, retry, partly: NAMES.filter((_, i) => rest[i].error && rest[i].data === undefined) }
+  return { is: 'ready', state, retry, partly: NAMES.filter((_, i) => rest[i].data === undefined) }
 }
 export const Store = createContext<State | null>(null)
 export function useStore(): State {
@@ -323,15 +324,17 @@ export const act = {
   async decide(id: string, body: Omit<S['Decision'], 'revision'>) {
     const p = approvalOf(get(), id)
     if (!p) return
+    // Kept open from the start, so if someone else answered first, their answer is what you see next.
+    setUi((u) => { u.sel = 'a:' + id })
     const out = await onApproval(() => ok(api.POST('/approvals/{id}/decision', { params: { path: { id }, header: { 'Idempotency-Key': crypto.randomUUID() } }, body: { ...body, revision: p.revision } })))
-    if (out) { setUi((u) => { u.sel = 'a:' + id }); if (body.action === 'reject') notice('Nothing was sent.') }
+    if (out && body.action === 'reject') notice(`Nothing was ${verbs(out.recipients).sent}.`)
   },
-  async undo(id: string) { if (await onApproval(() => ok(api.POST('/approvals/{id}/undo', byId(id))))) { setUi((u) => { u.sel = 'a:' + id }); notice('Taken back. Nothing was sent.') } },
+  async undo(id: string) { const p = await onApproval(() => ok(api.POST('/approvals/{id}/undo', byId(id)))); if (p) { setUi((u) => { u.sel = 'a:' + id }); notice(`Taken back. Nothing was ${verbs(p.recipients).sent}.`) } },
   /** The undo time is over and the question left the open list. Only the server knows what became of it, so nothing is called sent before it says so. */
   async settled(id: string, label: string) {
     await refresh('approvals', 'agents', 'runs')
     const p = approvalOf(get(), id)
-    notice(p?.status === 'sent' ? `Sent: ${label}.` : p?.status === 'not_sent' ? notSentWords(p) : 'That message is no longer waiting. Look under Decided in Approvals to see what happened to it.')
+    notice(p?.status === 'sent' ? `${verbs(p.recipients).did}: ${label}.` : p?.status === 'not_sent' ? notSentWords(p) : 'That question is no longer waiting. Look under Decided in Approvals to see what happened to it.')
   },
   async sendNow(id: string) { await onApproval(() => ok(api.POST('/approvals/{id}/send', byId(id)))) },
 
@@ -439,10 +442,11 @@ function leftThisPage() {
 }
 onSignedOut(() => { if (client.getQueryData(Q.me.queryKey)) leftThisPage() })
 
-/** Someone said yes, but it never left. */
-export const notSentWords = (p: Pick<S['Approval'], 'reason'>) => `Not sent. ${p.reason ?? 'Sending failed, and nobody got it.'}`
+/** Someone said yes, but it didn't work. */
+export const notSentWords = (p: Pick<S['Approval'], 'reason' | 'recipients'>) => { const v = verbs(p.recipients); return `${v.not}. ${p.reason ?? v.failed}` }
 /** What is about to go, in words, for the undo bar. */
 export function goingWords(s: State, p: S['Approval']) {
+  if (!isMessage(p.recipients)) return p.question.replace(/\?$/, '')
   const going = p.items?.filter((i) => i.status === 'sending')
   return !going ? `email to ${toText(s, p.recipients)}` : going.length === 1 ? `1 message to ${going[0].name}` : `${going.length} messages`
 }

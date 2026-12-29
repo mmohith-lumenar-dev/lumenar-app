@@ -238,6 +238,15 @@ test('a yes that could not be sent is decided, and says why', async () => {
   expect((await approvals()).some((x) => x.id === 'a-sales')).toBe(false)
   expect((await runs('sales')).find((r) => r.id === p.run_id)!.delivery.state).toBe('not_sent')
 })
+test('a meeting is answered once, can be undone, and cannot be edited', async () => {
+  expect(await approval('a-meet')).toMatchObject({ agent_id: null, agent_name: 'Your assistant', check: { result: 'ask' }, recipients: { team_id: null, extra: [] } })
+  expect(await why(decide('a-meet', { body: 'Hello' }))).toBe('422 invalid')
+  await decide('a-meet')
+  expect((await undo('a-meet')).status).toBe('waiting')
+  await decide('a-meet'); later()
+  expect(await approval('a-meet')).toMatchObject({ status: 'sent', send_at: null })
+  expect(await why(decide('a-meet'))).toBe('409 already_decided')
+})
 test('the secret of a key is shown once and never again', async () => {
   const { key, secret } = await ok(api.POST('/inferstack/keys', { body: { name: 'Chat' } }))
   const list = await ok(api.GET('/inferstack/keys'))
