@@ -31,7 +31,13 @@ export function audience(w: Pick<World, 'teams'>, to: Recipients) {
   const n = headcount(w, to), t = teamOf(w, to.team_id)
   return n === null ? 'each customer' : !n ? 'nobody yet' : n === 1 && t?.kind === 'me' ? 'only me' : `${n} ${n === 1 ? 'person' : 'people'}`
 }
-export const sendLabel = (w: Pick<World, 'teams'>, to: Recipients) => (audience(w, to) === 'only me' ? 'Send to me' : `Send to ${audience(w, to)}`)
+/** Some approvals are not messages, such as answering a meeting or moving a file. Those have nobody to send to. */
+export const isMessage = (to: Recipients) => !!to.team_id || to.extra.length > 0
+const SEND = { did: 'Sent', not: 'Not sent', sent: 'sent', soon: 'Sending', failed: 'Sending failed, and nobody got it.', no: "Don't send", now: 'Send now' }
+const DO: typeof SEND = { did: 'Done', not: 'Not done', sent: 'done', soon: 'Happening', failed: "It didn't work.", no: "Don't do it", now: 'Do it now' }
+/** A message is sent. Anything else is done, and must never read as sent. */
+export const verbs = (to: Recipients) => (isMessage(to) ? SEND : DO)
+export const sendLabel = (w: Pick<World, 'teams'>, to: Recipients) => (!isMessage(to) ? 'Approve' : audience(w, to) === 'only me' ? 'Send to me' : `Send to ${audience(w, to)}`)
 
 const inside = (w: Pick<World, 'me'>, x: string) => x.toLowerCase().endsWith('@' + w.me.company.domain)
 const andList = (x: string[]) => x.join(' and ')
