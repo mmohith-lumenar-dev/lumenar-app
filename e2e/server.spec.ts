@@ -72,7 +72,7 @@ test('an ended session is noticed on a page that asks for nothing', async ({ pag
 test('every page opens, and each missing part says so', async ({ page }) => {
   const wrong = await start(page)
   await expect(missing(page)).toHaveCount(2)
-  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/connections', '/settings/my-connections', '/settings/setup', '/settings/people', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
+  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/connections', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/settings/people', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
     await visit(page, path)
     await expect(missing(page), path).toHaveCount(1)
     await expect(page.getByText(/ran into a problem|didn't load|yet to|No agents yet|Nothing is waiting/), path).toHaveCount(0)
@@ -374,4 +374,109 @@ test('a run that failed, was stopped or may have left says so', async ({ page })
   await expect(d).toContainText('Check your Sent folder.')
   await expect(d).not.toContainText('Nothing was sent')
   await expect(d).not.toContainText('Held back')
+})
+
+/* ---------- consent ---------- */
+const PURPOSE = (id: string, title: string, required: boolean, on: boolean) => ({ id, title, description: `What ${title} means.`, data: 'Email messages', required, on })
+const CONSENT = (agreed: boolean, voice = false) => ({ needs_agreement: !agreed, region: agreed ? 'IN' : null, lang: agreed ? 'en' : null, regions: [{ id: 'IN', name: 'India', law: 'DPDP Act' }, { id: 'EU', name: 'European Union', law: 'GDPR' }], purposes: [PURPOSE('run', 'Run your assistant', true, agreed), PURPOSE('voice', 'Learn your writing style', false, voice)] })
+const TEXT = (version: number, region: string) => ({ region, lang: 'en', version, sha256: `sha-${version}`, draft: true, sections: [{ title: `Who we are, version ${version}`, paragraphs: ['Your company runs Lumenar.'], bullets: ['See your data'] }] })
+/** A server that wants a yes before it reads a sentence. */
+async function asking(page: Page) {
+  const list = await builder(page), now = { agreed: false, version: 1, sent: [] as object[], reads: 0 }
+  await page.route('**/api/app/consent', async (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: CONSENT(now.agreed) })
+    const body = r.request().postDataJSON()
+    now.sent.push(body)
+    if (body.notice_version !== now.version) return r.fulfill(refusal(409, 'notice_changed', 'The privacy notice changed. Read the new version first.'))
+    now.agreed = true
+    await r.fulfill({ json: CONSENT(true) })
+  })
+  await page.route('**/api/app/consent/notice?*', (r) => r.fulfill({ json: TEXT(now.version, new URL(r.request().url()).searchParams.get('region')!) }))
+  await describe(page, (r) => { now.reads++; if (!now.agreed) return r.fulfill(refusal(409, 'consent_required', 'Allow "Run your assistant" first.')); list.draft = DRAFT; return r.fulfill({ status: 201, json: DRAFT }) })
+  await page.route('**/api/app/drafts/d1', (r) => r.fulfill({ json: DRAFT }))
+  return now
+}
+const ask = (page: Page) => page.getByRole('dialog', { name: 'Before Lumenar works for you' })
+
+test('someone new reads the notice, agrees, and carries on with what they asked for', async ({ page }) => {
+  const now = await asking(page)
+  await start(page)
+  await box(page).fill(JOB)
+  await button(page, 'Show me the steps').click()
+  const d = ask(page), yes = button(page, 'I agree')
+  await expect(d.getByText('Run your assistant', { exact: true })).toBeVisible()
+  // What is optional isn't slipped in, and nothing is chosen ahead.
+  await expect(d.getByText('Learn your writing style')).toHaveCount(0)
+  await expect(d.getByRole('radio', { checked: true })).toHaveCount(0)
+  await expect(d.getByRole('checkbox')).not.toBeChecked()
+  await expect(yes).toBeDisabled()
+  await d.getByText('India').click()
+  await expect(d.getByRole('region', { name: 'Privacy notice' })).toContainText('Who we are, version 1')
+  await expect(d.getByRole('heading', { name: 'Privacy notice' })).toBeInViewport()
+  await expect(d.getByText('This text is still a draft.')).toBeVisible()
+  await expect(yes).toBeDisabled()
+  await d.getByText('I am 18 or older').click()
+  // A newer notice has to be read before a yes counts.
+  now.version = 2
+  await yes.click()
+  await expect(d.getByText('The privacy notice changed. Read the new version first.')).toBeVisible()
+  await expect(d.getByRole('region', { name: 'Privacy notice' })).toContainText('Who we are, version 2')
+  await yes.click()
+  await expect(d).toHaveCount(0)
+  await expect(page).toHaveURL(/\/drafts\/d1$/)
+  expect(now.sent.at(-1)).toEqual({ region: 'IN', lang: 'en', notice_version: 2, notice_sha256: 'sha-2', age_confirmed: true, purposes: ['run'] })
+  expect(now.reads).toBe(2)
+})
+
+test('saying "not now" changes nothing, and the way back stays', async ({ page }) => {
+  const now = await asking(page)
+  await start(page)
+  await box(page).fill(JOB)
+  await button(page, 'Show me the steps').click()
+  await button(page, 'Not now').click()
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Allow "Run your assistant" first.')
+  await expect(box(page)).toHaveValue(JOB)
+  expect(now.sent).toEqual([])
+  await button(page, 'Read and allow').click()
+  await expect(ask(page)).toBeVisible()
+})
+
+test('the Privacy page shows what was allowed and changes one choice', async ({ page }) => {
+  const now = await asking(page)
+  let put: object | null = null
+  await page.route('**/api/app/consent/voice', (r) => { put = r.request().postDataJSON(); return r.fulfill({ json: CONSENT(true, true) }) })
+  await start(page)
+  await visit(page, '/settings/privacy')
+  await expect(page.getByText("You haven't agreed to anything yet")).toBeVisible()
+  await expect(button(page, 'Read the notice')).toBeVisible()
+  now.agreed = true
+  await page.reload()
+  await expect(page.getByText('Needed to use Lumenar')).toBeVisible()
+  const voice = page.getByRole('switch', { name: 'Learn your writing style' })
+  await expect(voice).not.toBeChecked()
+  await voice.click()
+  await expect(voice).toBeChecked()
+  expect(put).toEqual({ on: true })
+  await page.getByText('Read the notice').click()
+  await expect(page.getByRole('region', { name: 'Privacy notice' })).toContainText('Who we are')
+})
+
+test('coming back from a sign-in says what happened, on the step it started from', async ({ page }) => {
+  const now = await builder(page)
+  now.draft = { ...DRAFT, plan: { ...PLAN, uses: [] } }
+  await page.route('**/api/app/connections', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { data: [] } }) : r.fulfill(refusal(409, 'not_set_up', 'Your IT team has not set up email accounts for Lumenar yet.'))))
+  await start(page)
+  await page.goto('/drafts/d1?connected=cancelled&app=mail')
+  await expect(page.getByText('You cancelled the Email sign-in')).toBeVisible()
+  await expect(page).toHaveURL(/\/drafts\/d1$/)
+  await page.goto('/drafts/d1?connected=failed&app=mail')
+  await expect(page.getByText("Email didn't connect")).toBeVisible()
+  const asked = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/connections'))
+  await button(page, 'Connect Email').click()
+  await expect(page.getByRole('dialog', { name: 'Connect Email' }).getByRole('radio')).toHaveCount(0)
+  await button(page, 'Go to sign-in').click()
+  expect((await asked).postDataJSON()).toMatchObject({ app_id: 'mail', owner: 'me', tools: ['Read email', 'Send email'], draft_id: 'd1', return_to: '/drafts/d1' })
+  await expect(page.getByText('Your IT team has not set up email accounts for Lumenar yet.')).toBeVisible()
+  await page.goto('/settings/my-connections?connected=cancelled&app=mail')
+  await expect(page.getByText('You cancelled the Email sign-in. Nothing changed.')).toBeVisible()
 })

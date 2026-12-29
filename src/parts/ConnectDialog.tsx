@@ -16,9 +16,16 @@ export function ConnectDialog({ app, owners, need, max, canAsk, onClose, onGo, o
   return (
     <Dialog
       open onClose={onClose} title={`Connect ${app.name}`} hint={owners.length ? 'You sign in on the next page, then come straight back here.' : 'Only an admin can connect this one.'}
-      foot={owners.length ? <>{canAsk && <Button size="lg" look="quiet" onClick={onAsk}>Ask for a company account</Button>}<Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={() => onGo(owner, levels.find((x) => x.v === level)!.tools)}>{app.auth === 'none' ? 'Add it' : 'Go to sign-in'}</Button></> : <><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={onAsk}>Ask your admin</Button></>}
+      foot={owners.length ? <>{canAsk && <Button size="lg" look="quiet" onClick={onAsk}>Ask for a company account</Button>}<Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={() => onGo(owner, __LATER__ ? levels.find((x) => x.v === level)!.tools : max)}>{app.auth === 'none' ? 'Add it' : 'Go to sign-in'}</Button></> : <><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={onAsk}>Ask your admin</Button></>}
     >
-      {owners.length > 0 && (
+      {/* The sign-in page asks for everything at once, so there is nothing to choose here. What one agent may do is chosen in its plan. */}
+      {owners.length > 0 && !__LATER__ && (
+        <div className="grid gap-2">
+          <p>{owner === 'company' ? "This is the company's account. Everyone can use it in their agents." : 'This is your own account. Only your agents can use it.'}{want.length > 0 && ` This one needs it to ${want.join(' and ').toLowerCase()}.`}</p>
+          <p className="text-muted">The sign-in page lists everything Lumenar asks for. Each agent then gets only what you allow it.</p>
+        </div>
+      )}
+      {owners.length > 0 && __LATER__ && (
         <div className="grid gap-6">
           <div className="grid gap-2"><h3>Whose account?</h3><ChoiceList label="Whose account?" value={owner} onChange={setOwner} options={owners.map(names)} /></div>
           <div className="grid gap-2"><h3>What may it do?</h3><ChoiceList label="What may it do?" value={level} onChange={setLevel} options={levels} /></div>

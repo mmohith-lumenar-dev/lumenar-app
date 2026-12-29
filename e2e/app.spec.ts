@@ -107,6 +107,8 @@ test('what comes later is not offered yet', async ({ page }) => {
   // Nothing new can be added, but what is already approved can still be taken away.
   await expect(button(page, 'Add an MCP server')).toHaveCount(0)
   await expect(button(page, 'Add a plugin')).toHaveCount(0)
+  // Accounts are personal for now, so no app offers to connect one for the whole company.
+  await expect(page.getByRole('main').getByRole('button', { name: /^Connect / })).toHaveCount(0)
   await button(page, 'More for Order system').click()
   await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -155,6 +157,8 @@ test('connecting an account comes back to the same place', async ({ page }) => {
   await page.waitForURL(/\/drafts\//)
   const draft = page.url()
   await button(page, 'Connect HubSpot').click()
+  await expect(page.getByText('This is your own account. Only your agents can use it.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Connect HubSpot' }).getByRole('radio')).toHaveCount(0)
   await button(page, 'Go to sign-in').click()
   await button(page, 'Allow').click()
   await expect(page.getByText('HubSpot is connected.')).toBeVisible()
@@ -241,7 +245,7 @@ test.describe('when things go wrong', () => {
   })
 })
 
-const PAGES = ['/', '/approvals', '/agents', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
+const PAGES = ['/', '/approvals', '/agents', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
 for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
   test(`every page works and can be read: ${look}`, async ({ page }) => {
     test.setTimeout(90_000)

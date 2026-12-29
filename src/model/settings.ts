@@ -2,7 +2,7 @@ export type SettingsPage = { id: string; label: string; admin?: boolean }
 type Group = { group: string; pages: SettingsPage[] }
 /** What is left behind the Settings entry of the user menu. */
 export const SETTINGS: Group[] = [
-  { group: 'You', pages: [{ id: 'preferences', label: 'Preferences' }, { id: 'my-connections', label: 'My connections' }] },
+  { group: 'You', pages: [{ id: 'preferences', label: 'Preferences' }, { id: 'my-connections', label: 'My connections' }, { id: 'privacy', label: 'Privacy' }] },
   { group: 'Setup', pages: [{ id: 'setup', label: 'Checklist', admin: true }, { id: 'people', label: 'People and roles', admin: true }] },
 ]
 /** Admin pages that sit in the sidebar, each with an address of its own. */

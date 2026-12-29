@@ -72,6 +72,39 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MePatch' } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
+  /consent:
+    get:
+      tags: [account]
+      operationId: getConsent
+      summary: What this person allowed, and whether they have to read the privacy notice first
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    post:
+      tags: [account]
+      operationId: giveConsent
+      summary: Agree to the notice that was shown. 409 `notice_changed` when there is a newer one
+      description: |
+        Any other route may answer 409 `consent_required`. The app then shows the notice, and repeats the call once the person has agreed.
+        `purposes` is everything that is on from now, so leaving one out turns it off.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Agreement' } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /consent/notice:
+    get:
+      tags: [account]
+      operationId: getNotice
+      summary: The text to agree to. Answers in English when it isn't there in the language asked for
+      parameters:
+        - { name: region, in: query, required: true, description: An id from `regions`, schema: { type: string } }
+        - { name: lang, in: query, schema: { type: string, pattern: '^[a-z]{2,3}$', default: en } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyNotice' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /consent/{purpose}:
+    parameters: [{ name: purpose, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [account]
+      operationId: changeConsent
+      summary: Turn one purpose on or off. 422 for a required one, 409 `needs_agreement` before the notice was agreed to
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: ['on'], properties: { 'on': { type: boolean } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+
   # ---------- workspace ----------
   /workspace:
     get:
@@ -406,6 +439,9 @@ paths:
       tags: [connections]
       operationId: startConnection
       summary: Start a sign-in. The app then navigates to `redirect_url`
+      description: |
+        The browser comes back to `return_to` with `connected=ok`, `cancelled` or `failed`, and `app=<id>`. The app says what happened.
+        In the first version `owner` is always `me`, and `tools` is everything the app offers: what one agent may do is chosen in its plan.
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectionStart' } } } }
       responses:
         '200': { description: 'Where to go. Null when no sign-in is needed and it is already connected', content: { application/json: { schema: { type: object, required: [redirect_url], properties: { redirect_url: { type: [string, 'null'], format: uri } } } } } }
@@ -547,7 +583,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, not_understood, consent_required, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable] }
+            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable] }
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }
@@ -590,6 +626,41 @@ components:
     MePatch:
       type: object
       properties: { name: { type: string, minLength: 1, maxLength: 120 }, job: { type: [string, 'null'] }, onboarded: { type: boolean }, notifications: { $ref: '#/components/schemas/Notifications' } }
+
+    Consent:
+      type: object
+      required: [needs_agreement, region, lang, regions, purposes]
+      properties:
+        needs_agreement: { type: boolean, description: 'Nothing was agreed to yet, or the notice changed in a way that needs a new yes' }
+        region: { type: [string, 'null'], description: Where the person said they live }
+        lang: { type: [string, 'null'] }
+        regions: { type: array, items: { type: object, required: [id, name, law], properties: { id: { type: string }, name: { type: string }, law: { type: string } } } }
+        purposes:
+          type: array
+          items:
+            type: object
+            required: [id, title, description, data, required, 'on']
+            properties: { id: { type: string }, title: { type: string }, description: { type: string }, data: { type: string, description: What it uses }, required: { type: boolean, description: Lumenar can't work without it }, 'on': { type: boolean } }
+    PrivacyNotice:
+      type: object
+      required: [region, lang, version, sha256, draft, sections]
+      properties:
+        region: { type: string }
+        lang: { type: string, description: The language of this text }
+        version: { type: integer }
+        sha256: { type: string }
+        draft: { type: boolean, description: The text isn't final. The app says so }
+        sections: { type: array, items: { type: object, required: [title, paragraphs, bullets], properties: { title: { type: string }, paragraphs: { type: array, items: { type: string } }, bullets: { type: array, items: { type: string } } } } }
+    Agreement:
+      type: object
+      required: [region, lang, notice_version, notice_sha256, age_confirmed, purposes]
+      properties:
+        region: { type: string }
+        lang: { type: string }
+        notice_version: { type: integer }
+        notice_sha256: { type: string }
+        age_confirmed: { type: boolean, description: The person says they are 18 or older }
+        purposes: { type: array, items: { type: string } }
 
     PolicyChoice: { type: string, enum: [allow, ask, block] }
     Policies:
