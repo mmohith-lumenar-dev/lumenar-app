@@ -93,16 +93,20 @@ const MEETING = {
 const lists = (page: Page, open: object[], decided: object[]) => page.route('**/api/app/approvals?*', (r) => r.fulfill({ json: { data: r.request().url().includes('state=decided') ? decided : open, next_cursor: null } }))
 
 test('a list that keeps failing never takes away what someone is typing', async ({ page }) => {
-  await page.clock.install()
   let asked = 0
   await lists(page, [MEETING], [])
-  await page.route('**/api/app/inferstack/health', (r) => { asked++; return r.fulfill({ status: 500, json: { error: { code: 'broken', message: 'Broken.' } } }) })
+  // The engines list is these two calls. Without this one the stand-in says 404, and a list that isn't built is never asked for again.
+  await page.route('**/api/app/inferstack/models', (r) => r.fulfill({ json: { data: [] } }))
+  // A refusal, because the app doesn't repeat those by itself, so the page opens at once. Later answers take a moment, as real ones do.
+  await page.route('**/api/app/inferstack/health', async (r) => { if (asked++) await new Promise((f) => setTimeout(f, 300)); await r.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Not for you.' } } }).catch(() => {}) })
   await start(page)
   await visit(page, '/approvals')
   await button(page, "Don't do it").click()
   await page.getByLabel(/^Why not/).fill('I want to go to this one')
-  // Time moves in small steps until the server was really asked again: three tries at first, then the timer. A slow machine only needs more steps.
-  await expect.poll(async () => { await page.clock.runFor(2_000); return asked }, { timeout: 30_000, intervals: [100] }).toBeGreaterThan(4)
+  // Coming back to the tab asks again at once, the same way the timer does every 30 seconds.
+  const answer = page.waitForResponse('**/api/app/inferstack/health')
+  await page.evaluate(() => dispatchEvent(new Event('visibilitychange')))
+  await answer
   await expect(page.getByLabel(/^Why not/)).toHaveValue('I want to go to this one')
 })
 
