@@ -101,10 +101,8 @@ test('a list that keeps failing never takes away what someone is typing', async 
   await visit(page, '/approvals')
   await button(page, "Don't do it").click()
   await page.getByLabel(/^Why not/).fill('I want to go to this one')
-  await page.clock.runFor(5_000)
-  const before = asked
-  await page.clock.runFor(65_000)
-  expect(asked).toBeGreaterThan(before)
+  // Time moves in small steps until the server was really asked again: three tries at first, then the timer. A slow machine only needs more steps.
+  await expect.poll(async () => { await page.clock.runFor(2_000); return asked }, { timeout: 30_000, intervals: [100] }).toBeGreaterThan(4)
   await expect(page.getByLabel(/^Why not/)).toHaveValue('I want to go to this one')
 })
 
