@@ -20,7 +20,7 @@ import { DisconnectDialog } from '../../parts/DisconnectDialog'
 import { MessagePreview, WordDiff } from '../../parts/Message'
 import { PlanChip, PlanList } from '../../parts/PlanList'
 import { type Gate, type Status, statusWord } from '../../parts/status'
-import { ServerStatus } from '../../shell/ServerStatus'
+import { PauseAll, ServerStatus } from '../../shell/ServerStatus'
 import { Sidebar } from '../../shell/Sidebar'
 import { TabStrip } from '../../shell/TitleBar'
 import { UndoBar } from '../../shell/UndoBar'
@@ -54,7 +54,7 @@ import { KeyTable, SecretBox } from '../settings/platform/Keys'
 import { CallTable } from '../settings/platform/Requests'
 import { CostByAgent, TotalFigures } from '../settings/platform/Usage'
 import { callFrom } from '../../api/inferstack'
-import { LimitRow, PauseAll, PolicyRow, RequestCard, RuleRow, RuleTester } from '../settings/Safety'
+import { LimitRow, PolicyRow, RuleRow, RuleTester } from '../settings/Safety'
 import { InviteBar, PeopleTable, SetupList } from '../settings/Setup'
 import { ConnectionRow } from '../settings/Connections'
 import { NotifyGrid, ThemePicker } from '../settings/You'
@@ -70,7 +70,7 @@ const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Sc
 const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)!.plan.name, check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group] = approvals
 const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
 const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines } }
-function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {} } }
+function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {} } }
 const sales = agents[0], sup = agents[3], tested = practiceDraft('test'), said = practiceDraft('plan').plan, full = tested.plan, job: Job = jobOf(W, full), test = tested.test!
 const running = { ...test, status: 'running' as const, runs: test.runs.map((r, i) => ({ ...r, status: (['done', 'running', 'queued'] as const)[i], output: i ? null : r.output })) }
 const stopped = { msg: sup.stopped!.message, tries: attemptsWords(sup.stopped!.attempts), tech: sup.stopped!.detail }
@@ -147,8 +147,8 @@ export function Components() {
         <Group title="Shell">
           <Show name="Brand"><Row><Star size={32} /><Wordmark height={14} /><StarShape size={32} className="text-agent" /><DarkBar /></Row></Show>
           <Show name="AgentMark · one shape per status"><Row>{(Object.keys(statusWord) as Status[]).map((x) => <span key={x} className="inline-flex items-center gap-2"><AgentMark status={x} named={false} />{statusWord[x]}</span>)}</Row></Show>
-          <Show name="Sidebar, ServerStatus" tall={440}><Sidebar at="agent-2" agents={[{ id: '1', name: 'Daily support digest', status: 'stopped' }, { id: '2', name: 'Monday sales brief', status: 'waiting' }, { id: '3', name: 'Weekly stock check', status: 'live' }, { id: '4', name: 'Friday cash summary', status: 'paused' }]} inbox={6} me="Jordan Lee" role="admin" drafts={[{ id: 'd', name: 'Leads digest' }]} theme="System" onNew={no} onGo={no} onViewAs={no} onTheme={no} onSignOut={no} server={<ServerStatus paused={false} engines={engines} next="Weekly stock check, Friday at 15:00." admin onEngines={no} onPause={no} />} /></Show>
-          <div className="grid content-start gap-6"><Show name="TabStrip"><TabStrip at="2" onGo={no} onClose={no} tabs={[{ id: '1', label: 'Daily support digest', status: 'stopped' }, { id: '2', label: 'Monday sales brief', status: 'live' }, { id: 'approvals', label: 'Inbox' }]} /></Show><Show name="UndoBar"><UndoBar label="email to Sales team (8)" until={until} onUndo={no} onSend={no} /></Show></div>
+          <Show name="Sidebar, ServerStatus" tall={640}><Sidebar at="agents" agents={4} inbox={6} me="Jordan Lee" role="admin" onNew={no} onGo={no} onViewAs={no} onSignOut={no} server={<ServerStatus paused={null} engines={engines} next="Weekly stock check, Friday at 15:00." admin onEngines={no} onPause={no} onResume={no} />} /></Show>
+          <div className="grid content-start gap-6"><Show name="TabStrip"><TabStrip at="2" onGo={no} onClose={no} tabs={[{ id: '1', label: 'Daily support digest', status: 'stopped' }, { id: '2', label: 'Monday sales brief', status: 'live' }, { id: 'approvals', label: 'Approvals' }]} /></Show><Show name="UndoBar"><UndoBar label="email to Sales team (8)" until={until} onUndo={no} onSend={no} /></Show></div>
         </Group>
         <Group title="Gate">
           {GATES.map((g) => <Show key={g.kind} name={`GateLine · ${g.kind}`}><GateLine gate={g} job={{ ...job, sends: g.kind !== 'none' }} /></Show>)}
@@ -217,7 +217,6 @@ export function Components() {
           <Show name="PeopleTable" wide><PeopleTable people={db.people} me={db.me.id} onRole={no} /></Show>
           <Show name="PolicyRow, LimitRow" wide><ul className="divide-y divide-line"><PolicyRow title="Send something" hint="Affects 4 agents." value="ask" onChange={no} /><PolicyRow title="Delete something" hint="No agent does this yet." value="block" onChange={no} /><LimitRow title="Too many people at once" hint="No approval gets past this."><Badge>20 people</Badge></LimitRow></ul></Show>
           <Show name="RuleRow, RuleTester"><ul className="mb-4 divide-y divide-line">{db.workspace.rules.slice(1).map((r) => <RuleRow key={r.id} r={r} onChange={no} />)}</ul><RuleTester onTry={async (text) => [{ text, rule: null }, { text: '', rule: 'Personal data' }]} /></Show>
-          <Show name="RequestCard · waiting, decided"><ul className="grid gap-3"><RequestCard x={db.requests[1]} onDecide={no} /><RequestCard x={{ ...db.requests[1], status: 'declined' }} onDecide={no} /></ul></Show>
           <Show name="PauseAll"><PauseAll paused={null} onPause={no} onResume={no} /></Show>
           <Show name="PauseAll · paused"><PauseAll paused={{ by: db.people[0], at: new Date().toISOString(), reason: 'Checking the stock numbers' }} onPause={no} onResume={no} /></Show>
           <Show name="LogTable" wide><LogTable rows={db.audit.slice(0, 4)} onOpen={no} /></Show>

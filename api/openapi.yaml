@@ -30,6 +30,9 @@ paths:
       tags: [account]
       operationId: startSignIn
       summary: Leave for the identity provider. A page navigation, not a fetch
+      description: |
+        When the person comes back without a session, send them to `/?signin=failed` (the provider said no, or something
+        broke) or `/?signin=no_company` (the account is real, but no company here uses it). The sign-in page explains each.
       security: []
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string, enum: [microsoft, google, okta] } }
@@ -49,6 +52,14 @@ paths:
       operationId: signOut
       summary: End the session
       responses: { '204': { description: Signed out }, '4XX': { $ref: '#/components/responses/Error' } }
+  /client-errors:
+    post:
+      tags: [account]
+      operationId: reportClientError
+      summary: A bug on the page, so that someone finds out. Proposed. Until it exists these reports are simply lost
+      description: At most ten per page load. `message` is the error and where in the code it happened, never what a person typed.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [message, path], properties: { message: { type: string, maxLength: 2000 }, path: { type: string, description: The page it happened on } } } } } }
+      responses: { '204': { description: Noted }, '4XX': { $ref: '#/components/responses/Error' } }
   /me:
     get:
       tags: [account]

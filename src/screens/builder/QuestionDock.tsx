@@ -33,7 +33,7 @@ function DockFrame({ title, left, more, onBack, onSkip, onUnsure, onNext, ready,
       <div className="min-h-0 overflow-y-auto px-4 pb-1 md:px-8">{children}</div>
       <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3 md:px-8">
         <p className="flex flex-1 items-center gap-2 text-sm text-muted max-md:hidden">{keys > 1 && <><Kbd>1</Kbd>to<Kbd>{keys}</Kbd>to choose</>}</p>
-        {onUnsure ? <Button look="quiet" onClick={onUnsure.run}>{onUnsure.label}</Button> : <Button look="quiet" onClick={onSkip}>Skip for now</Button>}
+        {onUnsure ? <Button onClick={onUnsure.run}>{onUnsure.label}</Button> : <Button onClick={onSkip}>Skip for now</Button>}
         <Button look="main" disabled={!ready} onClick={onNext}>{more ? 'Next' : 'Done'}</Button>
       </div>
     </section>

@@ -1,10 +1,9 @@
-import { Ban, Check, CirclePause, EyeOff, Hand, ShieldAlert, X } from 'lucide-react'
+import { Ban, Check, EyeOff, Hand, ShieldAlert, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { type Schemas, api, ok } from '../../api/client'
-import { moment } from '../../model/format'
 import { teamOf } from '../../model/rules'
 import { act, useStore, words } from '../../model/store'
-import { Badge, Button, Empty, Field, IconButton, Input, List, Notice, Section, Segmented, Select, Switch, Textarea } from '../../ui'
+import { Badge, Button, Field, IconButton, Input, List, Section, Segmented, Select, Switch, Textarea } from '../../ui'
 import { SettingRow } from './rows'
 
 type Policy = Schemas['PolicyChoice']
@@ -90,35 +89,4 @@ export function Rules() {
     </Section>
     <Section title="Try the rules"><RuleTester onTry={(text) => ok(api.POST('/rules/preview', { body: { text } })).then((r) => r.parts)} /></Section>
   </>
-}
-
-type Ask = Schemas['AdminRequest']
-type Verdict = 'allowed_once' | 'allowed' | 'declined'
-const SAID: Record<Verdict, string> = { allowed_once: 'Allowed once', allowed: 'Allowed for this agent', declined: 'Declined' }
-export const RequestCard = ({ x, agent, onDecide }: { x: Ask; agent?: string; onDecide: (v: Verdict) => unknown }) => (
-  <li className="grid gap-3 rounded-panel border border-line bg-canvas p-4 shadow-raised">
-    <div><p className="font-medium">{x.by.name} {agent && <span className="font-normal text-muted">for {agent}</span>}</p><p className="text-sm text-muted">Wants to use: {x.title}. {moment(x.asked_at)}</p></div>
-    <p className="text-read">"{x.reason}"</p>
-    {x.status === 'waiting' ? <div className="flex flex-wrap gap-2">{(['declined', 'allowed', 'allowed_once'] as const).map((v) => <Button key={v} onClick={() => onDecide(v)}>{{ declined: 'Decline', allowed: 'Allow for this agent', allowed_once: 'Allow once' }[v]}</Button>)}</div> : <div><Badge icon={x.status === 'declined' ? X : Check}>{SAID[x.status]}</Badge></div>}
-  </li>
-)
-export function Exceptions() {
-  const s = useStore(), all = s.requests.filter((x) => x.kind === 'held_data')
-  return all.length ? <ul className="grid gap-3">{all.map((x) => <RequestCard key={x.id} x={x} agent={s.agents.find((a) => a.id === x.agent_id)?.plan.name} onDecide={(v) => act.answerRequest(x.id, v)} />)}</ul> : <Empty icon={EyeOff} title="No requests">When someone needs data that a rule holds back, they ask here.</Empty>
-}
-
-/** For emergencies. Needs a reason, but no extra confirmation, because it is easy to undo. */
-export function PauseAll({ paused, onPause, onResume }: { paused: Schemas['Workspace']['paused']; onPause: (why: string) => unknown; onResume: () => unknown }) {
-  const [why, setWhy] = useState(''), [err, setErr] = useState('')
-  if (paused) return <Notice tone="wait" icon={CirclePause} title="All agents are paused" action={<Button look="main" onClick={onResume}>Resume all agents</Button>}>{paused.by.name}, {moment(paused.at)}: "{paused.reason}"</Notice>
-  return (
-    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (why.trim()) onPause(why.trim()); else setErr('Add a reason first. It goes in the audit log.') }}>
-      <Field label="Why are you pausing everything?" hint="Your name and the reason go in the audit log." error={err}>{(p) => <Input {...p} maxLength={500} value={why} onChange={(e) => { setWhy(e.target.value); setErr('') }} />}</Field>
-      <div><Button type="submit" size="lg" icon={CirclePause}>Pause all agents</Button></div>
-    </form>
-  )
-}
-export function Pause() {
-  const s = useStore()
-  return <PauseAll paused={s.workspace.paused} onPause={act.pauseAll} onResume={act.resumeAll} />
 }

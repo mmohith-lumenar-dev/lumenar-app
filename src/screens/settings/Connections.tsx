@@ -54,7 +54,7 @@ export function Connections() {
     <Section title="Plugins" aside={<Button size="sm" icon={Plus} onClick={() => link.add('plugin')}>Add a plugin</Button>}><p className="-mt-2 text-sm text-muted">Small add-ons that give an agent one more skill.</p><List>{ok('plugin').map(row)}</List></Section>
     <Section title="MCP servers" aside={<Button size="sm" icon={Plus} onClick={() => link.add('mcp')}>Add an MCP server</Button>}>
       <p className="-mt-2 text-sm text-muted">Links to another system's tools. Nobody can use one until you approve it.</p>
-      {links.length > 0 && <p>{links.length} request{links.length > 1 ? 's are' : ' is'} waiting for you in the <button type="button" className="underline underline-offset-3" onClick={() => go('approvals')}>Inbox</button>.</p>}
+      {links.length > 0 && <p>{links.length} request{links.length > 1 ? 's are' : ' is'} waiting for you in <button type="button" className="underline underline-offset-3" onClick={() => go('approvals')}>Approvals</button>.</p>}
       <List>{ok('mcp').map(row)}</List>
     </Section>
     <Section title="Personal accounts">

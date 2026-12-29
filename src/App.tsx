@@ -5,13 +5,12 @@ import { moment } from './model/format'
 import { GUIDE, TOUR } from './model/guide'
 import { open, useRoute } from './model/nav'
 import { appOf } from './model/rules'
-import { SETTINGS, isSettings } from './model/settings'
+import { CONSOLE, SETTINGS, isConsole, isSettings } from './model/settings'
 import { type State, Store, act, agentOf, draftOf, go, isAdmin, openTab, tabOf, useBoot, useStore, useUi } from './model/store'
 import { AgentMark } from './parts/AgentMark'
 import { Page } from './parts/Page'
 import { inboxItems, nextRun, statusOf, statusWord } from './parts/status'
-import { Agent } from './screens/agent/Agent'
-import { Builder } from './screens/builder/Builder'
+import { Agents, rank } from './screens/agents/Agents'
 import { Guide, topicsFor } from './screens/guide/Guide'
 import { Home } from './screens/home/Home'
 import { InboxScreen } from './screens/inbox/Inbox'
@@ -27,14 +26,16 @@ import { Sending } from './shell/UndoBar'
 import { Button, Empty, Notice, SideSheet, TipProvider } from './ui'
 import { Toasts } from './ui/Toast'
 
+const Agent = lazy(() => import('./screens/agent/Agent').then((m) => ({ default: m.Agent })))
+const Builder = lazy(() => import('./screens/builder/Builder').then((m) => ({ default: m.Builder })))
 const Settings = lazy(() => import('./screens/settings/Settings').then((m) => ({ default: m.Settings })))
 // The gallery shows sample data, so it exists only where the sample data does.
 const Components = __MOCK__ ? lazy(() => import('./screens/components/Components').then((m) => ({ default: m.Components }))) : null
 const AuthHandoff = lazy(() => import('./screens/auth/AuthHandoff').then((m) => ({ default: m.AuthHandoff })))
 
-const names: Record<string, string> = { home: 'Home', approvals: 'Inbox', templates: 'Library', guide: 'Guide', lost: 'Not found' }
-const label = (s: State, r: string) => names[r] ?? (isSettings(r) ? 'Settings' : r.startsWith('agent-') ? agentOf(s, r.slice(6))?.plan.name : draftOf(s, r.slice(6))?.plan.name) ?? 'Closed'
-const rank = { stopped: 0, waiting: 1, working: 2, live: 3, paused: 4 }
+const names: Record<string, string> = { home: 'New agent', approvals: 'Approvals', agents: 'Agents', templates: 'Templates', connections: 'Connections', guide: 'Docs', lost: 'Not found' }
+const label = (s: State, r: string) => names[r] ?? (isSettings(r) ? 'Settings' : isConsole(r) ? pages.find((p) => p.id === r)?.label : r.startsWith('agent-') ? agentOf(s, r.slice(6))?.plan.name : draftOf(s, r.slice(6))?.plan.name) ?? 'Closed'
+const pages = CONSOLE.flatMap((g) => g.pages)
 const dark = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-color-scheme: dark)')
 
 function Screen({ r }: { r: string }) {
@@ -42,9 +43,10 @@ function Screen({ r }: { r: string }) {
   if (r.startsWith('agent-')) return <Agent key={r} id={r.slice(6)} />
   if (r === 'approvals') return <InboxScreen />
   if (r === 'templates') return <Library />
+  if (r === 'agents') return <Agents />
   if (r === 'guide') return <Guide />
-  if (isSettings(r)) return <Settings page={r} />
-  return r === 'home' ? <Home /> : <Page><Empty icon={Compass} title="There is no page here" action={<Button onClick={() => go('home')}>Go to Home</Button>}>The link may be old, or cut off.</Empty></Page>
+  if (isSettings(r) || isConsole(r)) return <Settings page={r} />
+  return r === 'home' ? <Home /> : <Page><Empty icon={Compass} title="There is no page here" action={<Button onClick={() => go('agents')}>Go to Agents</Button>}>The link may be old, or cut off.</Empty></Page>
 }
 
 function useTheme() {
@@ -67,11 +69,9 @@ export function App() {
   const r = useRoute(), boot = useBoot()
   useTheme()
   const inside = boot.is === 'signed-out' ? <SignIn /> : boot.is === 'loading' ? <Loading full /> : boot.is === 'failed' ? <Failed full error={boot.error} retry={boot.retry} />
-    : (
-      <Store.Provider value={boot.state}>
-        {boot.state.me.job || boot.state.me.onboarded ? <Shell r={r} partly={boot.partly} retry={boot.retry} /> : <SignIn welcome={boot.state.me.name} />}
-      </Store.Provider>
-    )
+    // Outside the Store on purpose: the same place in the tree as the sign-in above, so its panel stays and only the card changes.
+    : !boot.state.me.job && !boot.state.me.onboarded ? <SignIn welcome={boot.state.me.name} />
+    : <Store.Provider value={boot.state}><Shell r={r} partly={boot.partly} retry={boot.retry} /></Store.Provider>
   return <TipProvider delay={400}><Suspense fallback={<Loading full />}>{r === 'components' && Components ? <><Components /><Toasts raise="bottom-4" /></> : inside}</Suspense></TipProvider>
 }
 
@@ -94,9 +94,9 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
   const asleep = s.engines.data.length > 0 && !s.engines.data.some((e) => e.up)
   const commands: Command[] = [
     ...agents.map((a) => ({ group: 'Agents', label: a.name, hint: statusWord[a.status], mark: <AgentMark status={a.status} named={false} />, run: () => go('agent-' + a.id) })),
-    ...['home', 'approvals', 'templates', 'guide'].map((p) => ({ group: 'Pages', label: names[p], run: () => go(p) })),
+    ...['approvals', 'agents', 'templates', ...(admin ? ['connections'] : []), 'guide'].map((p) => ({ group: 'Pages', label: names[p], run: () => go(p) })),
     { group: 'Actions', label: 'New agent', run: act.newAgent },
-    ...SETTINGS.flatMap((g) => g.pages.filter((p) => admin || !p.admin).map((p) => ({ group: 'Settings', label: p.label, hint: g.group, run: () => go(p.id) }))),
+    ...[...CONSOLE, ...SETTINGS].flatMap((g) => g.pages.filter((p) => admin || !p.admin).map((p) => ({ group: CONSOLE.includes(g) ? 'Pages' : 'Settings', label: p.label, hint: g.group, run: () => go(p.id) }))),
     ...s.agents.filter((a) => a.status === 'on' && !paused).flatMap((a) => [{ group: 'Actions', label: `Change ${a.plan.name}`, run: () => void act.change(a.id) }, { group: 'Actions', label: `Pause ${a.plan.name}`, run: () => void act.does(a.id, 'pause') }]),
     ...s.agents.filter((a) => a.status === 'stopped').map((a) => ({ group: 'Actions', label: `Fix ${a.plan.name}`, run: () => void act.fix(a.id) })),
     ...topicsFor(s).map((t) => ({ group: 'Guide', label: t.title, hint: 'Show me', run: () => act.showMe(t.id) })),
@@ -105,9 +105,9 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
   ]
   const side = (
     <Sidebar
-      at={r} agents={agents} drafts={s.drafts.filter((d) => d.reason === 'new' && d.id !== 'practice').map((d) => ({ id: d.id, name: d.plan.name }))} inbox={inboxItems(s).length} me={s.me.name} role={s.me.role} theme={s.theme} onGo={(x) => { setDrawer(false); go(x) }} onNew={() => { setDrawer(false); act.newAgent() }}
-      onViewAs={demo ? (v) => { demo!.viewAs(v); void act.refreshAll() } : undefined} onTheme={(t) => act.look((u) => { u.theme = t })} onSignOut={act.signOut}
-      server={<ServerStatus paused={!!paused} engines={s.engines.data} admin={admin} onEngines={() => go('engines')} onPause={() => go('pause')} next={paused ? 'All agents are paused.' : live ? `${live.plan.name}. ${nextRun(s, live)}.` : 'No agent is on.'} />}
+      at={r} agents={s.agents.length} inbox={inboxItems(s).length} me={s.me.name} role={s.me.role} onGo={(x) => { setDrawer(false); go(x) }} onNew={() => { setDrawer(false); act.newAgent() }}
+      onViewAs={demo ? (v) => { demo!.viewAs(v); void act.refreshAll() } : undefined} onSignOut={act.signOut}
+      server={<ServerStatus paused={paused} engines={s.engines.data} admin={admin} onEngines={() => go('engines')} onPause={act.pauseAll} onResume={act.resumeAll} next={paused ? 'All agents are paused.' : live ? `${live.plan.name}. ${nextRun(s, live)}.` : 'No agent is on.'} />}
     />
   )
   return (
@@ -129,7 +129,7 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
       <SideSheet open={drawer} onClose={() => setDrawer(false)} title="Menu">{side}</SideSheet>
       <CommandPalette open={find} onClose={() => setFind(false)} commands={commands} />
       {stop && <Coach key={'t' + s.tour.at} {...stop} at={stop.place.at} step={{ n: s.tour.at! + 1, of: TOUR.length }} next={s.tour.at === TOUR.length - 1 ? 'Finish' : 'Next'} onNext={() => act.tour(s.tour.at! + 1)} onBack={s.tour.at ? () => act.tour(s.tour.at! - 1) : undefined} onClose={() => act.tour(null)} closeLabel="Skip the tour" />}
-      {tip && <Coach key={tip.id} title={tip.title} text={tip.how.join(' ')} at={tip.place.at} next="Got it" onNext={() => act.tipDone(false)} second={{ label: 'Back to the Guide', run: () => act.tipDone(true) }} onClose={() => act.tipDone(false)} closeLabel="Close" />}
+      {tip && <Coach key={tip.id} title={tip.title} text={tip.how.join(' ')} at={tip.place.at} next="Got it" onNext={() => act.tipDone(false)} second={{ label: 'Back to Docs', run: () => act.tipDone(true) }} onClose={() => act.tipDone(false)} closeLabel="Close" />}
       <Toasts raise={r === 'approvals' ? 'bottom-52' : s.approvals.some((p) => p.send_at) || r.startsWith('draft-') ? 'bottom-24' : 'bottom-4'} />
     </>
   )

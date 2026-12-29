@@ -29,7 +29,7 @@ export function TabStrip({ tabs, at, onGo, onClose }: { tabs: TabInfo[]; at: str
 export function TitleBar({ tabs, at, title, side, onSide, onDrawer, onGo, onClose, onSearch }: { tabs: TabInfo[]; at: string; title: string; side: boolean; onSide: () => void; onDrawer: () => void; onGo: (id: string) => void; onClose: (id: string) => void; onSearch: () => void }) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 px-3">
-      <IconButton className="md:hidden" data-tour="guide" label="Open menu" icon={MenuIcon} onClick={onDrawer} />
+      <IconButton className="md:hidden" data-tour="guide status" label="Open menu" icon={MenuIcon} onClick={onDrawer} />
       <IconButton className="max-md:hidden" label={side ? 'Hide sidebar' : 'Show sidebar'} icon={PanelLeft} onClick={onSide} />
       <span className={cx('flex items-center gap-3 overflow-hidden px-1 transition-[width] duration-320 ease-glide', side ? 'md:w-[204px]' : 'md:w-[30px]')}><Star size={22} /><span aria-hidden={!side || undefined} className={cx('shrink-0 transition-opacity duration-200 max-md:hidden', !side && 'opacity-0')}><Wordmark height={12} /></span></span>
       <p className="flex-1 truncate font-medium md:hidden">{title}</p>

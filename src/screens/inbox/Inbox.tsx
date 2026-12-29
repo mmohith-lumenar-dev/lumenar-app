@@ -62,7 +62,7 @@ function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas[
     </CardFrame>
   ) : (
     <ApprovalCard
-      line={line} w={s} p={p} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={P.standing_yes}
+      line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={P.standing_yes}
       timeout={{ remind: hours(P.remind_after_hours), backup: s.people.find((x) => x.id === P.backup_approver_id)?.name ?? 'an admin', expire: `${hours(P.cancel_after_hours)} of work time` }}
       onSend={(standing) => act.decide(p.id, { action: 'approve', standing })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={(reason) => act.decide(p.id, { action: 'reject', reason: reason || undefined })} onSendRest={(without) => act.decide(p.id, { action: 'approve', without })}
       onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a?.stopped?.connection_id ? 'agent-' + a.id : 'policies')}
@@ -84,7 +84,7 @@ export function InboxScreen() {
         <InboxList items={items} done={done} view={s.decided ? 'done' : 'waiting'} onView={(v) => act.decided(v === 'done')} sel={at ?? null} onSel={act.select} />
       </div>
       <section aria-label="Details" data-tour="detail" className={cx('min-w-0 flex-1 flex-col md:flex', known ? 'flex' : 'max-md:hidden')}>
-        {known && <div className="border-b border-line px-2 py-2 md:hidden"><Button look="quiet" icon={ArrowLeft} onClick={() => act.select(null)}>Inbox</Button></div>}
+        {known && <div className="border-b border-line px-2 py-2 md:hidden"><Button look="quiet" icon={ArrowLeft} onClick={() => act.select(null)}>Approvals</Button></div>}
         {at ? <Detail key={at} s={s} k={at} onSaw={setSaw} /> : <div className="m-auto p-6"><Empty icon={Inbox} title="All clear">You have nothing to decide.</Empty></div>}
       </section>
       <DataSeenDialog source={saw} onClose={() => setSaw(null)} />

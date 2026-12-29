@@ -63,5 +63,14 @@ api.use({
     error instanceof ApiError || (error instanceof Error && error.name === 'AbortError') ? error : new ApiError(0, "Can't reach Lumenar. Check your connection and try again.", 'offline'),
 })
 
+/** Tells the server about a bug on this page, so it isn't only the person in front of it who knows. Refusals from the server are not bugs.
+    ponytail: ten per page load and no grouping. Swap in a real error tracker when there is one. */
+let reports = 0
+export function report(e: unknown) {
+  if (__MOCK__ || e instanceof ApiError || (e instanceof Error && e.name === 'AbortError') || ++reports > 10) return
+  const message = String(e instanceof Error ? (e.stack ?? e.message) : e).slice(0, 2000)
+  void api.POST('/client-errors', { body: { message, path: location.pathname }, keepalive: true }).catch(() => {})
+}
+
 /** The answer itself. A failed call has already thrown an ApiError. */
 export const ok = async <T>(call: Promise<{ data?: T }>): Promise<T> => (await call).data as T

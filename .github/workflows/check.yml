@@ -16,5 +16,5 @@ jobs:
       - run: npm run build
       - name: No keys and no sample server in the product build
         run: "! grep -rlE 'sk-lmn|lumenar-mock' dist"
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run e2e
