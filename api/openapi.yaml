@@ -881,6 +881,7 @@ components:
         send_at: { type: [string, 'null'], format: date-time, description: Set while it can still be undone }
         decided_by: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/PersonRef' }] }
         decided_at: { type: [string, 'null'], format: date-time }
+        editable: { type: boolean, description: 'False when the words of a message can only be sent or refused as they are, such as a suggested meeting time. Left out means a message can be edited' }
         edited: { type: boolean }
         reason: { type: [string, 'null'], description: 'With rejected, what the person wrote. With not_sent, one plain sentence that can be shown as it is' }
         items: { type: [array, 'null'], items: { $ref: '#/components/schemas/ApprovalItem' }, description: One per message when it is a group. Always null in the first version }

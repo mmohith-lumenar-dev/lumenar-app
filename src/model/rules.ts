@@ -33,6 +33,8 @@ export function audience(w: Pick<World, 'teams'>, to: Recipients) {
 }
 /** Some approvals are not messages, such as answering a meeting or moving a file. Those have nobody to send to. */
 export const isMessage = (to: Recipients) => !!to.team_id || to.extra.length > 0
+/** Some messages can only be sent or refused as they are, such as a suggested meeting time. The server says which. */
+export const canEdit = (p: { recipients: Recipients; editable?: boolean }) => isMessage(p.recipients) && p.editable !== false
 const SEND = { did: 'Sent', not: 'Not sent', sent: 'sent', soon: 'Sending', failed: 'Sending failed, and nobody got it.', no: "Don't send", now: 'Send now' }
 const DO: typeof SEND = { did: 'Done', not: 'Not done', sent: 'done', soon: 'Happening', failed: "It didn't work.", no: "Don't do it", now: 'Do it now' }
 /** A message is sent. Anything else is done, and must never read as sent. */

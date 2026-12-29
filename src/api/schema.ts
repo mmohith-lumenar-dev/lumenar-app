@@ -1371,6 +1371,8 @@ export interface components {
             decided_by: null | components["schemas"]["PersonRef"];
             /** Format: date-time */
             decided_at: string | null;
+            /** @description False when the words of a message can only be sent or refused as they are, such as a suggested meeting time. Left out means a message can be edited */
+            editable?: boolean;
             edited: boolean;
             /** @description With rejected, what the person wrote. With not_sent, one plain sentence that can be shown as it is */
             reason: string | null;
