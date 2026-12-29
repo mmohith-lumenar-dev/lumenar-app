@@ -159,3 +159,18 @@ test('an edit the server refuses is explained, and the words are kept', async ({
   await visit(page, '/approvals')
   await expect(page.getByLabel('Edit the message')).toHaveValue('Could we meet on Friday at 10?')
 })
+
+test('a yes the server is still carrying out never reads as sent', async ({ page }) => {
+  const mail = { ...MEETING, question: 'Send the reply?', recipients: { team_id: null, extra: ['ana@company.com'] }, body: 'See you then.' }, yes = { ...mail, status: 'sending', revision: 2, decided_by: { id: 'p1', name: 'Test Person' }, decided_at: '2026-12-29T08:05:00Z' }
+  await lists(page, [mail], [])
+  await page.route('**/api/app/approvals/a1/decision', async (r) => { await lists(page, [yes], []); await r.fulfill({ json: yes }) })
+  await start(page)
+  await visit(page, '/approvals')
+  await button(page, 'Send to 1 person').click()
+  await expect(page.getByText("Sending now. This page says when it's sent.")).toBeVisible()
+  await expect(page.getByText(/^Sent/)).toHaveCount(0)
+  await expect(button(page, 'Undo')).toHaveCount(0)
+  await lists(page, [], [{ ...yes, status: 'sent' }])
+  await expect(page.getByText(/^Sent by Test Person/)).toBeVisible()
+  await expect(page.getByText('Sent: email to ana@company.com.')).toBeVisible()
+})
