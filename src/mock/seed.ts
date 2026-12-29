@@ -8,7 +8,7 @@ export type StoredAgent = Pick<S['Agent'], 'id' | 'owner' | 'status' | 'version'
 export type StoredVersion = Omit<S['Version'], 'sample'>
 export type StoredDraft = Pick<S['Draft'], 'id' | 'request' | 'agent_id' | 'reason' | 'plan' | 'guessed'> & { owner: string; test: { plan: string; runs: string[] } | null }
 /** `pending` is a yes that can still be taken back. */
-export type StoredApproval = Omit<S['Approval'], 'check' | 'agent_name' | 'agent_id' | 'run_id'> & { agent_id: string; run_id: string; pending?: { ids: string[] | null; body?: string; dropped: string[]; standing: boolean } }
+export type StoredApproval = Omit<S['Approval'], 'check' | 'agent_name'> & { pending?: { ids: string[] | null; body?: string; dropped: string[]; standing: boolean } }
 export type Job = { run: string; starts: number; ends: number; text: string }
 export type Db = {
   signedIn: boolean; me: S['Me']; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
@@ -82,7 +82,7 @@ export function seed(now = Date.now()): Db {
     run('sup', ago(DAY + 3 * HOUR), 's-tickets-old', 47, 3, '47 tickets, 44 solved. Most common: password resets (9).', { approval: { state: 'standing', by: JORDAN, at: ago(20 * DAY) }, delivery: { state: 'sent', people: 5 } }),
   ]
   const version = (v: number, days: number, note: string, p: S['Plan']): StoredVersion => ({ version: v, created_at: ago(days * DAY), by: JORDAN, note, plan: p })
-  const asked = (id: string, agent_id: string, run_id: string, ms: number, x: Partial<StoredApproval> & Pick<StoredApproval, 'question' | 'recipients' | 'people'>): StoredApproval => ({
+  const asked = (id: string, agent_id: string | null, run_id: string | null, ms: number, x: Partial<StoredApproval> & Pick<StoredApproval, 'question' | 'recipients' | 'people'>): StoredApproval => ({
     id, revision: 1, agent_id, run_id, subject: null, body: '', facts: null, notices: [], status: 'waiting', asked_at: ago(ms), expires_at: new Date(now - ms + DAY).toISOString(), send_at: null, decided_by: null, decided_at: null, edited: false, reason: null, items: null, ...x,
   })
   const reminder = (n: string, amt: string, rest: string) => `Hello ${n}, a quick reminder that ${rest.replace('%', amt)} Reply to this email if you have already paid. Thank you!`
@@ -132,6 +132,7 @@ export function seed(now = Date.now()): Db {
       asked('a-stock', 'stock', 'r-1', 10 * MIN, { question: 'Email the stock list to 7 people?', recipients: stock.recipients, people: 7, body: runs[0].output!, facts: '4 of 310 items are below minimum' }),
       asked('a-sales', 'sales', 'r-2', 20 * MIN, { question: 'Email this summary to 8 people?', recipients: sales.recipients, people: 8, body: runs[1].output!, facts: '£48,200 this week, £45,470 last week', notices: ['Priya Nair and Sam Patel have never received this before.'] }),
       asked('a-inv', 'inv', 'r-3', HOUR, { question: 'Send 30 invoice reminders?', recipients: inv.recipients, people: 30, facts: '30 invoices over 30 days late', items }),
+      asked('a-meet', null, null, 2 * HOUR, { question: 'Decline "Vendor demo"?', subject: 'Vendor demo, Thursday 15:00', recipients: { team_id: null, extra: [] }, people: 0, body: 'You already have "Budget review" at that time. The organiser sees that you declined.' }),
       asked('a-old', 'inv', 'r-6', 6 * DAY, { question: 'Send 2 reminder emails to customers?', recipients: inv.recipients, people: 2, body: 'Hello, a quick reminder that invoice INV-1029 for £860 was due on Nov 2.', status: 'expired', decided_at: ago(5 * DAY) }),
     ],
     audit: [

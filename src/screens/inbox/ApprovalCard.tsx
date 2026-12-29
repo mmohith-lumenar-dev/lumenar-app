@@ -2,7 +2,7 @@ import { ShieldAlert, Smartphone } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { since } from '../../model/format'
-import { type World, audience, headcount, sendLabel, toText } from '../../model/rules'
+import { type World, audience, headcount, isMessage, sendLabel, toText, verbs } from '../../model/rules'
 import { DecisionBar, UnusualFacts } from '../../parts/Decide'
 import { MessagePreview, WordDiff } from '../../parts/Message'
 import { Button, Field, Fold, Input, Notice, Textarea } from '../../ui'
@@ -32,7 +32,7 @@ type P = ApprovalActions & { /** An edit begun earlier, and where to keep the ne
 
 /** Unusual facts, exact recipients, the message, the evidence. Then the decision, with no answer highlighted. */
 export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedOut, admin, canAlways, timeout, ...on }: P) {
-  const { check, agent_name: agent, recipients: to } = p
+  const { check, agent_name: agent, recipients: to } = p, v = verbs(to), message = isMessage(to)
   const [mode, setMode] = useState<'read' | 'edit' | 'reject'>(draft === undefined ? 'read' : 'edit'), [body, setBodyOnly] = useState(draft ?? p.body), [reason, setReason] = useState('')
   const setBody = (t: string) => { setBodyOnly(t); onDraft?.(t.trim() === p.body ? null : t) }, unsaved = mode === 'edit' && body.trim() !== p.body
   // Closing or reloading the page would lose the rewrite, so the browser asks first.
@@ -45,7 +45,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
   const blocked = check.result === 'block', bad = check.addresses, rest = blocked && bad.length && (headcount(w, to) ?? 0) > bad.length ? { ...to, extra: to.extra.filter((x) => !bad.includes(x)) } : null
   const bar = blocked ? (
     <DecisionBar status="No one can approve past this rule.">
-      <Button size="lg" onClick={() => on.onReject('')}>Don't send</Button>
+      <Button size="lg" onClick={() => on.onReject('')}>{v.no}</Button>
       {(admin || signedOut) && <Button size="lg" onClick={on.onRule}>{signedOut ? 'Open the agent' : 'See the rule'}</Button>}
       {rest && <Button size="lg" onClick={() => on.onSendRest(bad)}>Send to the other {audience(w, rest)}</Button>}
     </DecisionBar>
@@ -57,27 +57,27 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
   ) : mode === 'reject' ? (
     <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={p.agent_id ? `The owner of ${agent} sees it.` : undefined}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>
       <Button size="lg" look="quiet" onClick={() => setMode('read')}>Cancel</Button>
-      <Button size="lg" onClick={() => on.onReject(reason)}>Don't send it</Button>
+      <Button size="lg" onClick={() => on.onReject(reason)}>{message ? "Don't send it" : v.no}</Button>
     </DecisionBar>
   ) : (
-    <DecisionBar status="You can undo for 20 seconds after sending.">
-      <Button size="lg" onClick={() => setMode('reject')}>Don't send</Button>
-      <Button size="lg" onClick={() => setMode('edit')}>Edit first</Button>
+    <DecisionBar status={`You can undo for 20 seconds after ${message ? 'sending' : 'you approve'}.`}>
+      <Button size="lg" onClick={() => setMode('reject')}>{v.no}</Button>
+      {message && <Button size="lg" onClick={() => setMode('edit')}>Edit first</Button>}
       <Button size="lg" onClick={() => on.onSend()}>{sendLabel(w, to)}</Button>
     </DecisionBar>
   )
   return (
     <CardFrame line={line} agent={agent} wait={since(p.asked_at)} title={p.question} bar={bar}>
-      {blocked && <Notice tone="stop" icon={ShieldAlert} title="This can't be sent">{check.reason} {signedOut ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
+      {blocked && <Notice tone="stop" icon={ShieldAlert} title={`This can't be ${v.sent}`}>{check.reason} {signedOut ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
       <UnusualFacts facts={p.notices} />
-      <MessagePreview w={w} to={to} subject={p.subject ?? agent} body={p.body}>
+      {(message || p.body) && <MessagePreview w={w} to={message ? to : null} subject={p.subject ?? agent} body={p.body}>
         {mode === 'edit' && (
           <div className="grid gap-3">
             <Textarea autoFocus aria-label="Edit the message" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
             {body.trim() !== p.body && <div className="rounded-card bg-chrome p-3"><p className="mb-1 text-sm text-muted">Your changes to the AI's draft</p><WordDiff before={p.body} after={body} /></div>}
           </div>
         )}
-      </MessagePreview>
+      </MessagePreview>}
       <p className="-mt-2 text-sm text-muted">{p.facts && <>{p.facts}. </>}{source && <>From {rows} rows in {source}. </>}{on.onSaw && <button type="button" data-tour="saw" onClick={on.onSaw} className="rounded-in text-ink underline decoration-control underline-offset-3 hover:decoration-ink">What the AI saw</button>}</p>
       <div className="grid justify-items-start gap-2 border-t border-line pt-4">
         {canAlways && !blocked && mode === 'read' && (
@@ -86,7 +86,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
             <Button className="mt-2" onClick={() => on.onSend(true)}>Send, and allow for 30 days</Button>
           </Fold>
         )}
-        <Fold title="What happens if nobody answers?"><p className="text-muted">After {timeout.remind} there's a reminder, then it goes to {timeout.backup}. Still nothing after {timeout.expire}: it's cancelled, and nothing is sent.</p></Fold>
+        <Fold title="What happens if nobody answers?"><p className="text-muted">After {timeout.remind} there's a reminder, then it goes to {timeout.backup}. Still nothing after {timeout.expire}: it's cancelled, and nothing is {v.sent}.</p></Fold>
         {on.onPhone && <button type="button" onClick={on.onPhone} className="tap flex min-h-7 items-center gap-2 rounded-in text-sm text-muted transition-colors duration-120 hover:text-ink"><span className="flex w-2.5 justify-center"><Smartphone size={14} className="shrink-0" aria-hidden /></span>See it on a phone</button>}
       </div>
     </CardFrame>

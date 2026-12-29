@@ -5,7 +5,7 @@ import type { Engine } from '../../api/inferstack'
 import { ENGINES, seed } from '../../mock/seed'
 import { type Job, jobOf } from '../../model/plan'
 import { practiceDraft, practiceWorld } from '../../model/practice'
-import { checkPeople } from '../../model/rules'
+import { checkPeople, verbs } from '../../model/rules'
 import { type State, Store, act, go, useUi } from '../../model/store'
 import { AccessEditor } from '../../parts/AccessEditor'
 import { AddDialog } from '../../parts/AddDialog'
@@ -67,7 +67,7 @@ const GATES: Gate[] = [ASKS, { kind: 'waiting', note: 'Waiting for a yes' }, { k
 const soon = async () => {}
 const db = seed(), world = practiceWorld('plan'), { apps: APPS, sources: SOURCES } = world, W = { ...world, me: db.me, workspace: db.workspace }
 const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Schemas['Agent'] => ({ ...a, my_role: 'owner', next_run_at: new Date(Date.now() + 864e5).toISOString(), check: checkPeople(W, a.plan.recipients), waiting_approval_id: null, standing_yes: null, spent_usd: [0.021, 0.034, 0.008, 5.02][i], reference_spent_usd: [0.09, 0.12, 0.03, 9.4][i] }))
-const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)!.plan.name, check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group] = approvals
+const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)?.plan.name ?? 'Your assistant', check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group, meetingAsk] = approvals
 const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
 const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines }, off: [] }
 function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, welcomed: false } }
@@ -148,7 +148,7 @@ export function Components() {
           <Show name="Brand"><Row><Star size={32} /><Wordmark height={14} /><StarShape size={32} className="text-agent" /><DarkBar /></Row></Show>
           <Show name="AgentMark · one shape per status"><Row>{(Object.keys(statusWord) as Status[]).map((x) => <span key={x} className="inline-flex items-center gap-2"><AgentMark status={x} named={false} />{statusWord[x]}</span>)}</Row></Show>
           <Show name="Sidebar, ServerStatus" tall={640}><Sidebar at="agents" agents={4} inbox={6} me="Jordan Lee" role="admin" onNew={no} onGo={no} onViewAs={no} onSignOut={no} server={<ServerStatus paused={null} engines={engines} next="Weekly stock check, Friday at 15:00." admin onEngines={no} onPause={no} onResume={no} />} /></Show>
-          <div className="grid content-start gap-6"><Show name="TabStrip"><TabStrip at="2" onGo={no} onClose={no} tabs={[{ id: '1', label: 'Daily support digest', status: 'stopped' }, { id: '2', label: 'Monday sales brief', status: 'live' }, { id: 'approvals', label: 'Approvals' }]} /></Show><Show name="UndoBar"><UndoBar label="email to Sales team (8)" until={until} onUndo={no} onSend={no} /></Show></div>
+          <div className="grid content-start gap-6"><Show name="TabStrip"><TabStrip at="2" onGo={no} onClose={no} tabs={[{ id: '1', label: 'Daily support digest', status: 'stopped' }, { id: '2', label: 'Monday sales brief', status: 'live' }, { id: 'approvals', label: 'Approvals' }]} /></Show><Show name="UndoBar"><UndoBar label="email to Sales team (8)" words={verbs(full.recipients)} until={until} onUndo={no} onSend={no} /></Show></div>
         </Group>
         <Group title="Gate">
           {GATES.map((g) => <Show key={g.kind} name={`GateLine · ${g.kind}`}><GateLine gate={g} job={{ ...job, sends: g.kind !== 'none' }} /></Show>)}
@@ -176,6 +176,7 @@ export function Components() {
         <Group title="Inbox">
           <Show name="InboxList" tall={420}><InboxList items={items} done={[]} view="waiting" onView={no} sel="a:1" onSel={no} /></Show>
           <Show name="ApprovalCard" tall={620}><ApprovalCard w={W} p={salesAsk} source="Sales 2026 sheet" rows="214" admin canAlways timeout={timeout} {...cardActs} /></Show>
+          <Show name="ApprovalCard · not a message" tall={480}><ApprovalCard w={W} p={meetingAsk} source="" rows="0" admin canAlways={false} timeout={timeout} {...cardActs} /></Show>
           <Show name="ApprovalCard · blocked by a limit" tall={560}><ApprovalCard w={W} p={stockAsk} source="Stock sheet" rows="310" admin canAlways timeout={timeout} {...cardActs} /></Show>
           <Show name="GroupReview" tall={560}><GroupReview p={group} onDecide={no} onSaw={no} /></Show>
           <Show name="StoppedCard" tall={320}><StoppedCard agent={sup.plan.name} {...stopped} onFix={no} onOpen={no} /></Show>

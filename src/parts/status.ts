@@ -1,6 +1,6 @@
 import type { Schemas } from '../api/client'
 import { date, moment, since } from '../model/format'
-import { type Plan, appOf, isAdmin, needs } from '../model/rules'
+import { type Plan, appOf, isAdmin, needs, verbs } from '../model/rules'
 import { runDates } from '../model/schedule'
 import type { State } from '../model/store'
 
@@ -21,7 +21,7 @@ export type InboxItem = { key: string; kind: 'yes' | 'stopped' | 'request'; titl
 export function inboxItems(s: State): InboxItem[] {
   const yes = s.approvals.filter((p) => p.status === 'waiting').map((p): InboxItem => {
     const odd = p.items?.filter((x) => x.notice && x.status === 'waiting').length
-    return { key: 'a:' + p.id, kind: 'yes', title: p.question, agent: p.agent_name, wait: since(p.asked_at), why: p.check.result === 'block' ? 'This can\'t be sent as it is' : odd ? `${odd} need${odd === 1 ? 's' : ''} a closer look` : p.notices[0] }
+    return { key: 'a:' + p.id, kind: 'yes', title: p.question, agent: p.agent_name, wait: since(p.asked_at), why: p.check.result === 'block' ? `This can't be ${verbs(p.recipients).sent} as it is` : odd ? `${odd} need${odd === 1 ? 's' : ''} a closer look` : p.notices[0] }
   })
   const stopped = s.agents.filter((a) => a.status === 'stopped').map((a): InboxItem => ({ key: 'f:' + a.id, kind: 'stopped', title: 'It stopped. Nothing was sent.', agent: a.plan.name, why: a.stopped?.message }))
   const asked = !isAdmin(s) ? [] : s.requests.filter((q) => q.status === 'waiting').map((q): InboxItem => q.kind === 'app'
@@ -53,11 +53,12 @@ export function gateOf(s: State, a: Agent): Gate {
   return a.check.result === 'allow' && a.standing_yes ? { kind: 'allowed', note: `Already allowed until ${date(a.standing_yes.until)}` } : gateOfPlan(a.plan, a.check)
 }
 export function gateOfApproval(s: Pick<State, 'workspace'>, p: Approval): Gate {
-  if (p.send_at) return OPENING
-  if (p.status === 'rejected') return { kind: 'unsent', note: 'Not sent' }
-  if (p.status === 'not_sent') return { kind: 'unsent', note: 'Not sent. Sending failed' }
-  if (p.status === 'expired') return { kind: 'unsent', note: 'Nobody answered. Nothing was sent' }
-  if (p.status === 'sent') return { kind: 'sent', note: p.decided_by ? `Yes from ${p.decided_by.name}` : 'Sent after a yes' }
+  const v = verbs(p.recipients)
+  if (p.send_at) return { ...OPENING, note: `${v.soon} soon. You can undo` }
+  if (p.status === 'rejected') return { kind: 'unsent', note: v.not }
+  if (p.status === 'not_sent') return { kind: 'unsent', note: `${v.not}. ${v.did === 'Sent' ? 'Sending failed' : "It didn't work"}` }
+  if (p.status === 'expired') return { kind: 'unsent', note: `Nobody answered. Nothing was ${v.sent}` }
+  if (p.status === 'sent') return { kind: 'sent', note: p.decided_by ? `Yes from ${p.decided_by.name}` : `${v.did} after a yes` }
   if (s.workspace.paused) return { kind: 'paused', note: 'All agents are paused' }
   return p.check.result === 'block' ? BLOCKED : { kind: 'waiting', note: 'Waiting for a yes' }
 }

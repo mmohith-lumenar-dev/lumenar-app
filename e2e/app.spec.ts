@@ -79,6 +79,25 @@ test('a yes that could not be sent never looks sent', async ({ page }) => {
   expect(wrong).toEqual([])
 })
 
+test('a meeting is answered, not sent', async ({ page }) => {
+  const wrong = await start(page)
+  await visit(page, '/approvals')
+  await page.getByRole('button', { name: /Decline "Vendor demo"/ }).click()
+  const card = page.getByRole('region', { name: 'Details' })
+  await expect(card.getByText(/Not chosen yet|nobody yet/)).toHaveCount(0)
+  await expect(button(page, 'Edit first')).toHaveCount(0)
+  await button(page, 'Approve').click()
+  await expect(page.getByText('Not done yet: Decline "Vendor demo".')).toBeVisible()
+  await button(page, 'Undo').click()
+  await expect(page.getByText('Taken back. Nothing was done.')).toBeVisible()
+  await button(page, 'Approve').click()
+  await button(page, 'Do it now').click()
+  await expect(page.getByText('Done: Decline "Vendor demo".')).toBeVisible()
+  await expect(page.getByText(/^Done by Jordan Lee/)).toBeVisible()
+  await expect(card.getByText(/\bsent\b/i)).toHaveCount(0)
+  expect(wrong).toEqual([])
+})
+
 test('what comes later is not offered yet', async ({ page }) => {
   await start(page)
   await expect(page.getByRole('button', { name: 'Friday cash summary' })).toBeVisible()

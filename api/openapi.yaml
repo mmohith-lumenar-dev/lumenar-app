@@ -869,13 +869,13 @@ components:
         run_id: { type: [string, 'null'] }
         question: { type: string }
         subject: { type: [string, 'null'], description: The subject of the email. Null shows agent_name }
-        recipients: { $ref: '#/components/schemas/Recipients' }
+        recipients: { $ref: '#/components/schemas/Recipients', description: 'Nobody in it means this is not a message, such as answering a meeting. The app then says done instead of sent, and offers no edit' }
         people: { type: integer }
         body: { type: string }
         facts: { type: [string, 'null'] }
         notices: { type: array, items: { type: string }, description: 'Anything unusual, most important first' }
         check: { $ref: '#/components/schemas/Check' }
-        status: { type: string, enum: [waiting, sending, sent, not_sent, rejected, expired], description: 'not_sent: someone said yes, then sending failed and nothing left. `reason` says why. It is a decided one' }
+        status: { type: string, enum: [waiting, sending, sent, not_sent, rejected, expired], description: 'sent: it happened, also when it is not a message. not_sent: someone said yes, then it failed. `reason` says why. It is a decided one' }
         asked_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         send_at: { type: [string, 'null'], format: date-time, description: Set while it can still be undone }

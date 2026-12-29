@@ -5,7 +5,7 @@ import { PREFIX, type Schemas } from '../api/client'
 import { readHints } from '../model/hints'
 import { badVars, heldColumns, ifNow, ifText, openQuestions, planChanges } from '../model/plan'
 import {
-  type Check, type Plan, type Recipients, type World, accessState, appOf, checkPeople, clampTools, connOf, headcount, mayConnect, mayManage, missing, needs,
+  type Check, type Plan, type Recipients, type World, accessState, appOf, checkPeople, clampTools, connOf, headcount, isMessage, mayConnect, mayManage, missing, needs,
   offered, settleUses, sourceOf, teamOf, toText,
 } from '../model/rules'
 import { PAST } from '../model/samples'
@@ -98,11 +98,14 @@ function going(p: StoredApproval, ids: string[] | null, body?: string) {
   const its = p.items.filter((i) => (ids ? ids.includes(i.id) : i.status === 'waiting' || i.status === 'sending'))
   return { texts: its.map((i) => body ?? i.body), addresses: its.map((i) => i.address ?? '') }
 }
+/** A person's own assistant asks too, without an agent behind it. */
+const askedBy = (p: StoredApproval) => (p.agent_id ? (db.agents.find((x) => x.id === p.agent_id)?.plan.name ?? 'Deleted agent') : 'Your assistant')
+const ASK: Check = { result: 'ask', reason: null, addresses: [] }
 const approvalView = (p: StoredApproval): Schemas['Approval'] => {
   const { pending: _, ...rest } = p, a = db.agents.find((x) => x.id === p.agent_id), g = going(p, null)
-  return { ...rest, agent_name: a?.plan.name ?? 'Deleted agent', check: a ? mayLeave(a, p.recipients, g.texts, g.addresses) : { result: 'block', reason: 'This agent was deleted.', addresses: [] } }
+  return { ...rest, agent_name: askedBy(p), check: !p.agent_id ? ASK : a ? mayLeave(a, p.recipients, g.texts, g.addresses) : { result: 'block', reason: 'This agent was deleted.', addresses: [] } }
 }
-const approvalById = (id: string) => { const p = found(db.approvals.find((x) => x.id === id)); agentById(p.agent_id); return p }
+const approvalById = (id: string) => { const p = found(db.approvals.find((x) => x.id === id)); if (p.agent_id) agentById(p.agent_id); return p }
 /** Puts a yes back exactly as it was. Nothing has left yet. */
 function takeBack(p: StoredApproval) {
   if (!p.pending) return
@@ -121,17 +124,17 @@ function closeGroup(p: StoredApproval) {
 /** The undo time is over: ask everything once more, and only then send. */
 function flush(p: StoredApproval) {
   const h = p.pending!, a = db.agents.find((x) => x.id === p.agent_id), g = going(p, h.ids, h.body)
-  const c: Check = a ? mayLeave(a, p.recipients, g.texts, g.addresses) : { result: 'block', reason: 'deleted', addresses: [] }
-  const what = p.items ? `${g.texts.length} message${g.texts.length > 1 ? 's' : ''}` : toText(world(), p.recipients)
+  const c: Check = !p.agent_id ? ASK : a ? mayLeave(a, p.recipients, g.texts, g.addresses) : { result: 'block', reason: 'deleted', addresses: [] }
+  const what = p.items ? `${g.texts.length} message${g.texts.length > 1 ? 's' : ''}` : toText(world(), p.recipients) || p.question
   if (c.result === 'block') { takeBack(p); return log('approval', `Blocked just before sending: ${a?.plan.name ?? 'a deleted agent'} to ${what}. ${c.reason}`) }
   p.send_at = null; p.revision++
   delete p.pending
   if (trouble === 'send_fails') {
-    const reason = "The email service didn't accept the message, so nobody got it.", r = runOf(p)
+    const reason = isMessage(p.recipients) ? "The email service didn't accept the message, so nobody got it." : "The calendar didn't accept the answer, so nothing changed.", r = runOf(p)
     p.items?.forEach((i) => { if (i.status === 'sending') i.status = 'not_sent' })
     if (!p.items?.some((i) => i.status === 'waiting')) Object.assign(p, { status: 'not_sent', reason })
     if (r) { r.approval = { state: 'approved', by: p.decided_by, at: p.decided_at }; r.delivery = { state: 'not_sent', people: null } }
-    return log('approval', `Could not send: ${a!.plan.name} to ${what}. ${reason}`)
+    return log('approval', `Said yes, but it didn't work: ${askedBy(p)}, ${what}. ${reason}`)
   }
   if (h.body !== undefined) { if (p.items) p.items.forEach((i) => { if (h.ids!.includes(i.id)) i.body = h.body! }); else p.body = h.body; if (a && ++a.edits >= 3 && a.style === 'none') a.style = 'offered' }
   if (h.standing) { a!.standing = { to: toText(world(), p.recipients), until: iso(clock() + MONTH) }; log('agent_change', `${a!.plan.name} may send to ${a!.standing.to} without asking for 30 days`) }
@@ -140,10 +143,10 @@ function flush(p: StoredApproval) {
     const r = runOf(p)
     if (r) { r.approval = { state: h.body === undefined ? 'approved' : 'edited', by: p.decided_by, at: p.decided_at }; r.delivery = { state: 'sent', people: headcount(world(), p.recipients) }; r.output = p.body }
   }
-  log('approval', `${h.body === undefined ? 'Approved' : 'Approved with edits'}: ${a!.plan.name} to ${what}`, p.decided_by?.name)
+  log('approval', `${h.body === undefined ? 'Approved' : 'Approved with edits'}: ${askedBy(p)}${isMessage(p.recipients) ? ' to' : ','} ${what}`, p.decided_by?.name)
 }
 /** Nothing may go for this agent any more, not even what was about to. */
-const recall = (agent?: string) => db.approvals.forEach((p) => { if (p.pending && (!agent || p.agent_id === agent)) { takeBack(p); log('approval', `Took back before sending: ${db.agents.find((a) => a.id === p.agent_id)?.plan.name}`) } })
+const recall = (agent?: string) => db.approvals.forEach((p) => { if (p.pending && (!agent || p.agent_id === agent)) { takeBack(p); log('approval', `Took back before it happened: ${askedBy(p)}`) } })
 
 /* ---------- accounts ---------- */
 function stop(a: StoredAgent, app: string, connection_id: string | null) {
@@ -434,23 +437,24 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   streamRun: ({ p, signal }) => { runById(p.id); return follow(p.id, signal) },
   cancelRun({ p }) { const r = runById(p.id); if (r.status !== 'queued' && r.status !== 'running') refuse(409, 'finished', 'This run has already finished.'); Object.assign(r, { status: 'canceled', finished_at: iso(), delivery: { state: 'not_sent', people: null } }); return r },
 
-  listApprovals({ q }) { const open = q.get('state') !== 'decided'; return page(db.approvals.filter((p) => (p.status === 'waiting' || p.status === 'sending') === open && db.agents.some((a) => a.id === p.agent_id && (a.owner.id === db.me.id || db.me.role === 'admin' || a.shares.some((s) => s.person.id === db.me.id)))).map(approvalView), q) },
+  listApprovals({ q }) { const open = q.get('state') !== 'decided'; return page(db.approvals.filter((p) => (p.status === 'waiting' || p.status === 'sending') === open && (!p.agent_id || db.agents.some((a) => a.id === p.agent_id && (a.owner.id === db.me.id || db.me.role === 'admin' || a.shares.some((s) => s.person.id === db.me.id))))).map(approvalView), q) },
   decide({ p, body }) {
-    const x = approvalById(p.id), a = agentById(x.agent_id), one = body.item_ids ?? null
-    if (!['owner', 'approver'].includes(roleOn(a)) && db.me.role !== 'admin') refuse(403, 'forbidden', `You can't answer for ${a.plan.name}.`)
+    const x = approvalById(p.id), a = x.agent_id ? agentById(x.agent_id) : null, one = body.item_ids ?? null
+    if (a && !['owner', 'approver'].includes(roleOn(a)) && db.me.role !== 'admin') refuse(403, 'forbidden', `You can't answer for ${a.plan.name}.`)
     if (x.pending && x.items) flush(x)
     if (x.status !== 'waiting') refuse(409, 'already_decided', x.status === 'expired' ? 'Too late: this question has expired. Nothing was sent.' : `${x.decided_by?.name ?? 'Someone'} already answered this.`)
+    if (body.body !== undefined && !isMessage(x.recipients)) refuse(422, 'invalid', 'Only a message can be edited.')
     if (body.revision !== x.revision && !x.items) refuse(409, 'already_decided', 'This changed while you were reading it. Check it again.')
     const items = x.items ? stillWaiting(x, one) : null
     if (items && !items.length) refuse(409, 'already_decided', 'Someone already answered this.')
     if (items && body.body !== undefined && items.length !== 1) refuse(422, 'invalid', 'Edit one message at a time.')
     if (body.action === 'reject') {
-      log('approval', `Not sent: ${a.plan.name} to ${items ? `${items.length} customer${items.length > 1 ? 's' : ''}` : toText(world(), x.recipients)}`)
+      log('approval', `${isMessage(x.recipients) ? 'Not sent' : 'Not done'}: ${askedBy(x)}${isMessage(x.recipients) ? ' to' : ','} ${items ? `${items.length} customer${items.length > 1 ? 's' : ''}` : toText(world(), x.recipients) || x.question}`)
       if (items) { items.forEach((i) => { i.status = 'not_sent' }); x.revision++; closeGroup(x) } else { Object.assign(x, { status: 'rejected', decided_by: me(), decided_at: iso(), reason: body.reason || null, revision: x.revision + 1 }); const r = runOf(x); if (r) { r.approval = { state: 'rejected', by: me(), at: iso() }; r.delivery = { state: 'not_sent', people: null } } }
       return approvalView(x)
     }
     const drop = body.without ?? [], to = { ...x.recipients, extra: x.recipients.extra.filter((e) => !drop.includes(e)) }, ids = items?.map((i) => i.id) ?? null, g = going(x, ids, body.body)
-    const c = mayLeave(a, to, g.texts, g.addresses)
+    const c = a ? mayLeave(a, to, g.texts, g.addresses) : ASK
     if (c.result === 'block') refuse(422, 'blocked_by_rule', c.reason!)
     if (body.standing && !db.workspace.policies.standing_yes) refuse(403, 'forbidden', 'Your company asks before every send.')
     items?.forEach((i) => { i.status = 'sending' })
@@ -459,7 +463,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     Object.assign(x, { send_at: iso(clock() + HOLD), decided_by: me(), decided_at: iso(), edited: body.body !== undefined, revision: x.revision + 1, ...(items ? {} : { status: 'sending' }) })
     return approvalView(x)
   },
-  undoDecision({ p }) { const x = approvalById(p.id); if (!x.pending) refuse(409, 'too_late', 'Too late to undo: it has gone.'); takeBack(x); x.edited = false; log('approval', `Took back before sending: ${agentById(x.agent_id).plan.name}`); return approvalView(x) },
+  undoDecision({ p }) { const x = approvalById(p.id); if (!x.pending) refuse(409, 'too_late', 'Too late to undo: it has gone.'); takeBack(x); x.edited = false; log('approval', `Took back before it happened: ${askedBy(x)}`); return approvalView(x) },
   sendNow({ p }) { const x = approvalById(p.id); if (x.pending) flush(x); return approvalView(x) },
 
   listSources: () => data(sources()),

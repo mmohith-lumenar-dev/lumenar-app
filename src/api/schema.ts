@@ -1346,6 +1346,7 @@ export interface components {
             question: string;
             /** @description The subject of the email. Null shows agent_name */
             subject: string | null;
+            /** @description Nobody in it means this is not a message, such as answering a meeting. The app then says done instead of sent, and offers no edit */
             recipients: components["schemas"]["Recipients"];
             people: number;
             body: string;
@@ -1354,7 +1355,7 @@ export interface components {
             notices: string[];
             check: components["schemas"]["Check"];
             /**
-             * @description not_sent: someone said yes, then sending failed and nothing left. `reason` says why. It is a decided one
+             * @description sent: it happened, also when it is not a message. not_sent: someone said yes, then it failed. `reason` says why. It is a decided one
              * @enum {string}
              */
             status: "waiting" | "sending" | "sent" | "not_sent" | "rejected" | "expired";
