@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch'
+import { isHealth } from './inferstack'
 import type { components, paths } from './schema'
 
 export type Schemas = components['schemas']
@@ -58,8 +59,9 @@ api.use({
     if (r.method !== 'GET') r.headers.set('X-Lumenar-App', '1')
     return r
   },
-  async onResponse({ response }) {
+  async onResponse({ response, schemaPath }) {
     if (response.ok) return
+    if (response.status === 503 && schemaPath === '/inferstack/health') { const body: unknown = await response.clone().json().catch(() => null); if (isHealth(body)) return Response.json(body) }
     if (response.status === 401) signedOut()
     throw await toError(response)
   },

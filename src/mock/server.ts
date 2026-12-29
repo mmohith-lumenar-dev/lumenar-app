@@ -539,7 +539,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     return { totals: { requests: L.length, sessions: new Set(L.map((r) => r.session_id)).size, cost_usd, reference_cost_usd, savings_usd: reference_cost_usd - cost_usd, cache_hit_ratio: add('cache_n') / (add('cache_n') + add('prompt_n')), avg_latency_ms: add('latency_ms') / L.length, errors: L.filter((r) => r.status !== 'ok').length } }
   },
   listCalls({ q }) { adminOnly(); return data(db.ledger.slice(0, +(q.get('limit') ?? 50))) },
-  getHealth: () => ({ status: trouble === 'engine_down' ? 'degraded' : 'ok', version: 'sample', uptime_s: 93_600, engines: Object.fromEntries(ENGINES.map((e) => [e.name, { up: trouble !== 'engine_down', model: e.model, tier: e.tier, error: trouble === 'engine_down' ? 'connection refused' : null }])) }),
+  getHealth: () => json({ status: trouble === 'engine_down' ? 'degraded' : 'ok', version: 'sample', uptime_s: 93_600, engines: Object.fromEntries(ENGINES.map((e) => [e.name, { up: trouble !== 'engine_down', model: e.model, tier: e.tier, replicas: 1, healthy_replicas: trouble === 'engine_down' ? 0 : 1, error: trouble === 'engine_down' ? 'connection refused' : null }])) }, trouble === 'engine_down' ? 503 : 200),
   listModels: () => data([{ id: 'auto', inferstack: { kind: 'session_aware_router', default_policy: 'balanced' } }, ...ENGINES.map((e) => ({ id: e.name, inferstack: { engine: e.name, tier: e.tier, precision: e.precision, ctx: e.ctx, hourly_cost_usd: e.hourly_cost_usd } }))]),
 }
 function runById(id: string) { const r = found(db.runs.find((x) => x.id === id)); if (r.agent_id) agentById(r.agent_id); return r }

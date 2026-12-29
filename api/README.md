@@ -71,10 +71,12 @@ anything" rule would open the whole gateway to every member.
 
 Each operation backed by the gateway has an `x-inferstack` line.
 
-- `confirmed`: the route and fields were read from the published Lumenar Console on 24 December 2026. They have not been
-  tried against a running gateway, because it did not answer that day.
-- `proposed`: our best guess. Today that is only `/inferstack/keys`. The architecture diagrams show accounts, keys and
-  billing in the gateway, but the Console does not use them. The gateway's own `/openapi.json` would settle it.
+- `confirmed`: the route and fields were read from the published Lumenar Console on 24 December 2026. Health, models, stats,
+  ledger and keys were also tried against a gateway on a developer's machine on 29 December 2026.
+- `proposed`: our best guess. Nothing is, today.
+
+The four routes above are passed on as they are. Keys are not: the gateway's own field names and times differ from `ApiKey`, so
+the backend turns them into the shape in the contract.
 
 Everything else is a product route that Inferstack does not have: schedules, approvals, connections, rules, people, audit.
 
