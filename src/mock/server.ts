@@ -295,7 +295,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     log('admin_change', `Changed company rules: ${[...Object.keys(rest), ...Object.keys(policies ?? {})].map((k) => k.replaceAll('_', ' ')).join(', ') || 'setup checklist'}`)
     return W
   },
-  pauseAll({ body }) { adminOnly(); recall(); db.workspace.paused = { by: me(), at: iso(), reason: body.reason }; log('admin_change', `Paused all agents: ${body.reason}`); return db.workspace },
+  pauseAll({ body }) { adminOnly(); recall(); db.workspace.paused = { by: me(), at: iso(), reason: body.reason }; log('admin_change', 'Paused all agents'); return db.workspace },
   resumeAll() { adminOnly(); db.workspace.paused = null; log('admin_change', 'Resumed all agents'); return db.workspace },
   listPeople: () => data(db.people),
   invitePerson({ body }) {
@@ -449,7 +449,7 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     if (items && !items.length) refuse(409, 'already_decided', 'Someone already answered this.')
     if (items && body.body !== undefined && items.length !== 1) refuse(422, 'invalid', 'Edit one message at a time.')
     if (body.action === 'reject') {
-      log('approval', `${isMessage(x.recipients) ? 'Not sent' : 'Not done'}: ${askedBy(x)}${isMessage(x.recipients) ? ' to' : ','} ${items ? `${items.length} customer${items.length > 1 ? 's' : ''}` : toText(world(), x.recipients) || x.question}${body.reason ? ` (reason: ${body.reason})` : ''}`)
+      log('approval', `${isMessage(x.recipients) ? 'Not sent' : 'Not done'}: ${askedBy(x)}${isMessage(x.recipients) ? ' to' : ','} ${items ? `${items.length} customer${items.length > 1 ? 's' : ''}` : toText(world(), x.recipients) || x.question}`)
       if (items) { items.forEach((i) => { i.status = 'not_sent' }); x.revision++; closeGroup(x) } else { Object.assign(x, { status: 'rejected', decided_by: me(), decided_at: iso(), reason: body.reason || null, revision: x.revision + 1 }); const r = runOf(x); if (r) { r.approval = { state: 'rejected', by: me(), at: iso() }; r.delivery = { state: 'not_sent', people: null } } }
       return approvalView(x)
     }

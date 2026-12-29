@@ -95,6 +95,8 @@ test('pausing takes back what is about to go, for one agent as well as for all',
   expect((await approval('a-sales')).status).toBe('waiting')
   await decide('a-sales')
   await ok(api.PUT('/workspace/pause', { body: { reason: 'Checking something' } }))
+  // What a person typed never goes in the log.
+  expect(JSON.stringify(mock.peek().audit)).not.toContain('Checking something')
   later()
   expect((await approval('a-sales')).status).toBe('waiting')
 })
