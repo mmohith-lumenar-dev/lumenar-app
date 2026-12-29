@@ -82,6 +82,64 @@ export interface paths {
         patch: operations["updateMe"];
         trace?: never;
     };
+    "/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this person allowed, and whether they have to read the privacy notice first */
+        get: operations["getConsent"];
+        put?: never;
+        /**
+         * Agree to the notice that was shown. 409 `notice_changed` when there is a newer one
+         * @description Any other route may answer 409 `consent_required`. The app then shows the notice, and repeats the call once the person has agreed.
+         *     `purposes` is everything that is on from now, so leaving one out turns it off.
+         */
+        post: operations["giveConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/consent/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The text to agree to. Answers in English when it isn't there in the language asked for */
+        get: operations["getNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/consent/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn one purpose on or off. 422 for a required one, 409 `needs_agreement` before the notice was agreed to */
+        put: operations["changeConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -679,7 +737,11 @@ export interface paths {
         /** Company accounts and this person's own */
         get: operations["listConnections"];
         put?: never;
-        /** Start a sign-in. The app then navigates to `redirect_url` */
+        /**
+         * Start a sign-in. The app then navigates to `redirect_url`
+         * @description The browser comes back to `return_to` with `connected=ok`, `cancelled` or `failed`, and `app=<id>`. The app says what happened.
+         *     In the first version `owner` is always `me`, and `tools` is everything the app offers: what one agent may do is chosen in its plan.
+         */
         post: operations["startConnection"];
         delete?: never;
         options?: never;
@@ -905,6 +967,9 @@ export interface components {
                  * @example changed
                  * @example not_understood
                  * @example consent_required
+                 * @example notice_changed
+                 * @example needs_agreement
+                 * @example not_set_up
                  * @example paused
                  * @example busy
                  * @example budget
@@ -968,6 +1033,51 @@ export interface components {
             job?: string | null;
             onboarded?: boolean;
             notifications?: components["schemas"]["Notifications"];
+        };
+        Consent: {
+            /** @description Nothing was agreed to yet, or the notice changed in a way that needs a new yes */
+            needs_agreement: boolean;
+            /** @description Where the person said they live */
+            region: string | null;
+            lang: string | null;
+            regions: {
+                id: string;
+                name: string;
+                law: string;
+            }[];
+            purposes: {
+                id: string;
+                title: string;
+                description: string;
+                /** @description What it uses */
+                data: string;
+                /** @description Lumenar can't work without it */
+                required: boolean;
+                on: boolean;
+            }[];
+        };
+        PrivacyNotice: {
+            region: string;
+            /** @description The language of this text */
+            lang: string;
+            version: number;
+            sha256: string;
+            /** @description The text isn't final. The app says so */
+            draft: boolean;
+            sections: {
+                title: string;
+                paragraphs: string[];
+                bullets: string[];
+            }[];
+        };
+        Agreement: {
+            region: string;
+            lang: string;
+            notice_version: number;
+            notice_sha256: string;
+            /** @description The person says they are 18 or older */
+            age_confirmed: boolean;
+            purposes: string[];
         };
         /** @enum {string} */
         PolicyChoice: "allow" | "ask" | "block";
@@ -1210,6 +1320,8 @@ export interface components {
         };
         DraftCreate: {
             request: string;
+            /** @description Where the person is, as an IANA name, so that 'at 9' means 9 there. Without it the server uses the zone it knows for them */
+            timezone?: string;
         } | {
             agent_id: string;
             /** @enum {string} */
@@ -1776,6 +1888,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consent"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    giveConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Agreement"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consent"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getNotice: {
+        parameters: {
+            query: {
+                /** @description An id from `regions` */
+                region: string;
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyNotice"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    changeConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consent"];
                 };
             };
             "4XX": components["responses"]["Error"];

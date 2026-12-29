@@ -42,7 +42,7 @@ export function Connections() {
     ]
     return (
       <ConnectionRow key={app.id} app={app} tools={c?.tools ?? []} used={used} st={!c ? 'none' : c.status === 'on' ? 'on' : 'off'} ask={asks(app.id)} off={off}>
-        {!c ? <Button size="sm" look={asks(app.id) ? 'main' : 'plain'} aria-label={`Connect ${app.name}`} onClick={() => link.connect(app.id, [], true)}>Connect</Button>
+        {!c ? __LATER__ && <Button size="sm" look={asks(app.id) ? 'main' : 'plain'} aria-label={`Connect ${app.name}`} onClick={() => link.connect(app.id, [], true)}>Connect</Button>
           : c.status !== 'on' && <Button size="sm" look="main" aria-label={`Reconnect ${app.name}`} onClick={() => act.reconnect(c.id)}>Reconnect</Button>}
       </ConnectionRow>
     )
@@ -50,7 +50,7 @@ export function Connections() {
   const ok = (k: App['kind']) => s.apps.filter((a) => a.kind === k && isApproved(a)), links = s.requests.filter((q) => q.kind === 'app' && q.status === 'waiting' && !ok('app').some((a) => a.id === q.app_id))
   const mine = s.connections.filter((c) => c.owner), affected = s.agents.filter((a) => a.plan.uses.some((u) => mine.some((c) => c.id === u.connection_id))).map((a) => a.plan.name)
   return <>
-    <Section title="Apps"><List>{ok('app').map(row)}</List></Section>
+    <Section title="Apps" aside={!__LATER__ && <Button size="sm" onClick={() => go('my-connections')}>My connections</Button>}>{!__LATER__ && <p className="-mt-2 text-sm text-muted">For now everyone connects their own accounts, under My connections or while building an agent.</p>}<List>{ok('app').map(row)}</List></Section>
     {/* Adding these comes later. Anything already approved stays here, so it can always be taken away. */}
     {(__LATER__ || ok('plugin').length > 0) && <Section title="Plugins" aside={__LATER__ && <Button size="sm" icon={Plus} onClick={() => link.add('plugin')}>Add a plugin</Button>}><p className="-mt-2 text-sm text-muted">Small add-ons that give an agent one more skill.</p><List>{ok('plugin').map(row)}</List></Section>}
     {(__LATER__ || ok('mcp').length > 0) && <Section title="MCP servers" aside={__LATER__ && <Button size="sm" icon={Plus} onClick={() => link.add('mcp')}>Add an MCP server</Button>}>
@@ -59,7 +59,7 @@ export function Connections() {
       <List>{ok('mcp').map(row)}</List>
     </Section>}
     <Section title="Personal accounts">
-      <List><SettingRow title="People can connect their own accounts" hint={`Only their own agents can use them. ${mine.length ? `${mine.length} connected now.` : 'Nobody has connected one yet.'}`}>
+      <List><SettingRow title="People can connect their own accounts" hint="Only their own agents can use them. Nobody else sees them, admins included.">
         <Switch label="People can connect their own accounts" on={s.workspace.policies.personal_accounts} onChange={(on) => (!on && affected.length ? setOff({ title: 'Stop personal accounts?', action: 'Stop them', agents: affected, run: () => act.personalAccounts(false) }) : void act.personalAccounts(on))} />
       </SettingRow></List>
     </Section>

@@ -7,8 +7,8 @@ import type { ConnectionCardProps } from './ConnectionCard'
 
 type For = { draft?: string; uses?: Use[]; why?: string }
 export const askedFor = (s: State, app: string) => s.requests.some((q) => q.app_id === app && q.by.id === s.me.id && q.status === 'waiting')
-/** Your own account comes first, because a company account opens it to everyone. */
-const ownersOf = (s: State, app: App) => (['me', 'company'] as const).filter((o) => mayConnect(s, app, o))
+/** Your own account comes first, because a company account opens it to everyone. In the first version people only connect their own. */
+const ownersOf = (s: State, app: App, company = __LATER__) => (['me', ...(company ? ['company' as const] : [])] as const).filter((o) => mayConnect(s, app, o))
 
 /** The connect and add windows, wired to the store once and shared by the builder, the agent page, Settings and the Inbox. */
 export function useConnector(s: State, on: For = {}): { ui: ReactNode; connect: (app: string, need?: string[], company?: boolean) => void; add: (kind?: App['kind'], review?: App) => void } {
@@ -34,7 +34,7 @@ export function useConnector(s: State, on: For = {}): { ui: ReactNode; connect: 
     )}
     {ask && (
       <ConnectDialog
-        key={ask.app.id} app={ask.app} owners={ownersOf(s, ask.app).filter((o) => !ask.company || o === 'company')} need={ask.need} max={offered(ask.app).filter((t) => !blockedTools(ask.app).includes(t))} canAsk={!isAdmin(s) && !askedFor(s, ask.app.id)}
+        key={ask.app.id} app={ask.app} owners={ownersOf(s, ask.app, __LATER__ || ask.company).filter((o) => !ask.company || o === 'company')} need={ask.need} max={offered(ask.app).filter((t) => !blockedTools(ask.app).includes(t))} canAsk={__LATER__ && !isAdmin(s) && !askedFor(s, ask.app.id)}
         onClose={() => setAsk(null)} onAsk={async () => { await act.askFor({ app_id: ask.app.id }, why); setAsk(null) }}
         onGo={async (owner, tools) => { await act.signInTo({ app: ask.app.id, owner, tools, draft: on.draft }); setAsk(null) }}
       />

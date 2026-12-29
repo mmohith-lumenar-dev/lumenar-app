@@ -42,6 +42,8 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
   exactly what will happen. The page then says "done" instead of "sent", and offers no edit. If you refuse an edit for another
   reason, the page shows your `message` and keeps what the person typed.
 - **A message that can't be edited**, such as a suggested meeting time, says `editable: false`. The page then offers no edit.
+- **Consent:** answer 409 `consent_required` wherever it is missing. The app shows your notice from `/consent/notice`, sends back exactly the
+  version that was shown, and repeats the call. Without the consent routes it only shows your `message`.
 - **Reading a sentence** can take a minute. The app waits, lets the person leave the page, and keeps their words if it fails. It shows
   your `message` next to the box, so say what to do next in it.
 - **`next_run_at`** is the only thing the app promises a run from. Leave it null whenever nothing would run.

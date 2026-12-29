@@ -268,6 +268,16 @@ function page<T>(all: T[], q: URLSearchParams) {
   return { data: all.slice(from, from + n), next_cursor: from + n < all.length ? String(from + n) : null }
 }
 
+/* ---------- consent. Everyone in the sample company has agreed already ---------- */
+const AGREED = { region: 'UK', on: ['run'] }
+const REGIONS = [{ id: 'EU', name: 'European Union', law: 'GDPR' }, { id: 'UK', name: 'United Kingdom', law: 'UK GDPR' }, { id: 'OT', name: 'Another country', law: 'Your local law' }]
+const PURPOSES = [
+  { id: 'run', title: 'Run your assistant', description: 'Read your work email and calendar, and prepare drafts for you to approve.', data: 'Email messages, calendar events, names and addresses', required: true },
+  { id: 'voice', title: 'Learn your writing style', description: 'Study replies you have already sent, so drafts sound like you.', data: 'Your sent emails', required: false },
+]
+const NOTICE = { lang: 'en', version: 1, sha256: 'sample', draft: true, sections: [{ title: 'Who we are', paragraphs: ['A sample notice. Your company shows its own text here.'], bullets: [] }, { title: 'Your rights', paragraphs: ['You can ask for these at any time:'], bullets: ['See your data', 'Correct it', 'Have it deleted'] }] }
+const consentView = (): Schemas['Consent'] => { const c = db.consent ?? AGREED; return { needs_agreement: !c.region, region: c.region, lang: c.region && 'en', regions: REGIONS, purposes: PURPOSES.map((p) => ({ ...p, on: c.on.includes(p.id) })) } }
+
 /* ---------- every operation in the contract ---------- */
 type Op = keyof operations
 type Json<R> = R extends { content: { 'application/json': infer B } } ? B : null
@@ -282,6 +292,20 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   reportClientError: () => null,
   getMe: () => db.me,
   updateMe({ body }) { const was = db.me.name; Object.assign(db.me, body); if (body.name) for (const p of db.people) if (p.id === db.me.id && was !== body.name) p.name = body.name; return db.me },
+
+  getConsent: consentView,
+  getNotice: ({ q }) => { const region = found(REGIONS.find((r) => r.id === q.get('region'))); return { ...NOTICE, region: region.id } },
+  giveConsent({ body }) {
+    if (!body.age_confirmed) refuse(422, 'invalid', 'Confirm that you are 18 or older.')
+    if (body.notice_sha256 !== NOTICE.sha256) refuse(409, 'notice_changed', 'The privacy notice changed. Read the new version first.')
+    if (!body.purposes.includes('run')) refuse(422, 'invalid', '"Run your assistant" is needed to use Lumenar.')
+    db.consent = { region: body.region, on: body.purposes }; return consentView()
+  },
+  changeConsent({ p, body }) {
+    const c = db.consent ?? AGREED, x = found(PURPOSES.find((y) => y.id === p.purpose))
+    if (x.required && !body.on) refuse(422, 'invalid', `Turning off "${x.title}" means closing your account.`)
+    db.consent = { ...c, on: [...c.on.filter((y) => y !== x.id), ...(body.on ? [x.id] : [])] }; return consentView()
+  },
 
   getWorkspace: () => db.workspace,
   updateWorkspace({ body }) {
@@ -575,6 +599,7 @@ export const ROUTES: Record<Op, string> = {
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',
   listDrafts: 'GET /drafts', createDraft: 'POST /drafts 201', getDraft: 'GET /drafts/:id', updateDraft: 'PATCH /drafts/:id', deleteDraft: 'DELETE /drafts/:id', sayChange: 'POST /drafts/:id/say', testDraft: 'POST /drafts/:id/test 202', compareModels: 'POST /drafts/:id/compare 202', publishDraft: 'POST /drafts/:id/publish',
   getRun: 'GET /runs/:id', streamRun: 'GET /runs/:id/events', cancelRun: 'POST /runs/:id/cancel', listApprovals: 'GET /approvals', decide: 'POST /approvals/:id/decision', undoDecision: 'POST /approvals/:id/undo', sendNow: 'POST /approvals/:id/send',
+  getConsent: 'GET /consent', getNotice: 'GET /consent/notice', giveConsent: 'POST /consent', changeConsent: 'PUT /consent/:purpose',
   listSources: 'GET /sources', listApps: 'GET /apps', inspectServer: 'POST /apps', approveApp: 'PUT /apps/:id/approval', unapproveApp: 'DELETE /apps/:id/approval', listConnections: 'GET /connections', startConnection: 'POST /connections', disconnect: 'DELETE /connections/:id', listRequests: 'GET /requests', askAdmin: 'POST /requests 201', answerRequest: 'PATCH /requests/:id',
   previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /inferstack/keys', createKey: 'POST /inferstack/keys 201', revokeKey: 'DELETE /inferstack/keys/:id', getStats: 'GET /inferstack/stats', listCalls: 'GET /inferstack/ledger', getHealth: 'GET /inferstack/health', listModels: 'GET /inferstack/models',
 }

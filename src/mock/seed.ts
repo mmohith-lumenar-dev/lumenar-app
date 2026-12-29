@@ -12,7 +12,7 @@ export type StoredApproval = Omit<S['Approval'], 'check' | 'agent_name'> & { pen
 export type Job = { run: string; starts: number; ends: number; text: string }
 export type Db = {
   signedIn: boolean; me: S['Me']; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
-  connections: S['Connection'][]; signIns: Record<string, S['ConnectionStart']>; templates: S['Template'][]; requests: S['AdminRequest'][]
+  connections: S['Connection'][]; signIns: Record<string, S['ConnectionStart']>; consent?: { region: string | null; on: string[] }; templates: S['Template'][]; requests: S['AdminRequest'][]
   agents: StoredAgent[]; versions: Record<string, StoredVersion[]>; drafts: StoredDraft[]; runs: S['Run'][]; jobs: Job[]; approvals: StoredApproval[]
   audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number
 }

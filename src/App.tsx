@@ -8,6 +8,7 @@ import { appOf } from './model/rules'
 import { CONSOLE, SETTINGS, isConsole, isSettings } from './model/settings'
 import { type State, Store, act, agentOf, draftOf, go, hasTour, isAdmin, isOff, openTab, tabOf, useBoot, useStore, useUi } from './model/store'
 import { AgentMark } from './parts/AgentMark'
+import { Consent } from './parts/Consent'
 import { Page, PageHead } from './parts/Page'
 import { inboxItems, nextRun, statusOf, statusWord } from './parts/status'
 import { Agents, rank } from './screens/agents/Agents'
@@ -135,6 +136,7 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
       </div>
       <SideSheet open={drawer} onClose={() => setDrawer(false)} title="Menu">{side}</SideSheet>
       <CommandPalette open={find} onClose={() => setFind(false)} commands={commands} />
+      {s.consent && <Consent />}
       {stop && <Coach key={'t' + s.tour.at} {...stop} at={stop.place.at} step={{ n: s.tour.at! + 1, of: TOUR.length }} next={s.tour.at === TOUR.length - 1 ? 'Finish' : 'Next'} onNext={() => act.tour(s.tour.at! + 1)} onBack={s.tour.at ? () => act.tour(s.tour.at! - 1) : undefined} onClose={() => act.tour(null)} closeLabel="Skip the tour" />}
       {tip && <Coach key={tip.id} title={tip.title} text={tip.how.join(' ')} at={tip.place.at} next="Got it" onNext={() => act.tipDone(false)} second={{ label: 'Back to Docs', run: () => act.tipDone(true) }} onClose={() => act.tipDone(false)} closeLabel="Close" />}
       <Toasts raise={r === 'approvals' ? 'bottom-52' : s.approvals.some((p) => p.send_at) || r.startsWith('draft-') ? 'bottom-24' : 'bottom-4'} />

@@ -30,7 +30,9 @@ export type Ui = {
   /** A message someone is rewriting before they send it, by approval. Kept while the page is open, so looking at another row loses nothing. */
   edits: Record<string, string>
   /** The job someone is describing on Home. Reading it can take a minute, so it is kept here while they look at other pages, and when it fails. */
-  job: { text: string; busy: boolean; problem: { text: string; again: boolean } | null }
+  job: { text: string; busy: boolean; problem: { text: string; /** What the button beside it says. None when asking again changes nothing. */ again: string | null } | null }
+  /** The privacy notice is open, because something needs a yes to it first. */
+  consent: boolean
   /** The two questions were answered, but the server couldn't keep the answers. Without this they would be asked for ever. */
   welcomed: boolean
 }
@@ -44,7 +46,7 @@ export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
 const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, welcomed: false }
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, consent: false, welcomed: false }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -141,10 +143,28 @@ export const benchOf = (s: Pick<Ui, 'bench'>, d: S['Draft']): Bench => s.bench[d
 export const tabOf = (r: string) => (/^(agent|draft)-/.test(r) ? r : null)
 export function openTab(r: string) { const t = tabOf(r); if (t && !ui.tabs.includes(t)) setUi((u) => { u.tabs.push(t) }) }
 
+/** Whoever waits for the person to answer the privacy notice. */
+const waiting: ((yes: boolean) => void)[] = []
+const answered = (yes: boolean) => { if (ui.consent) setUi((u) => { u.consent = false }); waiting.splice(0).forEach((f) => f(yes)) }
+/** Opens the notice when the server has one that isn't agreed to yet, and answers whether the person agreed. */
+async function askConsent(): Promise<boolean> {
+  const c = await client.fetchQuery({ ...Q.consent, staleTime: 0 }).catch(() => null)
+  if (!c?.needs_agreement) return false
+  setUi((u) => { u.consent = true })
+  return new Promise((f) => waiting.push(f))
+}
+const needsConsent = (e: unknown) => e instanceof ApiError && e.code === 'consent_required'
+/** Asks for consent where it turns out to be missing, and then carries on with what the person wanted. */
+async function allowed<T>(work: () => Promise<T>): Promise<T> {
+  try { return await work() } catch (e) {
+    if (!needsConsent(e) || !(await askConsent())) throw e
+    return work()
+  }
+}
 /** Asks the server to do something and refreshes what it touches. When it fails, says why and answers null. */
 async function call<T>(work: () => Promise<T>, ...touches: Topic[]): Promise<T | null> {
   try {
-    const out = await work()
+    const out = await allowed(work)
     void refresh(...touches, 'audit')
     return out
   } catch (e) {
@@ -184,7 +204,7 @@ async function edit(id: string, body: S['PlanPatch']): Promise<S['Draft'] | null
 async function onDraft<T>(id: string, work: () => Promise<T>, ...touches: Topic[]): Promise<T | null> {
   bench(id, { problem: null })
   try {
-    const out = await work()
+    const out = await allowed(work)
     void refresh(...touches, 'audit')
     return out
   } catch (e) {
@@ -266,10 +286,8 @@ export const act = {
     if (!request || ui.job.busy) return
     setUi((u) => { u.job = { text, busy: true, problem: null } })
     try {
-      let d = await ok(api.POST('/drafts', { body: { request } }))
-      // "At 9" means 9 where this person is, and only the browser knows where that is. If it can't be saved, the plan says which zone it uses.
-      const { schedule } = d.plan
-      if (schedule.timezone !== ZONE) d = await ok(api.PATCH('/drafts/{id}', { ...byId(d.id), body: { schedule: { ...schedule, timezone: ZONE }, guessed: d.guessed } })).catch(() => d)
+      // "At 9" means 9 where this person is, and only the browser knows where that is.
+      const d = await allowed(() => ok(api.POST('/drafts', { body: { request, timezone: ZONE } })))
       // Signed out in the meantime: nothing of it belongs on this page any more.
       if (!ui.job.busy) return
       began(d, { stage: 'connect' })
@@ -278,7 +296,7 @@ export const act = {
       if (route() === from) go('draft-' + d.id); else notice(`${d.plan.name} is ready to check. It's under Agents.`)
     } catch (e) {
       if (!ui.job.busy) return
-      const again = e instanceof ApiError && (!e.status || e.status >= 500)
+      const again = needsConsent(e) ? (client.getQueryData(Q.consent.queryKey)?.needs_agreement ? 'Read and allow' : null) : e instanceof ApiError && (!e.status || e.status >= 500) ? 'Try again' : null
       setUi((u) => { u.job.busy = false; u.job.problem = { text: words(e), again } })
       if (route() !== 'home') notice(`${words(e)} Your words are still on the New agent page.`)
     }
@@ -302,7 +320,7 @@ export const act = {
     const before = draftOf(get(), id)
     if (id === PRACTICE || !before) return null
     try {
-      const d = await inOrder(id, () => ok(api.POST('/drafts/{id}/say', { ...byId(id), body: { text } })))
+      const d = await allowed(() => inOrder(id, () => ok(api.POST('/drafts/{id}/say', { ...byId(id), body: { text } }))))
       put(Q.drafts.queryKey, d)
       bench(id, { open: d.questions[0] ?? null, stage: 'plan', problem: null })
       const { name, schedule, recipients } = before.plan
@@ -419,6 +437,13 @@ export const act = {
     }
   },
 
+  /* consent */
+  openConsent: () => void askConsent(),
+  closeConsent: () => answered(false),
+  /** Throws, so the notice can show what is wrong. */
+  async agree(body: S['Agreement']) { client.setQueryData(Q.consent.queryKey, await ok(api.POST('/consent', { body }))); void refresh('drafts', 'agents'); answered(true) },
+  async allow(purpose: string, on: boolean) { const c = await call(() => ok(api.PUT('/consent/{purpose}', { params: { path: { purpose } }, body: { on } }))); if (c) client.setQueryData(Q.consent.queryKey, c) },
+
   /* connections */
   /** Leaves for the sign-in page. The server brings the person straight back to where they were. */
   async signInTo(x: { app: string; owner: 'me' | 'company'; tools: string[]; conn?: string; draft?: string }) {
@@ -442,6 +467,8 @@ export const act = {
     if (how !== 'ok' && how !== 'cancelled' && how !== 'failed') return
     const app = appOf(get(), q.get('app') ?? '')?.name ?? 'The app'
     open(pathOf(route()), true)
+    // The page was loaded again on the way, so the draft has to be told to show the step the person left from.
+    if (route().startsWith('draft-')) bench(route().slice(6), { stage: 'connect', open: null })
     setUi((u) => { u.connected = how === 'ok' ? null : { app, how } })
     if (how === 'ok') notice(`${app} is connected.`)
     else if (!route().startsWith('draft-')) notice(how === 'cancelled' ? `You cancelled the ${app} sign-in. Nothing changed.` : `${app} didn't connect. Nothing changed. Try again.`)
@@ -500,6 +527,7 @@ export const act = {
 }
 /** Nothing of one person's work stays on the page for the next. */
 function leftThisPage() {
+  answered(false)
   setUi((u) => { Object.assign(u, structuredClone({ ...blank, theme: u.theme, side: u.side })) })
   client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
   void client.resetQueries({ queryKey: ['me'] })

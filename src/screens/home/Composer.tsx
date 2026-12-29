@@ -53,7 +53,7 @@ export function Composer({ starts, all, onSubmit }: { starts: Start[]; all: Star
           <Button look="main" size="lg" onClick={submit} aria-busy={busy || undefined}>Show me the steps</Button>
         </div>
       </div>
-      {problem && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={problem.text} action={problem.again && <Button size="sm" onClick={submit}>Try again</Button>}>Your words are still in the box. Nothing was started.</Notice></div>}
+      {problem && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={problem.text} action={problem.again && <Button size="sm" onClick={submit}>{problem.again}</Button>}>Your words are still in the box. Nothing was started.</Notice></div>}
       <StartingPoints items={hits.length ? hits : starts} onPick={pick} label={hits.length ? 'Did you mean something like this?' : 'Good starting points'} />
     </div>
   )

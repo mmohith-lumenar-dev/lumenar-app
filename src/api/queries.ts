@@ -19,6 +19,8 @@ const pages = <T>(key: readonly unknown[], get: (cursor: string | undefined, sig
 
 export const Q = {
   me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })), /* An ended session is noticed even when nothing else asks. */ refetchInterval: 60_000 }),
+  consent: queryOptions({ queryKey: ['consent'], queryFn: ({ signal }) => ok(api.GET('/consent', { signal })) }),
+  notice: (region: string, lang: string) => queryOptions({ queryKey: ['notice', region, lang], queryFn: ({ signal }) => ok(api.GET('/consent/notice', { signal, params: { query: { region, lang } } })) }),
   workspace: queryOptions({ queryKey: ['workspace'], queryFn: ({ signal }) => ok(api.GET('/workspace', { signal })), refetchInterval: 60_000 }),
   agents: queryOptions({ queryKey: ['agents'], queryFn: ({ signal }) => list(api.GET('/agents', { signal })), refetchInterval: 30_000 }),
   drafts: queryOptions({ queryKey: ['drafts'], queryFn: ({ signal }) => list(api.GET('/drafts', { signal })), refetchInterval: (q) => (q.state.data?.some((d: S['Draft']) => d.test?.status === 'running') ? 1000 : false) }),
@@ -42,7 +44,7 @@ export const Q = {
   ledger: (limit: number) => queryOptions({ queryKey: ['ledger', limit], queryFn: async ({ signal }) => (await list(api.GET('/inferstack/ledger', { signal, params: { query: { limit } } }))).map(callFrom) }),
 }
 
-export type Topic = 'me' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger'
+export type Topic = 'me' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger'
 /** Marks these as old. The ones on screen are fetched again now, the rest when someone opens them. */
 export const refresh = (...topics: Topic[]) => Promise.all(topics.map((t) => client.invalidateQueries({ queryKey: [t] })))
 
