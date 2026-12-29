@@ -27,7 +27,8 @@ export function Sending() {
     for (const [id, { label, items }] of was.current) {
       if (now.has(id)) continue
       const p = s.approvals.find((x) => x.id === id)
-      if (!p || p.items?.some((i) => items.includes(i.id) && i.status === 'sent')) { act.say(`Sent: ${label}.`); void refresh('approvals', 'agents', 'runs') }
+      if (!p) void act.settled(id, label)
+      else if (p.items?.some((i) => items.includes(i.id) && i.status === 'sent')) { act.say(`Sent: ${label}.`); void refresh('approvals', 'agents', 'runs') }
       else if (p.check.result === 'block') act.say(`Not sent. ${p.check.reason}`)
     }
     was.current = now

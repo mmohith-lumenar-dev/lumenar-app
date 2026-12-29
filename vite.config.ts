@@ -15,7 +15,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     base: demo ? './' : '/',
     // Sample data only without a server to talk to, or for the browser tests. A normal build never has any.
-    define: { __MOCK__: JSON.stringify(demo || check || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway) },
+    define: { __MOCK__: JSON.stringify(demo || check || (dev && !server)), __GATEWAY__: JSON.stringify(!!gateway), __LATER__: JSON.stringify(demo) },
     // The demo is one file with everything inside, to open from disk or send to someone.
     plugins: [react(), tailwindcss(), ...(demo ? [viteSingleFile()] : dev ? [] : [policy])],
     build: { outDir: demo ? 'dist-demo' : check ? 'dist-e2e' : 'dist' },

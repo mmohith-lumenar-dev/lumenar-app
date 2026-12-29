@@ -49,13 +49,15 @@ function setUi(fn: (u: Ui) => void) {
 export const useUi = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => ui)
 
 /* ---------- everything the shell needs, loaded once and kept fresh ---------- */
-const NAMES = ['workspace', 'agents', 'drafts', 'approvals', 'decided', 'people', 'teams', 'templates', 'sources', 'apps', 'connections', 'requests', 'engines'] as const
-type Name = (typeof NAMES)[number]
+const ALL = ['workspace', 'agents', 'drafts', 'approvals', 'decided', 'people', 'teams', 'templates', 'sources', 'apps', 'connections', 'requests', 'engines'] as const
+type Name = (typeof ALL)[number]
+/** The first version has no templates, so it doesn't ask for them. */
+const NAMES = ALL.filter((n) => __LATER__ || n !== 'templates')
 const NO_ENGINES: Engines = { status: 'ok', version: '', uptime_s: 0, policy: null, data: [] }
 const shape = (me: S['Me'], got: Record<Name, unknown>): Data => {
   const { decided, engines, ...rest } = got
   const lists = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? []]))
-  return { me, ...lists, decided_list: decided ?? [], engines: engines ?? NO_ENGINES } as unknown as Data
+  return { me, templates: [], ...lists, decided_list: decided ?? [], engines: engines ?? NO_ENGINES } as unknown as Data
 }
 /** The practice agent of the tour sits next to the real drafts, but only in this page. */
 const withPractice = (d: Data, u: Ui): State => ({ ...d, ...u, drafts: u.practice ? [...d.drafts, u.practice.draft] : d.drafts })
@@ -98,7 +100,7 @@ type Notice = (text: string, undo?: () => void) => void
 let notice: Notice = () => {}
 export const onNotice = (f: Notice) => void (notice = f)
 export const words = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
-export const agentOf = (s: Pick<State, 'agents'>, id: string) => s.agents.find((a) => a.id === id)
+export const agentOf = (s: Pick<State, 'agents'>, id: string | null) => s.agents.find((a) => a.id === id)
 export const draftOf = (s: Pick<State, 'drafts'>, id: string) => s.drafts.find((d) => d.id === id)
 export const approvalOf = (s: Pick<State, 'approvals' | 'decided_list'>, id: string) => s.approvals.find((p) => p.id === id) ?? s.decided_list.find((p) => p.id === id)
 export const canAdvance = (s: State) => isAdmin(s) || s.workspace.policies.members_advanced
@@ -298,6 +300,12 @@ export const act = {
     if (out) { setUi((u) => { u.sel = 'a:' + id }); if (body.action === 'reject') notice('Nothing was sent.') }
   },
   async undo(id: string) { if (await onApproval(() => ok(api.POST('/approvals/{id}/undo', byId(id))))) { setUi((u) => { u.sel = 'a:' + id }); notice('Taken back. Nothing was sent.') } },
+  /** The undo time is over and the question left the open list. Only the server knows what became of it, so nothing is called sent before it says so. */
+  async settled(id: string, label: string) {
+    await refresh('approvals', 'agents', 'runs')
+    const p = approvalOf(get(), id)
+    notice(p?.status === 'sent' ? `Sent: ${label}.` : p?.status === 'not_sent' ? notSentWords(p) : 'That message is no longer waiting. Look under Decided in Approvals to see what happened to it.')
+  },
   async sendNow(id: string) { await onApproval(() => ok(api.POST('/approvals/{id}/send', byId(id)))) },
 
   /* company */
@@ -365,7 +373,7 @@ export const act = {
 
   /* keys */
   /** Throws, so the form can show it. The secret goes straight to the page and is never kept. */
-  async createKey(name: string, expires_at: string | null) { const r = await ok(api.POST('/inferstack/keys', { body: { name, expires_at } })); void refresh('keys', 'audit'); return r },
+  async createKey(name: string) { const r = await ok(api.POST('/inferstack/keys', { body: { name } })); void refresh('keys', 'audit'); return r },
   async revokeKey(id: string) { await call(() => ok(api.DELETE('/inferstack/keys/{id}', byId(id))), 'keys') },
 
   /* tour and Guide */
@@ -401,6 +409,8 @@ function leftThisPage() {
 }
 onSignedOut(() => { if (client.getQueryData(Q.me.queryKey)) leftThisPage() })
 
+/** Someone said yes, but it never left. */
+export const notSentWords = (p: Pick<S['Approval'], 'reason'>) => `Not sent. ${p.reason ?? 'Sending failed, and nobody got it.'}`
 /** What is about to go, in words, for the undo bar. */
 export function goingWords(s: State, p: S['Approval']) {
   const going = p.items?.filter((i) => i.status === 'sending')

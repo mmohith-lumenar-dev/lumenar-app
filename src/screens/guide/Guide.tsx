@@ -5,7 +5,7 @@ import { type State, act, canAdvance, isAdmin, useStore } from '../../model/stor
 import { Page, PageHead } from '../../parts/Page'
 import { Button, Empty, List, SearchBox, Section } from '../../ui'
 
-export const topicsFor = (s: State) => GUIDE.filter((t) => !t.only || (t.only === 'admin' ? isAdmin(s) : canAdvance(s)))
+export const topicsFor = (s: State) => GUIDE.filter((t) => (__LATER__ || !t.later) && (!t.only || (t.only === 'admin' ? isAdmin(s) : canAdvance(s))))
 
 /** A title you can open. Inside: three lines on how to use it, and a button that goes to the real thing. */
 export const TopicRow = ({ t, done, open, onOpen, onShow }: { t: Topic; done: boolean; open: boolean; onOpen: () => void; onShow: () => void }) => (

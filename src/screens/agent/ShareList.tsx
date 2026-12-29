@@ -6,7 +6,7 @@ import { Button, IconButton, List, Section, Select } from '../../ui'
 type Role = Schemas['ShareRole']
 type Person = Schemas['PersonRef']
 const ROLES: { v: Role; l: string; d: string }[] = [{ v: 'viewer', l: 'Viewer', d: 'Sees the results' }, { v: 'editor', l: 'Editor', d: 'Can also change the steps' }, { v: 'approver', l: 'Approver', d: 'Can say yes to sending' }]
-type P = { owner: string; runsAs: string; share: Schemas['Agent']['shares']; others: Person[]; mayEdit?: boolean; onAdd: (id: string, r: Role) => void; onRole: (id: string, r: Role) => void; onRemove: (id: string) => void; onTemplate: () => void }
+type P = { owner: string; runsAs: string; share: Schemas['Agent']['shares']; others: Person[]; mayEdit?: boolean; onAdd: (id: string, r: Role) => void; onRole: (id: string, r: Role) => void; onRemove: (id: string) => void; onTemplate?: () => void }
 /** Private until shared. Each role says what it allows. */
 export function ShareList({ owner, runsAs, share, others, mayEdit = true, onAdd, onRole, onRemove, onTemplate }: P) {
   const [who, setWho] = useState<string | null>(null), [role, setRole] = useState<Role>('approver'), pick = others.find((p) => p.id === who) ?? others[0]
@@ -22,10 +22,10 @@ export function ShareList({ owner, runsAs, share, others, mayEdit = true, onAdd,
         <p className="text-muted">{runsAs}</p>
         {!share.length && <p className="text-muted">Only the owner and admins can see this agent.</p>}
       </Section>
-      <Section title="Let colleagues copy it">
+      {onTemplate && <Section title="Let colleagues copy it">
         <p className="text-muted">They get their own version, and only answer what's personal to them.</p>
         <div><Button icon={LibraryBig} onClick={onTemplate}>Save to Templates</Button></div>
-      </Section>
+      </Section>}
     </div>
   )
 }

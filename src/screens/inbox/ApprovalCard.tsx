@@ -55,7 +55,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
       <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={async () => { await on.onSendEdited(body); onDraft?.(null) }}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
     </DecisionBar>
   ) : mode === 'reject' ? (
-    <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={`The owner of ${agent} sees it.`}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>
+    <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={p.agent_id ? `The owner of ${agent} sees it.` : undefined}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>
       <Button size="lg" look="quiet" onClick={() => setMode('read')}>Cancel</Button>
       <Button size="lg" onClick={() => on.onReject(reason)}>Don't send it</Button>
     </DecisionBar>
@@ -70,7 +70,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
     <CardFrame line={line} agent={agent} wait={since(p.asked_at)} title={p.question} bar={bar}>
       {blocked && <Notice tone="stop" icon={ShieldAlert} title="This can't be sent">{check.reason} {signedOut ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
       <UnusualFacts facts={p.notices} />
-      <MessagePreview w={w} to={to} subject={agent} body={p.body}>
+      <MessagePreview w={w} to={to} subject={p.subject ?? agent} body={p.body}>
         {mode === 'edit' && (
           <div className="grid gap-3">
             <Textarea autoFocus aria-label="Edit the message" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />

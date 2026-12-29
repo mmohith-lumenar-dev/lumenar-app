@@ -36,7 +36,8 @@ test('a request is matched to the company\'s own data and teams, and gaps stay g
   const a = read('Every Monday at 9, pull sales from the Sales 2026 sheet, write a short summary and email it to my team.')
   expect([a.schedule.days, a.schedule.time, a.source_id, a.recipients.team_id, a.guessed]).toEqual([['mon'], '09:00', 's-sales', null, ['write']])
   const b = read('Every weekday at 10, find invoices over 30 days overdue and email each customer a polite reminder.')
-  expect([b.source_id, b.recipients.team_id, b.guessed]).toEqual(['s-invoices', 't-customers', ['source_id', 'write']])
+  // One message to each customer comes later, so for now the app asks who gets it.
+  expect([b.source_id, b.recipients.team_id, b.guessed]).toEqual(['s-invoices', null, ['source_id', 'write']])
   const c = read('Every Friday at 3, list deals that moved stage this week from HubSpot and email it to the sales team.')
   expect([c.source_id, c.recipients.team_id]).toEqual(['s-hubspot', 't-sales'])
   const d = read('email me something')

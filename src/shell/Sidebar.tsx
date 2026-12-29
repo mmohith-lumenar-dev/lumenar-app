@@ -23,7 +23,7 @@ export function Sidebar({ at, agents, inbox, me, role, onGo, onNew, onViewAs, on
   const initials = me.split(' ').map((x) => x[0]).join(''), admin = role === 'admin'
   const groups: { group: string; items: Item[] }[] = [
     { group: 'Operate', items: [{ to: 'approvals', label: 'Approvals', icon: ShieldCheck, n: inbox }, { to: 'agents', label: 'Agents', icon: Bot, n: agents }] },
-    { group: 'Build', items: [{ to: 'templates', label: 'Templates', icon: LayoutTemplate }, { to: admin ? 'connections' : 'my-connections', label: 'Connections', icon: Plug }] },
+    { group: 'Build', items: [...(__LATER__ ? [{ to: 'templates', label: 'Templates', icon: LayoutTemplate }] : []), { to: admin ? 'connections' : 'my-connections', label: 'Connections', icon: Plug }] },
     ...(admin ? CONSOLE.map((g) => ({ group: g.group, items: g.pages.map((p) => ({ to: p.id, label: p.label, icon: ICONS[p.id] })) })) : []),
   ]
   return (

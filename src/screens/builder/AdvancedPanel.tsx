@@ -64,7 +64,7 @@ function Model({ w, plan, engines, onEdit, onCompare, blocked }: P) {
       <Section title="Which model should write?">
         <ChoiceList label="Which model should write?" value={pick} onChange={(v) => onEdit(v.startsWith('engine:') ? { engine: v.slice(7) } : { engine: null, routing: v as Schemas['RoutingPolicy'] })} options={[...w.workspace.routing.map((r) => ({ v: r as string, l: ROUTING[r].name, d: ROUTING[r].hint })), ...engines.map((e) => ({ v: 'engine:' + e.name, l: `Always ${e.model}`, d: `The ${e.tier} engine, even when another would do` }))]} />
       </Section>
-      <Section title="See the difference"><ModelCompare onStart={onCompare} blocked={blocked} /></Section>
+      {__LATER__ && <Section title="See the difference"><ModelCompare onStart={onCompare} blocked={blocked} /></Section>}
     </div>
   )
 }
@@ -88,7 +88,7 @@ export function AdvancedPanel(p: P) {
       </div>
       <div className="min-h-0 flex-1">
         <Tabs label="Advanced" value={t} onChange={setT} tabs={[
-          { v: 'instr', l: 'Instructions', body: <Instructions {...p} /> }, { v: 'only', l: 'Only if', body: <OnlyIfForm {...p} /> }, { v: 'cases', l: 'Tests', n: p.plan.cases.length, body: <Cases {...p} /> },
+          { v: 'instr', l: 'Instructions', body: <Instructions {...p} /> }, ...(__LATER__ ? [{ v: 'only', l: 'Only if', body: <OnlyIfForm {...p} /> }, { v: 'cases', l: 'Tests', n: p.plan.cases.length, body: <Cases {...p} /> }] : []),
           { v: 'model', l: 'Model', body: <Model {...p} /> }, { v: 'code', l: 'Code', body: <Code {...p} /> },
         ]} />
       </div>
