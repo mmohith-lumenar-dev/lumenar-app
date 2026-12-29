@@ -94,7 +94,7 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
   const asleep = s.engines.data.length > 0 && !s.engines.data.some((e) => e.up)
   const commands: Command[] = [
     ...agents.map((a) => ({ group: 'Agents', label: a.name, hint: statusWord[a.status], mark: <AgentMark status={a.status} named={false} />, run: () => go('agent-' + a.id) })),
-    ...['approvals', 'agents', 'templates', ...(admin ? ['connections'] : []), 'guide'].map((p) => ({ group: 'Pages', label: names[p], run: () => go(p) })),
+    ...['approvals', 'agents', ...(__LATER__ ? ['templates'] : []), ...(admin ? ['connections'] : []), 'guide'].map((p) => ({ group: 'Pages', label: names[p], run: () => go(p) })),
     { group: 'Actions', label: 'New agent', run: act.newAgent },
     ...[...CONSOLE, ...SETTINGS].flatMap((g) => g.pages.filter((p) => admin || !p.admin).map((p) => ({ group: CONSOLE.includes(g) ? 'Pages' : 'Settings', label: p.label, hint: g.group, run: () => go(p.id) }))),
     ...s.agents.filter((a) => a.status === 'on' && !paused).flatMap((a) => [{ group: 'Actions', label: `Change ${a.plan.name}`, run: () => void act.change(a.id) }, { group: 'Actions', label: `Pause ${a.plan.name}`, run: () => void act.does(a.id, 'pause') }]),

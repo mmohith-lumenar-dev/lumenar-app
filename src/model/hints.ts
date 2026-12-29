@@ -17,7 +17,7 @@ const words = (t: string) => new Set((t.toLowerCase().match(/[a-z]{4,}/g) ?? [])
 export function readHints(text: string, { sources, teams }: Known): Hints {
   const t = text.toLowerCase(), days = readDays(t), time = readTime(t), sends = /email|send|share/.test(t)
   const team = !sends ? undefined
-    : (/customer/.test(t) ? teams.find((x) => x.kind === 'customers') : undefined)
+    : (__LATER__ && /customer/.test(t) ? teams.find((x) => x.kind === 'customers') : undefined)
       ?? teams.find((x) => x.kind === 'team' && t.includes(x.name.toLowerCase()))
       ?? (/\b(me|myself)\b/.test(t) && !/team/.test(t) ? teams.find((x) => x.kind === 'me') : undefined)
   // "Email the sales team" says who gets it, not what to read.

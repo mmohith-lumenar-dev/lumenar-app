@@ -6,10 +6,11 @@ import { demo } from '../../api/demo'
 import { count, moment } from '../../model/format'
 import { jobOf } from '../../model/plan'
 import { appOf, blockedTools, isApproved, sourceOf } from '../../model/rules'
-import { type State, act, agentOf, approvalOf, go, isAdmin, useStore } from '../../model/store'
+import { type State, act, agentOf, approvalOf, go, isAdmin, notSentWords, useStore } from '../../model/store'
 import { lookTools } from '../../parts/AddDialog'
 import { useConnector } from '../../parts/Connector'
 import { DataSeenDialog } from '../../parts/DataSeen'
+import { DecisionBar } from '../../parts/Decide'
 import { GateLine } from '../../parts/Gate'
 import { MessagePreview } from '../../parts/Message'
 import { gateOfApproval, inboxItems } from '../../parts/status'
@@ -23,11 +24,12 @@ import { PhonePreview } from './PhonePreview'
 import { ConnectRequest, ExceptionRequest, StoppedCard } from './RequestCard'
 
 type Approval = Schemas['Approval']
-const short = (p: Approval) => ({ sending: 'Sending soon', sent: p.edited ? 'Edited, sent' : 'Sent', rejected: 'Not sent', expired: 'Expired', waiting: '' })[p.status]
+const short = (p: Approval) => ({ sending: 'Sending soon', sent: p.edited ? 'Edited, sent' : 'Sent', not_sent: 'Not sent', rejected: 'Not sent', expired: 'Expired', waiting: '' })[p.status]
 function outcome(p: Approval): string {
   const by = `${p.decided_by?.name ?? 'Someone'}${p.decided_at ? `, ${moment(p.decided_at)}` : ''}`, sent = p.items?.filter((i) => i.status === 'sent').length
   if (p.send_at) return 'Sending in a moment. You can still undo it.'
   if (p.status === 'expired') return 'Nobody answered in time. Nothing was sent.'
+  if (p.status === 'not_sent') return notSentWords(p)
   if (p.items) return `${sent} sent, ${p.items.length - sent!} not sent. ${by}.`
   return p.status === 'rejected' ? `Not sent. ${by}.${p.reason ? ` Reason: ${p.reason}` : ''}` : `${p.edited ? 'Edited and sent' : 'Sent'} by ${by}.`
 }
@@ -39,7 +41,8 @@ function AskCard({ s, q, app }: { s: State; q: Schemas['AdminRequest']; app: Sch
 }
 /** A request can be for an app we know, or for a link the server has to read first. */
 function Ask({ s, q }: { s: State; q: Schemas['AdminRequest'] }) {
-  const known = appOf(s, q.app_id ?? ''), look = useQuery({ queryKey: ['inspect', q.url], queryFn: () => act.inspect(q.url!), enabled: !known && !!q.url, retry: false }), app = known ?? look.data
+  const known = appOf(s, q.app_id ?? ''), notYet = !__LATER__ && (known ? known.kind !== 'app' : !!q.url), look = useQuery({ queryKey: ['inspect', q.url], queryFn: () => act.inspect(q.url!), enabled: !known && !!q.url && !notYet, retry: false }), app = known ?? look.data
+  if (notYet) return <CardFrame agent="Connections" title={`${q.by.name} asks for ${q.title}`} bar={<DecisionBar status="You can only decline this for now."><Button size="lg" onClick={() => act.answerRequest(q.id, 'declined')}>Decline</Button></DecisionBar>}><p>Plugins and MCP servers can't be added yet.</p></CardFrame>
   return app ? <AskCard s={s} q={q} app={app} /> : look.error ? <Failed error={look.error} retry={() => void look.refetch()} /> : q.url ? <Loading /> : <Empty icon={FileQuestion} title="This app isn't there any more" />
 }
 function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas['Source']) => void }) {
@@ -57,12 +60,12 @@ function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas[
     <GroupReview line={line} p={p} onSaw={saw} onDecide={(item_ids, action, body) => act.decide(p.id, { action, item_ids, body })} />
   ) : p.status !== 'waiting' ? (
     <CardFrame agent={p.agent_name} title={p.question} line={line}>
-      {!p.send_at && <Notice icon={/rejected|expired/.test(p.status) ? CircleSlash : Check} title={outcome(p)} />}
-      {p.body && <MessagePreview w={s} to={p.recipients} subject={p.agent_name} body={p.body} />}
+      {!p.send_at && <Notice icon={/not_sent|rejected|expired/.test(p.status) ? CircleSlash : Check} title={outcome(p)} />}
+      {p.body && <MessagePreview w={s} to={p.recipients} subject={p.subject ?? p.agent_name} body={p.body} />}
     </CardFrame>
   ) : (
     <ApprovalCard
-      line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={P.standing_yes}
+      line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} signedOut={!!a?.stopped?.connection_id} admin={isAdmin(s)} canAlways={__LATER__ && P.standing_yes}
       timeout={{ remind: hours(P.remind_after_hours), backup: s.people.find((x) => x.id === P.backup_approver_id)?.name ?? 'an admin', expire: `${hours(P.cancel_after_hours)} of work time` }}
       onSend={(standing) => act.decide(p.id, { action: 'approve', standing })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={(reason) => act.decide(p.id, { action: 'reject', reason: reason || undefined })} onSendRest={(without) => act.decide(p.id, { action: 'approve', without })}
       onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a?.stopped?.connection_id ? 'agent-' + a.id : 'policies')}

@@ -7,7 +7,7 @@ async function start(page: Page) {
   const wrong: string[] = []
   page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()))
   page.on('pageerror', (e) => wrong.push(String(e)))
-  page.on('request', (r) => { if (!/^(http:\/\/localhost:5192|data:|blob:)/.test(r.url())) wrong.push('outside request: ' + r.url()) })
+  page.on('request', (r) => { if (!/^(http:\/\/localhost:519\d|data:|blob:)/.test(r.url())) wrong.push('outside request: ' + r.url()) })
   await page.goto('/')
   await button(page, 'Continue with Microsoft').click()
   await page.getByText('Finance', { exact: true }).click()
@@ -64,6 +64,52 @@ test('a yes can be taken back, then sent', async ({ page }) => {
   expect(wrong).toEqual([])
 })
 
+test('a yes that could not be sent never looks sent', async ({ page }) => {
+  const wrong = await start(page)
+  await visit(page, '/approvals')
+  await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
+  await button(page, 'Send to 8 people').click()
+  await expect(page.getByText('Not sent yet:')).toBeVisible()
+  await cause(page, 'send_fails')
+  await button(page, 'Send now').click()
+  await expect(page.getByText("Not sent. The email service didn't accept the message, so nobody got it.").first()).toBeVisible()
+  await expect(page.getByRole('img', { name: /Gate: Not sent\. Sending failed/ })).toBeVisible()
+  await expect(page.getByText(/^Sent/)).toHaveCount(0)
+  expect(wrong).toEqual([])
+})
+
+test('what comes later is not offered yet', async ({ page }) => {
+  await start(page)
+  await expect(page.getByRole('button', { name: 'Friday cash summary' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Templates' })).toHaveCount(0)
+  await visit(page, '/connections')
+  await expect(page.getByRole('heading', { name: 'Apps', exact: true })).toBeVisible()
+  // Nothing new can be added, but what is already approved can still be taken away.
+  await expect(button(page, 'Add an MCP server')).toHaveCount(0)
+  await expect(button(page, 'Add a plugin')).toHaveCount(0)
+  await button(page, 'More for Order system').click()
+  await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await visit(page, '/policies')
+  await expect(page.getByText('Business users can open Advanced').first()).toBeVisible()
+  await expect(page.getByText('Approvers may stop the questions')).toHaveCount(0)
+  await visit(page, '/approvals')
+  await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
+  await expect(button(page, 'Send to 8 people')).toBeVisible()
+  await expect(page.getByText('Stop asking me about this one')).toHaveCount(0)
+  await visit(page, '/agents/sales')
+  await page.getByRole('tab', { name: 'Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Cost limit' })).toBeVisible()
+  await expect(page.getByText('Learn my style')).toHaveCount(0)
+  await button(page, 'More').click()
+  await page.getByRole('menuitem', { name: 'Open in Advanced' }).click()
+  await expect(page.getByRole('tab', { name: 'Instructions' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Only if' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Model' }).click()
+  await expect(page.getByText('Which model should write?').first()).toBeVisible()
+  await expect(button(page, 'Compare both')).toHaveCount(0)
+})
+
 test('a key is shown once, and can be revoked', async ({ page }) => {
   await start(page)
   await visit(page, '/settings/keys')
@@ -79,7 +125,7 @@ test('a key is shown once, and can be revoked', async ({ page }) => {
   expect(await page.evaluate((s) => document.body.innerText.includes(s) || JSON.stringify({ ...localStorage }).includes(s), secret)).toBe(false)
   await button(page, 'Revoke Website chat 2').click()
   await button(page, 'Revoke it').click()
-  await expect(page.getByText(/^Revoked/).first()).toBeVisible()
+  await expect(page.getByText('Website chat 2')).toHaveCount(0)
 })
 
 test('connecting an account comes back to the same place', async ({ page }) => {
@@ -100,7 +146,7 @@ test('a failed sign-in is explained, pages are real links and a rewrite is kept'
   await page.goto('/?signin=no_company')
   await expect(page.getByText("Your company isn't on Lumenar yet")).toBeVisible()
   await start(page)
-  await expect(page.getByRole('link', { name: 'Templates' })).toHaveAttribute('href', '/templates')
+  await expect(page.getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/audit')
   await visit(page, '/inbox')
   await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
   await button(page, 'Edit first').click()
@@ -175,7 +221,7 @@ test.describe('when things go wrong', () => {
   })
 })
 
-const PAGES = ['/', '/approvals', '/agents', '/templates', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
+const PAGES = ['/', '/approvals', '/agents', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
 for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
   test(`every page works and can be read: ${look}`, async ({ page }) => {
     test.setTimeout(90_000)

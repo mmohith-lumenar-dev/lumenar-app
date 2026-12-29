@@ -6,21 +6,19 @@ import { Q } from '../../../api/queries'
 import { date, moment } from '../../../model/format'
 import { act, words } from '../../../model/store'
 import { Failed, Loading } from '../../../shell/Boot'
-import { Badge, Button, Dialog, Empty, Field, Input, List, Notice, Section, Select, Table } from '../../../ui'
+import { Button, Dialog, Empty, Field, Input, List, Notice, Section, Table } from '../../../ui'
 
 type Key = Schemas['ApiKey']
-const LASTS = [{ v: '0', l: 'Until you revoke it' }, { v: '30', l: '30 days' }, { v: '90', l: '90 days' }, { v: '365', l: '1 year' }]
-const over = (k: Key) => (k.revoked_at ? `Revoked ${date(k.revoked_at)}` : k.expires_at && Date.parse(k.expires_at) <= Date.now() ? `Ended ${date(k.expires_at)}` : null)
 
 export const KeyTable = ({ keys, onRevoke }: { keys: Key[]; onRevoke: (k: Key) => void }) => (
-  <Table label="API keys" head={['Name', 'Key', 'Last used', 'Works until', '']}>
-    {keys.map((k) => { const end = over(k); return (
-      <tr key={k.id} className={end ? 'text-muted' : ''}>
-        <td><span className="block font-medium">{k.name}</span><span className="block text-sm text-muted">{k.created_by.name}, {date(k.created_at)}</span></td><td className="font-mono text-sm whitespace-nowrap">{k.hint}</td>
-        <td className="whitespace-nowrap text-muted">{k.last_used_at ? moment(k.last_used_at) : 'Never'}</td><td className="whitespace-nowrap text-muted">{end ? <Badge>{end}</Badge> : k.expires_at ? date(k.expires_at) : 'You revoke it'}</td>
-        <td className="text-right">{!end && <Button size="sm" aria-label={`Revoke ${k.name}`} onClick={() => onRevoke(k)}>Revoke</Button>}</td>
+  <Table label="API keys" head={['Name', 'Key', 'Last used', '']}>
+    {keys.map((k) => (
+      <tr key={k.id}>
+        <td><span className="block font-medium">{k.name}</span><span className="block text-sm text-muted">Made {date(k.created_at)}</span></td><td className="font-mono text-sm whitespace-nowrap">{k.hint}</td>
+        <td className="whitespace-nowrap text-muted">{k.last_used_at ? moment(k.last_used_at) : 'Never'}</td>
+        <td className="text-right"><Button size="sm" aria-label={`Revoke ${k.name}`} onClick={() => onRevoke(k)}>Revoke</Button></td>
       </tr>
-    ) })}
+    ))}
   </Table>
 )
 /** The only moment the key can be read. It lives in this window and is gone when it closes. */
@@ -35,17 +33,17 @@ export function SecretBox({ secret }: { secret: string }) {
   )
 }
 function NewKey({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState(''), [days, setDays] = useState('90'), [err, setErr] = useState(''), [secret, setSecret] = useState<string | null>(null)
+  const [name, setName] = useState(''), [err, setErr] = useState(''), [secret, setSecret] = useState<string | null>(null)
   const make = async () => {
     if (!name.trim()) return setErr('Give the key a name, so you know later what uses it.')
-    try { setSecret((await act.createKey(name.trim(), +days ? new Date(Date.now() + +days * 864e5).toISOString() : null)).secret) } catch (e) { setErr((e instanceof ApiError && e.fields.name) || words(e)) }
+    try { setSecret((await act.createKey(name.trim())).secret) } catch (e) { setErr((e instanceof ApiError && e.fields.name) || words(e)) }
   }
   if (secret) return <Dialog open onClose={onClose} title="Your new key" foot={<Button size="lg" look="main" onClick={onClose}>I've saved it</Button>}><SecretBox secret={secret} /></Dialog>
   return (
     <Dialog open onClose={onClose} title="New API key" hint="It can call every model your company runs, and its cost counts as yours." foot={<><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={make}>Make the key</Button></>}>
       <div className="grid gap-4">
         <Field label="What is it for?" error={err}>{(p) => <Input {...p} autoFocus maxLength={80} value={name} onChange={(e) => { setName(e.target.value); setErr('') }} placeholder="For example, website chat" />}</Field>
-        <div className="grid gap-1.5"><span className="text-sm font-medium">How long should it work?</span><Select label="How long should it work?" value={days} onChange={setDays} options={LASTS} /></div>
+        <p className="text-sm text-muted">It works until you revoke it.</p>
       </div>
     </Dialog>
   )
@@ -58,7 +56,7 @@ export function Keys() {
     </Section>
     {make && <NewKey onClose={() => setMake(false)} />}
     <Dialog open={!!end} onClose={() => setEnd(null)} title={end ? `Revoke ${end.name}?` : ''} hint="This can't be undone." foot={<><Button size="lg" look="quiet" onClick={() => setEnd(null)}>Cancel</Button><Button size="lg" onClick={async () => { await act.revokeKey(end!.id); setEnd(null) }}>Revoke it</Button></>}>
-      <List>{['Anything that uses this key stops working at once', 'Agents in Lumenar are not affected', 'The key stays in the list, marked as revoked'].map((x) => <li key={x} className="px-4 py-3">{x}</li>)}</List>
+      <List>{['Anything that uses this key stops working at once', 'Agents in Lumenar are not affected', 'The key leaves this list'].map((x) => <li key={x} className="px-4 py-3">{x}</li>)}</List>
     </Dialog>
   </>
 }

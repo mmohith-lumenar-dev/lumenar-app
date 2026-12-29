@@ -35,7 +35,7 @@ export function runWords(r: Schemas['Run']): string {
     case 'shown': return 'Shown in Lumenar'
     case 'sent': return how === 'edited' ? 'Sent with edits' : how === 'approved' ? 'Sent after approval' : 'Sent, already allowed'
     case 'pending': return how === 'waiting' ? 'Waiting for approval' : 'Not sent yet'
-    default: return how === 'blocked' ? 'Not sent: blocked by a company rule' : how === 'expired' ? 'Nobody answered. Nothing was sent' : how === 'rejected' ? `${r.approval.by?.name ?? 'Someone'} chose not to send it` : 'Nothing was sent'
+    default: return how === 'blocked' ? 'Not sent: blocked by a company rule' : how === 'expired' ? 'Nobody answered. Nothing was sent' : how === 'rejected' ? `${r.approval.by?.name ?? 'Someone'} chose not to send it` : r.delivery.state === 'not_sent' ? 'Not sent: sending failed' : 'Nothing was sent'
   }
 }
 export const sentWords = (r: Schemas['Run']) =>
