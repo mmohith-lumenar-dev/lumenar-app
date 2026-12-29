@@ -6,16 +6,24 @@ so you can see what to connect. If your names or shapes differ, say so: the chan
 ## Connect it
 
 1. Copy `.env.example` to `.env.local` and set `LUMENAR_API=http://localhost:8080` (your server). Run `npm run dev`.
-   The app now uses your server for everything. Without that line it runs on sample data.
-2. Start with `GET /me`, `/workspace` and `/agents`. With those three the app opens. Any list that isn't there yet is named in
-   a notice at the top, and pages without a route say "This part isn't connected yet".
+   The app now sends every call to `/api/app` on your server. Without that line it runs on sample data.
+   Set `WEB_PUBLIC_URL=http://localhost:5190` on your server, so that signing in comes back to the app.
+2. Start with signing in and `GET /me`. With those the app opens. A route that isn't built yet should answer 404 or 501: its
+   page then says "This part isn't connected yet". Any other error in `/workspace` or `/agents` stops the app from opening.
 3. Then add the rest in any order.
 
 To see only the platform pages with a real Inferstack, set `INFERSTACK_URL` and `INFERSTACK_KEY` instead. The key stays in the
 development process and never reaches the browser.
 
-**Deploy:** `npm run build` makes plain files in `dist/`. Serve them from the same address as `/api`, and answer unknown paths
+**Deploy:** `npm run build` makes plain files in `dist/`. Serve them from the same address as `/api/app`, and answer unknown paths
 with `index.html`. The page allows calls to its own address only.
+
+## Signing in
+
+The page offers Microsoft and Google. In `npm run dev` with `LUMENAR_API` set it also offers your `mock` sign-in; no build does.
+Refuse `mock` on a live server. A session that has ended must answer 401 on every route, and `/me` is asked again every minute.
+
+`e2e/stand-in.mjs` is a tiny server for the browser tests. It only shows that the app opens with nothing but `/me`.
 
 ## Four routes to pass through
 
@@ -23,14 +31,14 @@ The app reads Inferstack's own field names, so these need no work beyond adding 
 
 | The app calls | Inferstack |
 |---|---|
-| `GET /api/inferstack/health` | `GET /health` (leave out each engine's `url`) |
-| `GET /api/inferstack/models` | `GET /v1/models` |
-| `GET /api/inferstack/ledger?limit=` | `GET /v1/inferstack/ledger` |
-| `GET /api/inferstack/stats` | `GET /v1/inferstack/stats` |
+| `GET /api/app/inferstack/health` | `GET /health` (leave out each engine's `url`) |
+| `GET /api/app/inferstack/models` | `GET /v1/models` |
+| `GET /api/app/inferstack/ledger?limit=` | `GET /v1/inferstack/ledger` |
+| `GET /api/app/inferstack/stats` | `GET /v1/inferstack/stats` |
 
 ## How a request travels
 
-    browser --session cookie--> your backend (/api) --sk-lmn key--> Inferstack
+    browser --session cookie--> your backend (/api/app) --sk-lmn key--> Inferstack
 
 The browser never sees an `sk-lmn` key or the gateway's address. Pass on only the routes the app uses: a general "forward
 anything" rule would open the whole gateway to every member.

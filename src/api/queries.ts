@@ -18,7 +18,7 @@ const pages = <T>(key: readonly unknown[], get: (cursor: string | undefined, sig
 const busy = (r: { status: S['RunStatus'] }) => r.status === 'queued' || r.status === 'running'
 
 export const Q = {
-  me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })) }),
+  me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })), /* An ended session is noticed even when nothing else asks. */ refetchInterval: 60_000 }),
   workspace: queryOptions({ queryKey: ['workspace'], queryFn: ({ signal }) => ok(api.GET('/workspace', { signal })), refetchInterval: 60_000 }),
   agents: queryOptions({ queryKey: ['agents'], queryFn: ({ signal }) => list(api.GET('/agents', { signal })), refetchInterval: 30_000 }),
   drafts: queryOptions({ queryKey: ['drafts'], queryFn: ({ signal }) => list(api.GET('/drafts', { signal })), refetchInterval: (q) => (q.state.data?.some((d: S['Draft']) => d.test?.status === 'running') ? 600 : false) }),
@@ -48,6 +48,6 @@ export const refresh = (...topics: Topic[]) => Promise.all(topics.map((t) => cli
 
 /** Puts the server's answer straight into a list, so the page doesn't wait for a second request. */
 export function put<T extends { id: string }>(key: readonly unknown[], item: T, atTop = false) {
-  client.setQueryData<T[]>(key, (all = []) => (all.some((x) => x.id === item.id) ? all.map((x) => (x.id === item.id ? item : x)) : atTop ? [item, ...all] : [...all, item]))
+  client.setQueryData<T[] | null>(key, (was) => { const all = was ?? []; return all.some((x) => x.id === item.id) ? all.map((x) => (x.id === item.id ? item : x)) : atTop ? [item, ...all] : [...all, item] })
 }
-export const drop = (key: readonly unknown[], id: string) => client.setQueryData<{ id: string }[]>(key, (all = []) => all.filter((x) => x.id !== id))
+export const drop = (key: readonly unknown[], id: string) => client.setQueryData<{ id: string }[] | null>(key, (all) => all?.filter((x) => x.id !== id))

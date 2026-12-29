@@ -40,8 +40,14 @@ test('the mock answers exactly the routes in the contract', () => {
   const have = Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r.split(' ').slice(0, 2).join(' ').replace(/:(\w+)/g, '{$1}')]))
   expect(have).toEqual(want)
 })
+test('a server that only knows who is signed in answers that, and nothing else', async () => {
+  mock.cause('not_built')
+  expect((await ok(api.GET('/me'))).name).toBe('Jordan Lee')
+  expect(await why(api.GET('/workspace'))).toBe('404 not_found')
+  expect(await why(api.PATCH('/me', { body: { job: 'Sales' } }))).toBe('404 not_found')
+})
 test('nothing answers without a session, and nothing changes without the app header', async () => {
-  const raw = (path: string, init?: RequestInit) => handle(new Request('http://localhost/api' + path, init)).then((r) => r.status)
+  const raw = (path: string, init?: RequestInit) => handle(new Request('http://localhost/api/app' + path, init)).then((r) => r.status)
   expect(await raw('/workspace/pause', { method: 'DELETE' })).toBe(403)
   await ok(api.POST('/auth/logout'))
   expect(await raw('/agents')).toBe(401)

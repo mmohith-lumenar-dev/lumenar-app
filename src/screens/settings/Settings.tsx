@@ -1,8 +1,9 @@
 import { Lock } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { CONSOLE, SETTINGS, isSettings } from '../../model/settings'
-import { go, isAdmin, useStore } from '../../model/store'
+import { go, isAdmin, isOff, useStore } from '../../model/store'
 import { Page, PageHead } from '../../parts/Page'
+import { NotBuilt } from '../../shell/Boot'
 import { Empty, Select } from '../../ui'
 import { Audit } from './Activity'
 import { Policies, Rules } from './Safety'
@@ -34,7 +35,7 @@ export function Settings({ page }: { page: string }) {
   const body = (
     <Page wide={!isSettings(page)}>
       <PageHead title={info.label} hint={hint} />
-      {info.admin && !admin ? <Empty icon={Lock} title="Only admins can see this">Ask an admin if you need something changed here.</Empty> : <Body />}
+      {info.admin && !admin ? <Empty icon={Lock} title="Only admins can see this">Ask an admin if you need something changed here.</Empty> : isOff(s, page) ? <NotBuilt /> : <Body />}
     </Page>
   )
   // Admin pages opened from the sidebar stand alone. Only what is under Settings gets the menu beside it.

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { routeWords } from '../model/route'
-import { ApiError, api, ok, onSignedOut, setTransport, toError } from './client'
+import { ApiError, api, notBuilt, ok, onSignedOut, setTransport, toError } from './client'
 import { runEvents, sse } from './stream'
 
 const json = (body: unknown, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
@@ -40,6 +40,11 @@ test('every kind of error becomes one plain sentence', async () => {
   expect(await toError(json({ detail: [{ loc: ['body', 'email'], msg: 'not an email' }] }, 422))).toMatchObject({ fields: { email: 'not an email' }, message: "That didn't work. Check it and try again." })
   expect((await toError(new Response('<html>Bad gateway</html>', { status: 502 }))).message).not.toContain('<')
   expect(await toError(json({}, 429, { 'Retry-After': '12' }))).toMatchObject({ retryAfter: 12 })
+})
+
+test('only a missing route means "not connected yet"', () => {
+  expect([404, 501, 0, 401, 403, 429, 500, 502].filter((status) => notBuilt(new ApiError(status, '')))).toEqual([404, 501])
+  expect(notBuilt(new Error('404'))).toBe(false)
 })
 
 test('calls send the app header, never a key, and notice an ended session', async () => {

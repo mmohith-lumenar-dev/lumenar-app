@@ -1,6 +1,6 @@
 import { CloudOff, RotateCw, Unplug } from 'lucide-react'
 import { Component, type ReactNode, useEffect, useState } from 'react'
-import { ApiError, report } from '../api/client'
+import { PREFIX, notBuilt, report } from '../api/client'
 import { words } from '../model/store'
 import { Star } from '../parts/Brand'
 import { Button, Empty } from '../ui'
@@ -12,11 +12,13 @@ export function Loading({ full }: { full?: boolean }) {
   return <div role="status" className={`flex flex-1 flex-col items-center justify-center gap-4 text-muted ${full ? 'h-dvh bg-canvas' : ''}`}>{slow ? <><span className="animate-pulse"><Star size={32} /></span>Loading</> : <span className="sr-only">Loading</span>}</div>
 }
 /** A route the server doesn't have yet is not a fault, so it is said differently and there is nothing to retry. */
+export const NotBuilt = () => <div className="flex flex-1 flex-col items-center justify-center"><Empty icon={Unplug} title="This part isn't connected yet">It appears here as soon as your server offers it.</Empty></div>
 export function Failed({ error, retry, full }: { error: unknown; retry: () => void; full?: boolean }) {
-  const none = error instanceof ApiError && (error.status === 404 || error.status === 501), icon = none ? Unplug : CloudOff
+  const none = notBuilt(error)
+  if (none && !full) return <NotBuilt />
   return (
     <div className={`flex flex-1 flex-col items-center justify-center ${full ? 'h-dvh bg-canvas' : ''}`}>
-      <div role={none ? undefined : 'alert'}><Empty icon={icon} title={none ? (full ? 'No server is connected yet' : "This part isn't connected yet") : "This didn't load"} action={!none && <Button icon={RotateCw} onClick={retry}>Try again</Button>}>{none ? (full ? 'The app is ready. It needs a server that answers at /api.' : 'It appears here as soon as your server offers it.') : words(error)}</Empty></div>
+      <div role={none ? undefined : 'alert'}><Empty icon={none ? Unplug : CloudOff} title={none ? 'No server is connected yet' : "This didn't load"} action={!none && <Button icon={RotateCw} onClick={retry}>Try again</Button>}>{none ? `The app is ready. It needs a server that answers at ${PREFIX}.` : words(error)}</Empty></div>
     </div>
   )
 }

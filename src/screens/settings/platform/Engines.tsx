@@ -3,7 +3,7 @@ import type { Schemas } from '../../../api/client'
 import type { Engine } from '../../../api/inferstack'
 import { count, uptime, usd } from '../../../model/format'
 import { ROUTING } from '../../../model/plan'
-import { act, useStore } from '../../../model/store'
+import { act, isOff, useStore } from '../../../model/store'
 import { Badge, Facts, List, Notice, Section, Switch } from '../../../ui'
 import { SettingRow } from '../rows'
 
@@ -22,7 +22,7 @@ export function EnginesPage() {
   return <>
     {down.length > 0 && <Notice tone="stop" icon={CircleAlert} title={down.length === E.data.length ? 'No engine is answering' : `${down.map((e) => e.model).join(' and ')} ${down.length > 1 ? "aren't" : "isn't"} answering`}>{down.length === E.data.length ? 'If the machine was just switched on, this takes a few minutes.' : 'Work goes to the other engine in the meantime.'}</Notice>}
     <Section title="Engines">{E.data.length ? <List>{E.data.map((e) => <EngineRow key={e.name} e={e} />)}</List> : <p className="text-muted">The server hasn't listed any engine yet.</p>}</Section>
-    <Section title="What agents may use"><RoutingList on={s.workspace.routing} onChange={(routing) => void act.rules({ routing })} /></Section>
+    {!isOff(s, 'policies') && <Section title="What agents may use"><RoutingList on={s.workspace.routing} onChange={(routing) => void act.rules({ routing })} /></Section>}
     {E.version && <Section title="Gateway"><Facts rows={[['Version', E.version], ['Running for', uptime(E.uptime_s)], ...(E.policy ? [['Without a choice', ROUTING[E.policy as Policy]?.name ?? E.policy] as [string, string]] : [])]} /></Section>}
   </>
 }

@@ -1,7 +1,7 @@
 import { Check, ChevronRight, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import type { Schemas } from '../../api/client'
-import { act, go, useStore, words } from '../../model/store'
+import { act, go, isOff, useStore, words } from '../../model/store'
 import { Badge, Button, Dialog, Field, Input, List, Notice, Section, Select, Switch, Table } from '../../ui'
 import { SettingRow } from './rows'
 
@@ -61,7 +61,7 @@ export function People() {
   const effects = ask?.r === 'admin' ? ['Can change every safety rule', 'Can connect and disconnect company sources', 'Can make API keys and read the full audit log'] : ['Loses access to Setup, Safety and Platform', 'Keeps their own agents and approvals']
   return <>
     <Section title="People"><InviteBar onInvite={act.invite} /><PeopleTable people={s.people} me={s.me.id} onRole={(p, r) => setAsk({ p, r })} /></Section>
-    <Section title="Joining"><List><SettingRow title={join} hint="They start as a Member."><Switch label={join} on={s.workspace.join_by_domain} onChange={(on) => void act.rules({ join_by_domain: on })} /></SettingRow></List></Section>
+    {!isOff(s, 'policies') && <Section title="Joining"><List><SettingRow title={join} hint="They start as a Member."><Switch label={join} on={s.workspace.join_by_domain} onChange={(on) => void act.rules({ join_by_domain: on })} /></SettingRow></List></Section>}
     <Dialog open={!!ask} onClose={() => setAsk(null)} title={ask ? `Make ${ask.p.name} ${ask.r === 'admin' ? 'an admin' : 'a member'}?` : ''} foot={<><Button size="lg" look="quiet" onClick={() => setAsk(null)}>Cancel</Button><Button size="lg" look="main" onClick={async () => { await act.setRole(ask!.p.id, ask!.r); setAsk(null) }}>{ask?.r === 'admin' ? 'Make admin' : 'Make member'}</Button></>}>
       <List>{effects.map((e) => <li key={e} className="px-4 py-3">{e}</li>)}</List>
     </Dialog>

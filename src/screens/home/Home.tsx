@@ -2,9 +2,10 @@ import { Inbox } from 'lucide-react'
 import { readHints } from '../../model/hints'
 import { sourceOf } from '../../model/rules'
 import { when } from '../../model/schedule'
-import { type State, act, go, useStore } from '../../model/store'
+import { type State, act, go, isOff, useStore } from '../../model/store'
 import { Page } from '../../parts/Page'
 import { inboxItems } from '../../parts/status'
+import { NotBuilt } from '../../shell/Boot'
 import { Button, Empty, Section } from '../../ui'
 import { Composer, type Start } from './Composer'
 import { NeedsYou } from './HomeLists'
@@ -19,10 +20,10 @@ export function Home() {
     <Page>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         <h1 className="text-hero">What should be done?</h1>
-        <Composer starts={starts.slice(0, 3)} all={starts} onSubmit={act.describe} />
+        {isOff(s, 'draft') ? <NotBuilt /> : <Composer starts={starts.slice(0, 3)} all={starts} onSubmit={act.describe} />}
       </div>
       <Section title={items.length && items.every((i) => i.kind === 'yes') ? 'Waiting for your yes' : 'Needs you'} aside={items.length > 3 && <Button look="quiet" size="sm" className="-mr-3" onClick={() => go('approvals')}>See all {items.length}</Button>}>
-        {items.length ? <NeedsYou items={items.slice(0, 3)} onOpen={(k) => { act.select(k); go('approvals') }} /> : <Empty icon={Inbox} title="Nothing is waiting">Your agents ask here before they send, delete or spend anything.</Empty>}
+        {items.length ? <NeedsYou items={items.slice(0, 3)} onOpen={(k) => { act.select(k); go('approvals') }} /> : isOff(s, 'approvals') ? <NotBuilt /> : <Empty icon={Inbox} title="Nothing is waiting">Your agents ask here before they send, delete or spend anything.</Empty>}
       </Section>
     </Page>
   )
