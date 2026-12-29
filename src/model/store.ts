@@ -355,7 +355,13 @@ export const act = {
   sawRuns(agent: string, runs: S['Run'][]) {
     for (const r of runs) {
       if (r.status === 'queued' || r.status === 'running') void follow(r, agent)
-      else if (ui.live[r.id] && !moving(r) && !followed.get(r.id)?.signal.aborted) { followed.get(r.id)?.abort(); howItWent(r, agent) }
+      else if (ui.live[r.id] && !moving(r) && !followed.get(r.id)?.signal.aborted) {
+        // The page doesn't wait for the stream to let go: that can take a while when it hangs.
+        followed.get(r.id)?.abort()
+        setUi((u) => { delete u.live[r.id] })
+        howItWent(r, agent)
+        void refresh('agents', 'approvals', 'stats', 'ledger')
+      }
     }
   },
   async cancelRun(id: string) { await call(() => ok(api.POST('/runs/{id}/cancel', byId(id))), 'runs') },
