@@ -1,5 +1,6 @@
 import { QueryClient, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { ApiError, type Schemas, api, ok } from './client'
+import { moving } from '../model/format'
 import { callFrom, enginesFrom, totalsFrom } from './inferstack'
 
 type S = Schemas
@@ -15,7 +16,6 @@ const list = async <T>(call: Promise<Listed<T>>) => (await ok(call)).data
 type Page<T> = { data: T[]; next_cursor: string | null }
 const pages = <T>(key: readonly unknown[], get: (cursor: string | undefined, signal: AbortSignal) => Promise<{ data?: Page<T> }>) =>
   infiniteQueryOptions({ queryKey: key, queryFn: ({ pageParam, signal }) => ok(get(pageParam, signal)), initialPageParam: undefined as string | undefined, getNextPageParam: (p: Page<T>) => p.next_cursor ?? undefined })
-const busy = (r: { status: S['RunStatus'] }) => r.status === 'queued' || r.status === 'running'
 
 export const Q = {
   me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })), /* An ended session is noticed even when nothing else asks. */ refetchInterval: 60_000 }),
@@ -34,7 +34,7 @@ export const Q = {
   engines: queryOptions({ queryKey: ['engines'], queryFn: async ({ signal }) => { const [h, m] = await Promise.all([ok(api.GET('/inferstack/health', { signal })), ok(api.GET('/inferstack/models', { signal }))]); return enginesFrom(h, m) }, refetchInterval: 30_000 }),
 
   /* one page at a time */
-  runs: (id: string) => ({ ...pages<S['Run']>(['runs', id], (cursor, signal) => api.GET('/agents/{id}/runs', { signal, params: { path: { id }, query: { cursor, limit: 25 } } })), refetchInterval: (q: { state: { data?: { pages: Page<S['Run']>[] } } }) => (q.state.data?.pages.some((p) => p.data.some(busy)) ? 1500 : 30_000) }),
+  runs: (id: string) => ({ ...pages<S['Run']>(['runs', id], (cursor, signal) => api.GET('/agents/{id}/runs', { signal, params: { path: { id }, query: { cursor, limit: 25 } } })), refetchInterval: (q: { state: { data?: { pages: Page<S['Run']>[] } } }) => (q.state.data?.pages.some((p) => p.data.some((r) => moving(r))) ? 1500 : 30_000) }),
   versions: (id: string) => queryOptions({ queryKey: ['versions', id], queryFn: ({ signal }) => list(api.GET('/agents/{id}/versions', { signal, params: { path: { id } } })) }),
   audit: (type: S['AuditType'] | undefined, q: string) => pages<S['AuditEntry']>(['audit', type, q], (cursor, signal) => api.GET('/audit', { signal, params: { query: { type, q: q || undefined, cursor, limit: 50 } } }) as Promise<{ data?: Page<S['AuditEntry']> }>),
   keys: queryOptions({ queryKey: ['keys'], queryFn: ({ signal }) => list(api.GET('/inferstack/keys', { signal })) }),

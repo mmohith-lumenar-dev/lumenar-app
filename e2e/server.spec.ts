@@ -319,3 +319,59 @@ test('an agent promises a run only when the server has one planned', async ({ pa
   await button(page, 'Raise the limit').click()
   await expect(page.getByLabel('Stop at, in US dollars')).toBeVisible()
 })
+
+/* ---------- following a run ---------- */
+const WORDS = 'Four people are waiting for you.'
+const RUN = { ...day(0), id: 'r1', agent_id: 'ag1', trigger: 'manual', status: 'running', period: null, output: null as string | null, finished_at: null as string | null, delivery: { state: 'pending', people: null as number | null } }
+const ENDED = { ...RUN, status: 'done', output: WORDS, finished_at: '2026-12-29T08:01:00Z', approval: { state: 'waiting', by: null, at: null }, delivery: { state: 'pending', people: 1 } }
+const event = (...all: object[]) => all.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')
+async function running(page: Page) {
+  await builder(page, [{ ...AGENT, next_run_at: '2030-01-07T09:00:00Z' }])
+  const now = { run: RUN as object }
+  await page.route('**/api/app/agents/ag1/versions', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route('**/api/app/agents/ag1/runs?*', (r) => r.fulfill({ json: { data: [now.run], next_cursor: null } }))
+  return now
+}
+
+test('a run that was already going is picked up after a reload and a dropped connection', async ({ page }) => {
+  const now = await running(page)
+  let asked = 0
+  // The first two connections end early, as they do on a bad network. The next one brings the rest.
+  await page.route('**/api/app/runs/r1/events', async (r) => { asked++; if (asked > 2) now.run = ENDED; await r.fulfill({ contentType: 'text/event-stream', body: asked > 2 ? event({ type: 'snapshot', output: WORDS, status: 'running' }, { type: 'done', run: ENDED }) : event({ type: 'snapshot', output: 'Four people', status: 'running' }) }) })
+  await start(page)
+  await visit(page, '/agents/ag1')
+  await expect(page.getByText('Four people', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Weekly follow-ups finished. Waiting for approval.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Now' })).toHaveCount(0)
+  await expect(page.getByText('Waiting for a yes').first()).toBeVisible()
+})
+
+test('a run still ends on the page when something on the way holds its words back', async ({ page }) => {
+  const now = await running(page)
+  await page.route('**/api/app/runs/r1/events', () => { /* never answers */ })
+  await start(page)
+  await visit(page, '/agents/ag1')
+  await expect(page.getByRole('heading', { name: 'Now' })).toBeVisible()
+  now.run = ENDED
+  await expect(page.getByText('Weekly follow-ups finished. Waiting for approval.')).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Now' })).toHaveCount(0)
+  await expect(page.getByText(WORDS)).toBeVisible()
+})
+
+test('a run that failed, was stopped or may have left says so', async ({ page }) => {
+  const now = await running(page), tell = async (run: object) => { now.run = run; await page.reload(); await page.getByRole('button', { name: /run by hand/ }).click(); return page.getByRole('dialog') }
+  await start(page)
+  await visit(page, '/agents/ag1')
+  const over = { finished_at: '2026-12-29T08:01:00Z', delivery: { state: 'not_sent', people: null } }
+  let d = await tell({ ...RUN, ...over, status: 'failed', error: { code: 'budget_reached', message: 'The agent has reached its cost limit. Raise it to go on.' } })
+  await expect(d).toContainText('The agent has reached its cost limit. Raise it to go on.')
+  await expect(d).toContainText('Nothing was sent.')
+  d = await tell({ ...RUN, ...over, status: 'canceled' })
+  await expect(d).toContainText('Stopped by hand')
+  await expect(d).not.toContainText('Sending failed')
+  d = await tell({ ...ENDED, delivery: { state: 'not_sent', people: 1 }, approval: { state: 'approved', by: { id: 'p1', name: 'Test Person' }, at: '2026-12-29T08:02:00Z' }, error: { code: 'not_sent', message: 'It was interrupted while sending. Check your Sent folder.' } })
+  await expect(d).toContainText('Check your Sent folder.')
+  await expect(d).not.toContainText('Nothing was sent')
+  await expect(d).not.toContainText('Held back')
+})

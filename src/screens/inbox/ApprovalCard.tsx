@@ -28,10 +28,10 @@ export type ApprovalActions = {
   onSend: (always?: boolean) => unknown; /** False when the server refused it, so the rewrite is kept. */ onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
   onSaw?: () => void; onPhone?: () => void; onRule: () => void
 }
-type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** An account is signed out, so there is something to reconnect, not a rule to read. */ signedOut?: boolean; admin: boolean; canAlways: boolean; /** Only what the server really does while nobody answers. */ timeout: { remind?: string; backup?: string } }
+type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** The agent is paused or its account is signed out, so there is something to do there, not a rule to read. */ agentOff?: boolean; admin: boolean; canAlways: boolean; /** Only what the server really does while nobody answers. */ timeout: { remind?: string; backup?: string } }
 
 /** Unusual facts, exact recipients, the message, the evidence. Then the decision, with no answer highlighted. */
-export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedOut, admin, canAlways, timeout, ...on }: P) {
+export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, agentOff, admin, canAlways, timeout, ...on }: P) {
   const { check, agent_name: agent, recipients: to } = p, v = verbs(to), message = isMessage(to)
   const [mode, setMode] = useState<'read' | 'edit' | 'reject'>(draft === undefined ? 'read' : 'edit'), [body, setBodyOnly] = useState(draft ?? p.body), [reason, setReason] = useState('')
   const setBody = (t: string) => { setBodyOnly(t); onDraft?.(t.trim() === p.body ? null : t) }, unsaved = mode === 'edit' && body.trim() !== p.body
@@ -44,9 +44,9 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
   }, [unsaved])
   const blocked = check.result === 'block', bad = check.addresses, rest = blocked && bad.length && (headcount(w, to) ?? 0) > bad.length ? { ...to, extra: to.extra.filter((x) => !bad.includes(x)) } : null
   const bar = blocked ? (
-    <DecisionBar status="No one can approve past this rule.">
+    <DecisionBar status={agentOff ? 'It can go once the agent runs again.' : 'No one can approve past this rule.'}>
       <Button size="lg" onClick={() => on.onReject('')}>{v.no}</Button>
-      {(admin || signedOut) && <Button size="lg" onClick={on.onRule}>{signedOut ? 'Open the agent' : 'See the rule'}</Button>}
+      {(admin || agentOff) && <Button size="lg" onClick={on.onRule}>{agentOff ? 'Open the agent' : 'See the rule'}</Button>}
       {rest && <Button size="lg" onClick={() => on.onSendRest(bad)}>Send to the other {audience(w, rest)}</Button>}
     </DecisionBar>
   ) : mode === 'edit' ? (
@@ -68,7 +68,7 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, signedO
   )
   return (
     <CardFrame line={line} agent={agent} wait={since(p.asked_at)} title={p.question} bar={bar}>
-      {blocked && <Notice tone="stop" icon={ShieldAlert} title={`This can't be ${v.sent}`}>{check.reason} {signedOut ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
+      {blocked && <Notice tone="stop" icon={ShieldAlert} title={`This can't be ${v.sent}`}>{check.reason} {agentOff ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
       <UnusualFacts facts={p.notices} />
       {(message || p.body) && <MessagePreview w={w} to={message ? to : null} subject={p.subject ?? agent} body={p.body}>
         {mode === 'edit' && (

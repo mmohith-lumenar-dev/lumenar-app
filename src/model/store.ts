@@ -6,7 +6,7 @@ import { demo } from '../api/demo'
 import type { Engines } from '../api/inferstack'
 import { Q, type Topic, client, drop, put, refresh } from '../api/queries'
 import { runEvents } from '../api/stream'
-import { runWords } from './format'
+import { moving, runWords } from './format'
 import { GUIDE, type Place, TOUR } from './guide'
 import { go, open, pathOf, route, search } from './nav'
 import { PRACTICE, practiceDraft, practiceWorld } from './practice'
@@ -201,12 +201,18 @@ async function openDraft(body: S['DraftCreate'], x: Partial<Bench>) {
 }
 const newUses = (d: S['Draft'], u: Use) => [...d.plan.uses.filter((x) => x.app_id !== u.app_id), u]
 
+/** Every run followed since the page was loaded, once each. When the connection stays away, the list of runs keeps asking instead. */
+const followed = new Map<string, AbortController>()
+const howItWent = (r: S['Run'], agent: string) => notice(`${agentOf(get(), agent)?.plan.name ?? 'The agent'} finished. ${runWords(r)}.`)
 /** Follows a run to its end, word by word, and then says how it went. */
 async function follow(run: S['Run'], agent: string) {
+  if (followed.has(run.id)) return
+  const stop = new AbortController()
+  followed.set(run.id, stop)
   setUi((u) => { u.live[run.id] = { agent, status: run.status, text: '' } })
   try {
-    for await (const e of runEvents(run.id, new AbortController().signal)) {
-      if (e.type === 'done') { notice(`${agentOf(get(), agent)?.plan.name ?? 'The agent'} finished. ${runWords(e.run)}.`); break }
+    for await (const e of runEvents(run.id, stop.signal)) {
+      if (e.type === 'done') { stop.abort(); howItWent(e.run, agent); break }
       setUi((u) => { const l = u.live[run.id]; if (!l) return; if (e.type === 'snapshot') { l.text = e.output; l.status = e.status } else if (e.type === 'status') l.status = e.status; else { l.text += e.text; l.status = 'running' } })
     }
   } catch (e) { notice(words(e)) }
@@ -344,6 +350,19 @@ export const act = {
   async runNow(id: string) {
     const r = await call(() => ok(api.POST('/agents/{id}/runs', { params: { path: { id }, header: { 'Idempotency-Key': crypto.randomUUID() } } })), 'runs', 'agents')
     if (r) { act.agentTab(id, 'runs'); void follow(r, id) }
+  },
+  /** The list of runs is the other way to hear about one: picks up what was already running, and lets go of what ended while its words were held up on the way. */
+  sawRuns(agent: string, runs: S['Run'][]) {
+    for (const r of runs) {
+      if (r.status === 'queued' || r.status === 'running') void follow(r, agent)
+      else if (ui.live[r.id] && !moving(r) && !followed.get(r.id)?.signal.aborted) {
+        // The page doesn't wait for the stream to let go: that can take a while when it hangs.
+        followed.get(r.id)?.abort()
+        setUi((u) => { delete u.live[r.id] })
+        howItWent(r, agent)
+        void refresh('agents', 'approvals', 'stats', 'ledger')
+      }
+    }
   },
   async cancelRun(id: string) { await call(() => ok(api.POST('/runs/{id}/cancel', byId(id))), 'runs') },
   async deleteAgent(id: string) {

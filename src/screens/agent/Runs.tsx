@@ -16,7 +16,7 @@ export function RunBadge({ r }: { r: Run }) {
   if (r.status === 'failed') return <Badge tone="stop" icon={CircleAlert}>Stopped</Badge>
   if (r.delivery.state === 'test') return <Badge icon={FlaskConical}>Test</Badge>
   if (r.approval.state === 'waiting') return <Badge tone="wait" icon={Clock}>Waiting for a yes</Badge>
-  return r.delivery.state === 'sent' ? <Badge icon={Check}>Sent</Badge> : <Badge icon={Minus}>{r.delivery.state === 'shown' ? 'Shown to you' : 'Nothing sent'}</Badge>
+  return r.delivery.state === 'sent' ? <Badge icon={Check}>Sent</Badge> : <Badge icon={Minus}>{r.delivery.state === 'shown' ? 'Shown to you' : r.delivery.state === 'not_sent' ? 'Not sent' : 'Nothing sent'}</Badge>
 }
 export const RunList = ({ runs, onOpen, first, more }: { runs: Run[]; onOpen: (i: number) => void; first: string; more?: () => Promise<unknown> }) =>
   runs.length ? (
@@ -76,7 +76,8 @@ export function RunDetail({ runs, at, sources, onAt, onClose }: { runs: Run[]; a
               <Row end out k="Sent">Nothing was sent.</Row>
             </> : <>
               <Row k="Read">{r.read ? `${count(r.read.rows)} rows from ${r.read.source_name}` : 'Nothing yet'}</Row>
-              <Row k="Held back from the AI">{n || r.held_back.columns.length ? <><DarkBar /> {[r.held_back.columns.join(', '), n && `${n} row${n === 1 ? '' : 's'}`].filter(Boolean).join(', and ')}{r.held_back.rule && ` (${r.held_back.rule} rule)`}</> : 'Nothing'}</Row>
+              {/* An empty answer may also mean that the server doesn't say, so the page doesn't claim that nothing was held back. */}
+              {(n > 0 || r.held_back.columns.length > 0) && <Row k="Held back from the AI"><DarkBar /> {[r.held_back.columns.join(', '), n && `${n} row${n === 1 ? '' : 's'}`].filter(Boolean).join(', and ')}{r.held_back.rule && ` (${r.held_back.rule} rule)`}</Row>}
               <Row k="Wrote"><p className="whitespace-pre-wrap">{r.output ?? (over ? 'Nothing' : 'Working on it')}</p></Row>
               {over && gate.kind !== 'none' && <GateRow gate={gate} />}
               <Row end out={gate.kind !== 'sent' && gate.kind !== 'none'} k={gate.kind === 'none' ? 'Result' : 'Sent'}>{sentWords(r)}</Row>
