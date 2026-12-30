@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Download, Search } from 'lucide-react'
+import { ChevronDown, ChevronUp, Download, ScrollText, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { BASE, type Schemas, request, toError } from '../../api/client'
 import { Q } from '../../api/queries'
@@ -10,7 +10,9 @@ import { Button, Drawer, Empty, Facts, IconButton, SearchBox, Select, Table } fr
 
 type Row = Schemas['AuditEntry']
 type Type = Schemas['AuditType']
-const TYPES: Record<Type, [name: string, means: string]> = { run: ['Run', 'An agent ran, or tried to.'], approval: ['Approval', 'Someone was asked, or decided.'], held_back: ['Held back', 'A rule kept data away from the AI. The values themselves are never logged.'], agent_change: ['Agent change', 'Someone changed an agent or who can use it.'], admin_change: ['Admin change', 'An admin changed a company setting.'] }
+const TYPES: Record<Type, [name: string, means: string]> = { run: ['Run', __LATER__ ? 'An agent ran, or tried to.' : 'Someone ran an agent by hand, or stopped a run.'], approval: ['Approval', __LATER__ ? 'Someone was asked, or decided.' : 'Someone decided, or a company rule stopped it.'], held_back: ['Held back', 'A rule kept data away from the AI. The values themselves are never logged.'], agent_change: ['Agent change', 'Someone changed an agent or who can use it.'], admin_change: ['Admin change', 'An admin changed a company setting.'] }
+/** Nothing is logged as held back yet, and an empty list would read as if nothing ever was. */
+const OFFERED = Object.entries(TYPES).filter(([v]) => __LATER__ || v !== 'held_back')
 export const LogTable = ({ rows, onOpen }: { rows: Row[]; onOpen: (i: number) => void }) => (
   <Table label="Audit log" head={['When', 'Who', 'Type', 'What happened']}>
     {rows.map((r, i) => <tr key={r.id} className="transition-colors duration-120 hover:bg-layer"><td className="text-xs whitespace-nowrap text-muted">{moment(r.at)}</td><td className="whitespace-nowrap">{r.who}</td><td className="whitespace-nowrap text-muted">{TYPES[r.type]?.[0] ?? r.type}</td><td className="min-w-60"><button type="button" onClick={() => onOpen(i)} className="w-full rounded-in text-left hover:underline hover:decoration-control hover:underline-offset-3">{r.text}</button></td></tr>)}
@@ -42,9 +44,9 @@ export function Audit() {
     <div className="grid gap-4">
       <div className="flex flex-wrap gap-2">
         <SearchBox label="Search the log" value={q} onChange={setQ} />
-        <Select label="Type" value={type} onChange={setType} options={[{ v: 'all', l: 'Every type' }, ...Object.entries(TYPES).map(([v, [l]]) => ({ v: v as Type, l }))]} /><Button icon={Download} onClick={() => download(type, slow)}>Download</Button>
+        <Select label="Type" value={type} onChange={setType} options={[{ v: 'all', l: 'Every type' }, ...OFFERED.map(([v, [l]]) => ({ v: v as Type, l }))]} /><Button icon={Download} onClick={() => download(type, slow)}>Download</Button>
       </div>
-      {log.isPending ? <Loading /> : log.error ? <Failed error={log.error} retry={() => void log.refetch()} /> : rows.length ? <LogTable rows={rows} onOpen={setAt} /> : <Empty icon={Search} title="Nothing matches">Try another word or type.</Empty>}
+      {log.isPending ? <Loading /> : log.error ? <Failed error={log.error} retry={() => void log.refetch()} /> : rows.length ? <LogTable rows={rows} onOpen={setAt} /> : slow || type !== 'all' ? <Empty icon={Search} title="Nothing matches">Try another word or type.</Empty> : <Empty icon={ScrollText} title="Nothing yet">What people do shows up here.</Empty>}
       {log.hasNextPage && <Button className="justify-self-center" onClick={() => log.fetchNextPage()}>Show older entries</Button>}
       <LogDrawer rows={rows} at={at} onAt={setAt} onClose={() => setAt(null)} />
     </div>
