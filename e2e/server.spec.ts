@@ -43,14 +43,14 @@ test('someone signs in, sees their name and Home, reloads and signs out', async 
 })
 
 test('signing in comes back to the page that was asked for', async ({ page }) => {
-  await page.goto('/settings/people')
+  await page.goto('/settings/setup')
   await button(page, 'Use the test sign-in').click()
-  await expect(page).toHaveURL(/\/settings\/people$/)
+  await expect(page).toHaveURL(/\/settings\/setup$/)
 })
 
 test('an ended session goes back to sign-in and keeps nothing on the page', async ({ page, context }) => {
   await start(page)
-  await visit(page, '/settings/people')
+  await visit(page, '/settings/setup')
   await expect(page).toHaveTitle(/^Settings/)
   await context.clearCookies()
   await visit(page, '/audit')
@@ -72,7 +72,7 @@ test('an ended session is noticed on a page that asks for nothing', async ({ pag
 test('every page opens, and each missing part says so', async ({ page }) => {
   const wrong = await start(page)
   await expect(missing(page)).toHaveCount(2)
-  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/connections', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/settings/people', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
+  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/connections', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
     await visit(page, path)
     await expect(missing(page), path).toHaveCount(1)
     await expect(page.getByText(/ran into a problem|didn't load|yet to|No agents yet|Nothing is waiting/), path).toHaveCount(0)
@@ -594,4 +594,75 @@ test('the audit log promises only what it holds, and downloads what is filtered'
   rows = []
   await page.reload()
   await expect(page.getByText('Nothing yet')).toBeVisible()
+})
+
+/* ---------- the person's own data ---------- */
+test('someone saves everything Lumenar holds about them', async ({ page }) => {
+  await asking(page)
+  await page.route('**/api/app/me/export', (r) => r.fulfill({ json: { person: { email: 'test.person@company.com' } } }))
+  await start(page)
+  await visit(page, '/settings/privacy')
+  const saved = page.waitForEvent('download')
+  await button(page, 'Download').click()
+  expect((await saved).suggestedFilename()).toMatch(/^lumenar-my-data-.+\.json$/)
+  await page.route('**/api/app/me/export', (r) => r.fulfill(refusal(429, 'rate_limited', 'Try again in a minute.')))
+  await button(page, 'Download').click()
+  await expect(page.getByText('Try again in a minute.')).toBeVisible()
+})
+
+test('deleting everything says what goes, asks to be sure, and tells the end on the sign-in page', async ({ page, context }) => {
+  await asking(page)
+  const steps: string[] = []
+  let confirm = () => refusal(409, 'changed', 'That took too long, so nothing was deleted. Start again.') as object, let_go = () => {}
+  await page.route('**/api/app/me/deletion', (r) => { steps.push('start'); return r.fulfill({ status: 201, json: { id: 'x1', confirm_token: 'once', expires_at: '2030-01-01T00:00:00Z' } }) })
+  await page.route('**/api/app/me/deletion/confirm', async (r) => { steps.push(JSON.stringify(r.request().postDataJSON())); await r.fulfill(await confirm()) })
+  await start(page)
+  await visit(page, '/settings/privacy')
+  const d = page.getByRole('dialog', { name: 'Delete everything?' }), go = d.getByRole('button', { name: 'Delete everything' })
+  await button(page, 'Delete everything').click()
+  await expect(d).toContainText("This can't be undone.")
+  await expect(d).toContainText('Your agents stop')
+  await expect(d).toContainText('A record of what Lumenar did is kept, without your name')
+  await expect(go).toBeDisabled()
+  await d.getByText("I understand that this can't be undone").click()
+  expect(steps).toEqual([])
+  await go.click()
+  await expect(d.getByRole('alert')).toContainText('nothing was deleted. Start again.')
+  // The session ends before the answer is there, as it does on a real server.
+  const wait = new Promise<void>((f) => { let_go = f })
+  confirm = async () => { await context.clearCookies(); await wait; return { json: { status: 'scheduled', delete_by: '2030-01-08T00:00:00Z', message: 'We will finish deleting everything within 7 days.' } } }
+  await go.click()
+  await expect(d.getByRole('status')).toContainText('up to 2 minutes')
+  await page.keyboard.press('Escape')
+  await expect(d).toBeVisible()
+  await page.evaluate(() => dispatchEvent(new Event('visibilitychange')))
+  let_go()
+  await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+  await expect(page.getByText('We will finish deleting everything within 7 days.')).toBeVisible()
+  await expect(page.getByText('Test Person')).toHaveCount(0)
+  expect(steps).toEqual(['start', '{"id":"x1","confirm_token":"once"}', 'start', '{"id":"x1","confirm_token":"once"}'])
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(/deleting|once/)
+})
+
+test('no answer to a delete is never called done', async ({ page }) => {
+  await asking(page)
+  await page.route('**/api/app/me/deletion', (r) => r.fulfill({ status: 201, json: { id: 'x1', confirm_token: 'once', expires_at: '2030-01-01T00:00:00Z' } }))
+  await page.route('**/api/app/me/deletion/confirm', (r) => r.abort())
+  await start(page)
+  await visit(page, '/settings/privacy')
+  await button(page, 'Delete everything').click()
+  const d = page.getByRole('dialog', { name: 'Delete everything?' })
+  await d.getByText("I understand that this can't be undone").click()
+  await d.getByRole('button', { name: 'Delete everything' }).click()
+  await expect(d.getByRole('alert')).toContainText("we can't say whether everything was deleted")
+})
+
+test('nobody is sent to a page for people and roles', async ({ page }) => {
+  await company(page)
+  await page.route('**/api/app/workspace', (r) => r.fulfill({ json: { policies: { send: 'ask' }, rules: [], routing: ['balanced'], protected_columns: [], allowed_addresses: [], paused: null, setup: ['health', 'people', 'rules', 'invites'].map((id) => ({ id, status: 'not_started' })) } }))
+  await start(page)
+  await visit(page, '/settings/setup')
+  await expect(page.getByRole('button', { name: 'Review Data held back' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: /Invite people|Sign-in and domain/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'People and roles' })).toHaveCount(0)
 })

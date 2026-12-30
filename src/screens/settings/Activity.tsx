@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Download, ScrollText, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { BASE, type Schemas, request, toError } from '../../api/client'
+import type { Schemas } from '../../api/client'
 import { Q } from '../../api/queries'
 import { moment } from '../../model/format'
-import { act, words } from '../../model/store'
+import { act } from '../../model/store'
 import { Failed, Loading } from '../../shell/Boot'
 import { Button, Drawer, Empty, Facts, IconButton, SearchBox, Select, Table } from '../../ui'
 
@@ -27,16 +27,7 @@ export function LogDrawer({ rows, at, onAt, onClose }: { rows: Row[]; at: number
   )
 }
 /** The whole log as a file, not only the rows on this page. */
-async function download(type: Type | 'all', q: string) {
-  const query = new URLSearchParams({ ...(type === 'all' ? {} : { type }), ...(q ? { q } : {}) })
-  try {
-    const res = await request(new Request(`${BASE}/audit?${query}`, { headers: { Accept: 'text/csv' }, credentials: 'same-origin' }))
-    if (!res.ok) throw await toError(res)
-    const url = URL.createObjectURL(await res.blob()), a = Object.assign(document.createElement('a'), { href: url, download: `lumenar-audit-${new Date().toISOString().slice(0, 10)}.csv` })
-    a.click()
-    URL.revokeObjectURL(url)
-  } catch (e) { act.say(words(e)) }
-}
+const download = (type: Type | 'all', q: string) => act.download(`/audit?${new URLSearchParams({ ...(type === 'all' ? {} : { type }), ...(q ? { q } : {}) })}`, `lumenar-audit-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')
 export function Audit() {
   const [type, setType] = useState<Type | 'all'>('all'), [q, setQ] = useState(''), [at, setAt] = useState<number | null>(null), slow = useDeferredValue(q.trim())
   const log = useInfiniteQuery({ ...Q.audit(type === 'all' ? undefined : type, slow), placeholderData: (old) => old }), rows = log.data?.pages.flatMap((p) => p.data) ?? []

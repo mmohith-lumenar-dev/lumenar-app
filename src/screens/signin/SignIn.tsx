@@ -1,9 +1,9 @@
-import { CircleAlert, FlaskConical } from 'lucide-react'
+import { CircleAlert, FlaskConical, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { demo } from '../../api/demo'
 import { search } from '../../model/nav'
 import { ROLES } from '../../model/settings'
-import { type Provider, act } from '../../model/store'
+import { type Provider, act, useUi } from '../../model/store'
 import { Star3D, Wordmark } from '../../parts/Brand'
 import { Button, ChoiceList, Field, Input, Notice } from '../../ui'
 
@@ -45,12 +45,13 @@ const Panel = () => (
     </h2>
   </section>
 )
-export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) => { const key = search().get('signin') ?? '', why = Object.hasOwn(WHY, key) ? WHY[key] : undefined; return (
+export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) => { const { gone } = useUi(), key = search().get('signin') ?? '', why = Object.hasOwn(WHY, key) ? WHY[key] : undefined; return (
   <div className="flex h-dvh flex-col overflow-y-auto bg-canvas md:flex-row">
     <Panel />
     <main className="flex flex-1 flex-col items-center px-6 py-8 md:overflow-y-auto md:py-12"><div className="m-auto grid w-full max-w-88 gap-8 md:gap-12">
       {demo && <Notice icon={FlaskConical} title="This is a demo">Sample data only. Nothing real is signed in.</Notice>}
-      {welcome === undefined && why && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={why[0]}>{why[1]}</Notice></div>}
+      {welcome === undefined && gone && <div role="status"><Notice icon={Trash2} title={gone} /></div>}
+      {welcome === undefined && !gone && why && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={why[0]}>{why[1]}</Notice></div>}
       {welcome === undefined
         ? <SignInCard onIn={act.signIn} />
         : <WelcomeCard name={welcome} onDone={async (name, job) => { await act.updateMe({ name, job, ...(tour ? {} : { onboarded: true }) }); if (tour) act.tour(0) }} />}

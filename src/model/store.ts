@@ -1,7 +1,7 @@
 /* What the screens read (`useStore`) and what a person can do (`act`). The server owns the data. This page only owns how it looks. */
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from 'react'
-import { ApiError, PREFIX, type Schemas, api, notBuilt, ok, onSignedOut } from '../api/client'
+import { ApiError, BASE, PREFIX, type Schemas, api, notBuilt, ok, onSignedOut, request, toError } from '../api/client'
 import { demo } from '../api/demo'
 import type { Engines } from '../api/inferstack'
 import { Q, type Topic, client, drop, put, refresh } from '../api/queries'
@@ -35,6 +35,8 @@ export type Ui = {
   consent: boolean
   /** The two questions were answered, but the server couldn't keep the answers. Without this they would be asked for ever. */
   welcomed: boolean
+  /** Said on the sign-in page to someone who deleted everything, because by then the session is over. */
+  gone: string | null
 }
 export type Data = {
   me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
@@ -46,7 +48,7 @@ export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
 const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, consent: false, welcomed: false }
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, consent: false, welcomed: false, gone: null }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -520,9 +522,42 @@ export const act = {
   },
   tipDone(back: boolean) { const practice = route() === 'draft-' + PRACTICE; leave(); if (back || practice) go('guide') },
 
+  /* the person's own data */
+  /** Saves an answer of the server as a file. */
+  async download(path: string, file: string, type: string) {
+    try {
+      const res = await request(new Request(BASE + path, { headers: { Accept: type }, credentials: 'same-origin' }))
+      if (!res.ok) throw await toError(res)
+      const url = URL.createObjectURL(await res.blob())
+      Object.assign(document.createElement('a'), { href: url, download: file }).click()
+      URL.revokeObjectURL(url)
+    } catch (e) { notice(words(e)) }
+  },
+  /** Deletes everything about this person. Null when it went through, or else why not. */
+  async deleteMe(): Promise<string | null> {
+    let sent = false
+    try {
+      const { id, confirm_token } = await ok(api.POST('/me/deletion'))
+      // The session can end before the answer is here, so the sign-in page has to know by then.
+      setUi((u) => { u.gone = 'Your data is being deleted. This can take up to 2 minutes.' })
+      sent = true
+      const { message } = await ok(api.POST('/me/deletion/confirm', { body: { id, confirm_token } }))
+      leftThisPage()
+      setUi((u) => { u.gone = message })
+      return null
+    } catch (e) {
+      // Without an answer nobody knows here how far it got, so it says that and looks whether the session is still there.
+      const unsure = sent && !(e instanceof ApiError && e.status >= 400 && e.status < 500) ? "Lumenar didn't answer, so we can't say whether everything was deleted. If you are signed out, it has started." : null
+      setUi((u) => { u.gone = unsure })
+      if (unsure) void refresh('me')
+      return unsure ?? words(e)
+    }
+  },
+
   /* signing in */
   async signIn(provider: Provider) {
     if (!demo) return location.assign(`${PREFIX}/auth/${provider}/start?return_to=${encodeURIComponent(pathOf(route()))}`)
+    setUi((u) => { u.gone = null })
     demo.signIn()
     await client.resetQueries()
   },
@@ -534,7 +569,7 @@ export const act = {
 /** Nothing of one person's work stays on the page for the next. */
 function leftThisPage() {
   answered(false)
-  setUi((u) => { Object.assign(u, structuredClone({ ...blank, theme: u.theme, side: u.side })) })
+  setUi((u) => { Object.assign(u, structuredClone({ ...blank, theme: u.theme, side: u.side, gone: u.gone })) })
   client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
   void client.resetQueries({ queryKey: ['me'] })
 }
