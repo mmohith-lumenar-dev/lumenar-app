@@ -38,5 +38,5 @@ export const GUIDE: Topic[] = [
   { id: 'plugins', group: 'Admin', title: 'Approve plugins and MCP servers', how: ['Open Connections.', 'Paste a link or pick a plugin, and read its tools.', 'Tick only what people may use, then approve.'], place: { to: 'connections', at: 'page' }, only: 'admin', later: true },
   { id: 'people', group: 'Admin', title: 'Add people and roles', how: ['Invite someone by email.', 'Choose Admin or Member.', 'You see what a change means before you confirm.'], place: { to: 'people', at: 'page' }, only: 'admin' },
   { id: 'pause', group: 'Admin', title: 'Stop everything', how: ['Open the engines row at the bottom of the menu and choose Pause all.', 'Give a reason. Every agent stops, and nothing waiting to go is sent.', 'Resume from the same place when you are ready.'], place: { to: 'home', at: 'status' }, only: 'admin' },
-  { id: 'audit', group: 'Admin', title: 'Read the audit log', how: ['Search, or filter by type.', 'Open an entry for the detail.', 'Copy the list as CSV.'], place: { to: 'audit', at: 'page' }, only: 'admin' },
+  { id: 'audit', group: 'Admin', title: 'Read the audit log', how: ['Search, or filter by type.', 'Open an entry for the detail.', 'Download the list as a file.'], place: { to: 'audit', at: 'page' }, only: 'admin' },
 ]

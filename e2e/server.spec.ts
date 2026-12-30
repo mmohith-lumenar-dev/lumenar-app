@@ -571,3 +571,27 @@ test('an agent stopped by that rule never asks to reconnect', async ({ page }) =
   await button(page, 'See the rule').click()
   await expect(page.getByRole('switch', { name: 'People can connect their own accounts' })).not.toBeChecked()
 })
+
+test('the audit log promises only what it holds, and downloads what is filtered', async ({ page }) => {
+  let rows = [{ id: '2', at: '2026-12-30T08:10:00Z', who: 'Test Person', type: 'approval', text: 'Said no to a request' }], file = ''
+  await page.route('**/api/app/audit?*', (r) => {
+    if (!r.request().headers().accept?.includes('text/csv')) return r.fulfill({ json: { data: rows, next_cursor: null } })
+    file = new URL(r.request().url()).search
+    return r.fulfill({ contentType: 'text/csv', body: 'When,Who' })
+  })
+  await start(page)
+  await visit(page, '/audit')
+  await expect(page.getByRole('row', { name: /Said no to a request/ })).toBeVisible()
+  await expect(page.getByText(/everything/i)).toHaveCount(0)
+  await expect(page.getByText(/Runs that start on schedule aren't listed yet/)).toBeVisible()
+  await page.getByRole('combobox', { name: 'Type' }).click()
+  await expect(page.getByRole('option')).toHaveText(['Every type', 'Run', 'Approval', 'Agent change', 'Admin change'])
+  await page.getByRole('option', { name: 'Approval' }).click()
+  const saved = page.waitForEvent('download')
+  await button(page, 'Download').click()
+  expect((await saved).suggestedFilename()).toMatch(/^lumenar-audit-.+\.csv$/)
+  expect(file).toBe('?type=approval')
+  rows = []
+  await page.reload()
+  await expect(page.getByText('Nothing yet')).toBeVisible()
+})
