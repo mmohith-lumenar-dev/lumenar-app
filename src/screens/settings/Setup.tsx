@@ -29,7 +29,7 @@ export function SetupList({ steps, onOpen, onDone }: { steps: Step[]; onOpen: (g
 }
 export function Setup() {
   const s = useStore()
-  return <><Notice icon={ShieldCheck} title="Everyone can start now">The safety rules are already on. Skipped steps keep their safe defaults.</Notice><SetupList steps={s.workspace.setup} onOpen={go} onDone={(id) => act.rules({ setup_done: [id] })} /></>
+  return <><Notice icon={ShieldCheck} title="Everyone can start now">The safety rules are already on. Skipped steps keep their safe defaults.</Notice><SetupList steps={s.workspace.setup.filter((x) => __LATER__ || STEPS[x.id][1] !== 'people')} onOpen={go} onDone={(id) => act.rules({ setup_done: [id] })} /></>
 }
 
 type Person = Schemas['Person']

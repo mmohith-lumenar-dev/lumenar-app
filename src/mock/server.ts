@@ -293,6 +293,13 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   getMe: () => db.me,
   updateMe({ body }) { const was = db.me.name; Object.assign(db.me, body); if (body.name) for (const p of db.people) if (p.id === db.me.id && was !== body.name) p.name = body.name; return db.me },
 
+  exportMe: () => ({ person: { name: db.me.name, email: db.me.email }, agents: db.agents.filter((a) => a.owner.id === db.me.id).map((a) => a.plan.name) }),
+  startDeletion: () => ({ id: 'del-1', confirm_token: 'sample', expires_at: iso(clock() + 3e5) }),
+  confirmDeletion({ body }) {
+    if (body.confirm_token !== 'sample') refuse(409, 'changed', 'Nothing was deleted. Start again.')
+    db.signedIn = false
+    return { status: 'done', delete_by: null, message: 'Everything was deleted, and you were signed out.' }
+  },
   getConsent: consentView,
   getNotice: ({ q }) => { const region = found(REGIONS.find((r) => r.id === q.get('region'))); return { ...NOTICE, region: region.id } },
   giveConsent({ body }) {
@@ -599,6 +606,7 @@ export const ROUTES: Record<Op, string> = {
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',
   listDrafts: 'GET /drafts', createDraft: 'POST /drafts 201', getDraft: 'GET /drafts/:id', updateDraft: 'PATCH /drafts/:id', deleteDraft: 'DELETE /drafts/:id', sayChange: 'POST /drafts/:id/say', testDraft: 'POST /drafts/:id/test 202', compareModels: 'POST /drafts/:id/compare 202', publishDraft: 'POST /drafts/:id/publish',
   getRun: 'GET /runs/:id', streamRun: 'GET /runs/:id/events', cancelRun: 'POST /runs/:id/cancel', listApprovals: 'GET /approvals', decide: 'POST /approvals/:id/decision', undoDecision: 'POST /approvals/:id/undo', sendNow: 'POST /approvals/:id/send',
+  exportMe: 'GET /me/export', startDeletion: 'POST /me/deletion 201', confirmDeletion: 'POST /me/deletion/confirm',
   getConsent: 'GET /consent', getNotice: 'GET /consent/notice', giveConsent: 'POST /consent', changeConsent: 'PUT /consent/:purpose',
   listSources: 'GET /sources', listApps: 'GET /apps', inspectServer: 'POST /apps', approveApp: 'PUT /apps/:id/approval', unapproveApp: 'DELETE /apps/:id/approval', listConnections: 'GET /connections', startConnection: 'POST /connections', disconnect: 'DELETE /connections/:id', listRequests: 'GET /requests', askAdmin: 'POST /requests 201', answerRequest: 'PATCH /requests/:id',
   previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /inferstack/keys', createKey: 'POST /inferstack/keys 201', revokeKey: 'DELETE /inferstack/keys/:id', getStats: 'GET /inferstack/stats', listCalls: 'GET /inferstack/ledger', getHealth: 'GET /inferstack/health', listModels: 'GET /inferstack/models',

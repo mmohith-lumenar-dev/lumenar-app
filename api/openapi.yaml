@@ -72,6 +72,26 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MePatch' } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
+  /me/export:
+    get:
+      tags: [account]
+      operationId: exportMe
+      summary: Everything Lumenar holds about this person, as a file to save
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, additionalProperties: true } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /me/deletion:
+    post:
+      tags: [account]
+      operationId: startDeletion
+      summary: Step 1 of deleting everything. A code that works once, for 5 minutes. Nothing is deleted yet
+      responses: { '201': { description: Nothing is deleted yet, content: { application/json: { schema: { type: object, required: [id, confirm_token, expires_at], properties: { id: { type: string }, confirm_token: { type: string }, expires_at: { type: string, format: date-time } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /me/deletion/confirm:
+    post:
+      tags: [account]
+      operationId: confirmDeletion
+      summary: Step 2. Deletes everything and signs the person out, which can take 2 minutes. 409 `changed` for a wrong or late code, and then nothing was deleted
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [id, confirm_token], properties: { id: { type: string }, confirm_token: { type: string } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Deletion' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+
   /consent:
     get:
       tags: [account]
@@ -587,6 +607,13 @@ components:
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }
+    Deletion:
+      type: object
+      required: [status, delete_by, message]
+      properties:
+        status: { type: string, enum: [done, scheduled], description: 'scheduled when an account could not be reached. Everything has stopped, and the rest is deleted by `delete_by`' }
+        delete_by: { type: [string, 'null'], format: date-time }
+        message: { type: string, description: 'One plain sentence. The app shows it on the sign-in page, because the person is signed out by then' }
     ShareRole: { type: string, enum: [viewer, editor, approver] }
     PersonRef: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
     Person:
