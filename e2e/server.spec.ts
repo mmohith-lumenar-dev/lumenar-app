@@ -479,3 +479,95 @@ test('coming back from a sign-in says what happened, on the step it started from
   await page.goto('/settings/my-connections?connected=cancelled&app=mail')
   await expect(page.getByText('You cancelled the Email sign-in. Nothing changed.')).toBeVisible()
 })
+
+/* ---------- company rules ---------- */
+const RULE = (id: string, name: string, x: object = {}) => ({ id, name, description: 'Hidden from the AI for everyone', covers: 'columns_and_text', on: true, ...x })
+/** A server with company rules. It keeps what it is sent, as the real one does, or answers `now.no`. */
+async function company(page: Page) {
+  await builder(page)
+  const now = { sent: [] as object[], no: null as null | ReturnType<typeof refusal>, w: {
+    policies: { send: 'ask', share_outside: 'ask', delete: 'block', spend: 'ask', standing_yes: false, members_advanced: false, personal_accounts: true, remind_after_hours: 72, cancel_after_hours: 72, backup_approver_id: null }, max_people_per_message: 1000, block_unknown_addresses: false, allowed_addresses: [] as string[],
+    join_by_domain: true, rules: [RULE('card', 'Card numbers'), RULE('iban', 'IBANs'), RULE('apiKey', 'API keys and tokens', { locked: true })], protected_columns: [], routing: ['balanced'], setup: [], paused: null,
+  } }
+  await page.route('**/api/app/workspace', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: now.w })
+    const { policies, ...rest } = r.request().postDataJSON()
+    now.sent.push(r.request().postDataJSON())
+    if (now.no) return r.fulfill(now.no)
+    now.w = { ...now.w, ...rest, policies: { ...now.w.policies, ...policies } }
+    return r.fulfill({ json: now.w })
+  })
+  return now
+}
+
+test('an admin blocks sending, and a refused change goes back and says why', async ({ page }) => {
+  const now = await company(page)
+  await start(page)
+  await visit(page, '/policies')
+  const send = page.getByRole('radiogroup', { name: 'Send something' }), pick = (l: string) => send.getByRole('radio', { name: l })
+  await expect(send.getByRole('radio')).toHaveCount(2)
+  await pick('Block').click()
+  await expect(pick('Block')).toBeChecked()
+  await expect.poll(() => now.sent).toEqual([{ policies: { send: 'block' } }])
+  await page.reload()
+  await expect(pick('Block')).toBeChecked()
+  now.no = refusal(422, 'not_supported', "This can't be changed yet.")
+  await pick('Ask first').click()
+  await expect(page.getByText("This can't be changed yet.")).toBeVisible()
+  await expect(pick('Block')).toBeChecked()
+  // Never more than the server takes.
+  now.no = null
+  const most = page.getByLabel('Most people per message')
+  await most.fill('5000')
+  await most.blur()
+  await expect(most).toHaveValue('1000')
+  await most.fill('5')
+  await most.blur()
+  await expect.poll(() => now.sent.at(-1)).toEqual({ max_people_per_message: 5 })
+})
+
+test('hiding a kind of number sends the whole list, and what is always on has no switch', async ({ page }) => {
+  const now = await company(page)
+  await page.route('**/api/app/rules/preview', (r) => r.fulfill({ json: { parts: [{ text: 'Pay ', rule: null }, { text: '', rule: 'IBANs' }] } }))
+  await start(page)
+  await visit(page, '/rules')
+  await expect(page.getByRole('switch')).toHaveCount(2)
+  await expect(page.getByText('Always on', { exact: true })).toBeVisible()
+  await expect(page.getByText(/protected columns/i)).toHaveCount(0)
+  await page.getByRole('switch', { name: 'Hold back IBANs' }).click()
+  await expect.poll(() => (now.sent.at(-1) as { rules: { id: string; on: boolean }[] })?.rules.map((r) => [r.id, r.on])).toEqual([['card', true], ['iban', false], ['apiKey', true]])
+  await page.getByLabel('Paste some text').fill('Pay GB33')
+  await button(page, 'See what the AI gets').click()
+  await expect(page.getByText('held back: IBANs')).toBeVisible()
+})
+
+test('turning personal accounts off always says first that everyone is affected', async ({ page }) => {
+  const now = await company(page)
+  await start(page)
+  await visit(page, '/connections')
+  const own = page.getByRole('switch', { name: 'People can connect their own accounts' })
+  await own.click()
+  const sure = page.getByRole('dialog', { name: 'Stop personal accounts?' })
+  await expect(sure).toContainText("every agent that uses email stops, also your colleagues'")
+  await sure.getByRole('button', { name: 'Cancel' }).click()
+  expect(now.sent).toEqual([])
+  await own.click()
+  await sure.getByRole('button', { name: 'Stop them' }).click()
+  await expect(own).not.toBeChecked()
+  expect(now.sent).toEqual([{ policies: { personal_accounts: false } }])
+})
+
+test('an agent stopped by that rule never asks to reconnect', async ({ page }) => {
+  const now = await company(page)
+  now.w.policies.personal_accounts = false
+  await page.route('**/api/app/agents', (r) => r.fulfill({ json: { data: [{ ...AGENT, status: 'stopped', stopped: { code: 'account_signed_out', message: "Lumenar can't open Email any more. Reconnect it.", detail: 'account_off', attempts: [], connection_id: 'c1', suggested_source_id: null } }] } }))
+  await start(page)
+  await visit(page, '/agents/ag1')
+  await expect(page.getByText('Your company has turned personal accounts off.')).toBeVisible()
+  await expect(page.getByText(/reconnect/i)).toHaveCount(0)
+  await page.getByRole('tab', { name: /Connections/ }).click()
+  await expect(page.getByText('Turned off by your company')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Reconnect|Ask for it/ })).toHaveCount(0)
+  await button(page, 'See the rule').click()
+  await expect(page.getByRole('switch', { name: 'People can connect their own accounts' })).not.toBeChecked()
+})

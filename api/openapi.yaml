@@ -686,13 +686,14 @@ components:
         description: { type: string }
         covers: { type: string, enum: [columns, columns_and_text], description: "What the server really checks. The app says it out loud, so never claim text a rule can't find" }
         on: { type: boolean }
+        locked: { type: boolean, description: 'Always on. The app then shows no switch. Left out means false' }
     ProtectedColumn: { type: object, required: [column, source_id], properties: { column: { type: string }, source_id: { type: [string, 'null'], description: Null means any source } } }
     Workspace:
       type: object
       required: [policies, max_people_per_message, block_unknown_addresses, allowed_addresses, join_by_domain, rules, protected_columns, routing, setup, paused]
       properties:
         policies: { $ref: '#/components/schemas/Policies' }
-        max_people_per_message: { type: integer, minimum: 1 }
+        max_people_per_message: { type: integer, minimum: 1, maximum: 1000 }
         block_unknown_addresses: { type: boolean }
         allowed_addresses: { type: array, items: { type: string, format: email } }
         join_by_domain: { type: boolean }
@@ -706,7 +707,7 @@ components:
       description: Only the fields that change. Lists are replaced as a whole
       properties:
         policies: { type: object, additionalProperties: true, description: Any fields of Policies }
-        max_people_per_message: { type: integer, minimum: 1 }
+        max_people_per_message: { type: integer, minimum: 1, maximum: 1000 }
         block_unknown_addresses: { type: boolean }
         allowed_addresses: { type: array, items: { type: string, format: email } }
         join_by_domain: { type: boolean }
@@ -817,7 +818,7 @@ components:
             - type: object
               required: [code, message, detail, attempts, connection_id, suggested_source_id]
               properties:
-                code: { type: string, enum: [source_missing, account_signed_out, budget_reached, engine_unavailable, other] }
+                code: { type: string, enum: [source_missing, account_signed_out, personal_accounts_off, budget_reached, engine_unavailable, other], description: 'personal_accounts_off: a company rule, so signing in again does not help and connection_id is null' }
                 message: { type: string }
                 detail: { type: string, description: For the admin }
                 attempts: { type: array, items: { type: string, format: date-time } }

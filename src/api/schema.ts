@@ -1105,6 +1105,8 @@ export interface components {
              */
             covers: "columns" | "columns_and_text";
             on: boolean;
+            /** @description Always on. The app then shows no switch. Left out means false */
+            locked?: boolean;
         };
         ProtectedColumn: {
             column: string;
@@ -1291,8 +1293,11 @@ export interface components {
             /** @enum {string} */
             style: "none" | "offered" | "learning" | "on";
             stopped: null | {
-                /** @enum {string} */
-                code: "source_missing" | "account_signed_out" | "budget_reached" | "engine_unavailable" | "other";
+                /**
+                 * @description personal_accounts_off: a company rule, so signing in again does not help and connection_id is null
+                 * @enum {string}
+                 */
+                code: "source_missing" | "account_signed_out" | "personal_accounts_off" | "budget_reached" | "engine_unavailable" | "other";
                 message: string;
                 /** @description For the admin */
                 detail: string;

@@ -51,6 +51,8 @@ export function cardFor(s: State, app: App, use: Use | undefined, need: Need | u
     app, state, why: need?.why ?? 'Extra. It can use this if it helps.', owner: c && ownerWords(s, c), asked: state !== 'ok' && askedFor(s, app.id),
     tools: use ? granted(s, use) : [], allowed: c ? c.tools.filter((t) => offered(app).includes(t)) : [], need: need?.tools ?? [],
     accounts: all.filter((x) => x.status === 'on').map((x) => ({ v: x.id, l: ownerWords(s, x), d: x.tools.join(', ') })), account: use?.connection_id,
+    // Without company accounts, nothing else can take the place of a personal one.
+    notAllowed: !s.workspace.policies.personal_accounts && (c ? !!c.owner : !__LATER__),
     mayConnect: ownersOf(s, app).length > 0, mayManage: !!c && mayManage(s, c),
     onConnect: () => connect(app.id, need?.tools), onAsk: () => act.askFor({ app_id: app.id }, forWhat), onReconnect: () => again(need?.tools ?? []),
     ...(draft ? {

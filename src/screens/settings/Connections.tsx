@@ -29,7 +29,7 @@ export function ConnectionRow({ app, tools, used, st, ask, off, children }: { ap
     </li>
   )
 }
-type Off = { title: string; action: string; agents: string[]; run: () => Promise<unknown> }
+type Off = { title: string; action: string; agents: string[]; hint?: string; run: () => Promise<unknown> }
 
 export function Connections() {
   const s = useStore(), link = useConnector(s), [off, setOff] = useState<Off | null>(null)
@@ -60,7 +60,7 @@ export function Connections() {
     </Section>}
     <Section title="Personal accounts">
       <List><SettingRow title="People can connect their own accounts" hint="Only their own agents can use them. Nobody else sees them, admins included.">
-        <Switch label="People can connect their own accounts" on={s.workspace.policies.personal_accounts} onChange={(on) => (!on && affected.length ? setOff({ title: 'Stop personal accounts?', action: 'Stop them', agents: affected, run: () => act.personalAccounts(false) }) : void act.personalAccounts(on))} />
+        <Switch label="People can connect their own accounts" on={s.workspace.policies.personal_accounts} onChange={(on) => (!on && (!__LATER__ || affected.length) ? setOff({ title: 'Stop personal accounts?', action: 'Stop them', agents: affected, hint: __LATER__ ? undefined : "There are no company accounts yet, so every agent that uses email stops, also your colleagues'. Nothing they were about to send will go. They carry on when you allow it again.", run: () => act.personalAccounts(false) }) : void act.personalAccounts(on))} />
       </SettingRow></List>
     </Section>
     {link.ui}
@@ -70,7 +70,7 @@ export function Connections() {
 
 export function MyConnections() {
   const s = useStore(), link = useConnector(s), [off, setOff] = useState<Off | null>(null), mine = s.connections.filter((c) => c.owner?.id === s.me.id)
-  if (!s.workspace.policies.personal_accounts) return <Section title="Your accounts"><p className="text-muted">Your admin hasn't allowed personal accounts. You can still use everything the company has connected.</p></Section>
+  if (!s.workspace.policies.personal_accounts) return <Section title="Your accounts"><p className="text-muted">{__LATER__ ? "Your admin hasn't allowed personal accounts. You can still use everything the company has connected." : "Your admin has turned personal accounts off, so agents that use one don't run. They carry on when it's allowed again."}</p></Section>
   return <>
     <Section title="Your accounts" aside={<Button size="sm" icon={Plus} onClick={() => link.add('app')}>Connect an account</Button>}>
       {mine.length ? <List>{mine.map((c) => { const app = appOf(s, c.app_id)!, used = usedBy(s, c.id); return <ConnectionRow key={c.id} app={app} tools={connOf(s, c.id)!.tools} used={used} st={c.status === 'on' ? 'on' : 'off'} off={c.status === 'on' ? [{ label: 'Disconnect', run: () => setOff({ title: `Disconnect your ${app.name}?`, action: 'Disconnect', agents: used, run: () => act.disconnect(c.id) }) }] : []}>{c.status !== 'on' && <Button look="main" aria-label={`Reconnect ${app.name}`} onClick={() => act.reconnect(c.id)}>Reconnect</Button>}</ConnectionRow> })}</List>

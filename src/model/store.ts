@@ -87,10 +87,15 @@ const NEEDS: Record<string, Name[]> = {
 export const isOff = (s: Pick<State, 'off'>, r: string) => r !== 'draft-' + PRACTICE && (NEEDS[/^(agent|draft)-/.exec(r)?.[1] ?? r] ?? []).some((n) => s.off.includes(n))
 /** The tour builds an agent and then goes to Approvals, so it waits until both are there. */
 export const hasTour = (s: Pick<State, 'off'>) => !isOff(s, 'draft') && !isOff(s, 'approvals')
+/** A company rule stopped it, not a lost sign-in. Said here once, so no page asks anyone to reconnect an account that isn't allowed. */
+const byRule = (d: Data): Data => d.off.includes('workspace') || d.workspace.policies.personal_accounts || !d.agents.some((a) => a.stopped?.connection_id) ? d : {
+  ...d, agents: d.agents.map((a) => (a.stopped && d.connections.some((c) => c.id === a.stopped!.connection_id && c.owner)
+    ? { ...a, stopped: { ...a.stopped, code: 'personal_accounts_off', message: 'Your company has turned personal accounts off.', connection_id: null } } : a)),
+}
 const shape = (me: S['Me'], got: Record<Name, unknown>): Data => {
   const { decided, engines, ...rest } = got
   const lists = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? []]))
-  return { me, templates: [], ...lists, workspace: got.workspace ?? NO_RULES, decided_list: decided ?? [], engines: engines ?? NO_ENGINES, off: NAMES.filter((n) => got[n] === null) } as unknown as Data
+  return byRule({ me, templates: [], ...lists, workspace: got.workspace ?? NO_RULES, decided_list: decided ?? [], engines: engines ?? NO_ENGINES, off: NAMES.filter((n) => got[n] === null) } as unknown as Data)
 }
 /** The practice agent of the tour sits next to the real drafts, but only in this page. */
 const withPractice = (d: Data, u: Ui): State => ({ ...d, ...u, drafts: u.practice ? [...d.drafts, u.practice.draft] : d.drafts })
@@ -181,7 +186,7 @@ async function rules(body: S['WorkspacePatch'], ...touches: Topic[]) {
   const key = Q.workspace.queryKey, was = client.getQueryData(key)
   await client.cancelQueries({ queryKey: key })
   client.setQueryData(key, (w: S['Workspace'] | undefined) => w && ({ ...w, ...body, policies: { ...w.policies, ...body.policies }, setup: w.setup.map((x) => (body.setup_done?.includes(x.id) ? { ...x, status: 'done' as const } : x)) }))
-  try { client.setQueryData(key, await ok(api.PATCH('/workspace', { body }))); void refresh('agents', 'approvals', 'audit', ...touches) } catch (e) { client.setQueryData(key, was); notice(notBuilt(e) ? "That can't be changed here yet. Nothing changed." : words(e)) }
+  try { client.setQueryData(key, await ok(api.PATCH('/workspace', { body }))); void refresh('agents', 'approvals', 'drafts', 'audit', ...touches) } catch (e) { client.setQueryData(key, was); notice(notBuilt(e) ? "That can't be changed here yet. Nothing changed." : words(e)) }
 }
 
 /* ---------- drafts ---------- */
@@ -306,6 +311,7 @@ export const act = {
     const lost = agentOf(get(), agent)?.stopped?.connection_id
     if (lost && connOf(get(), lost)) return act.reconnect(lost)
     // Nothing in its steps is wrong, so there is nothing to change or test.
+    if (agentOf(get(), agent)?.stopped?.code === 'personal_accounts_off') return go('connections')
     if (agentOf(get(), agent)?.stopped?.code === 'budget_reached') { act.agentTab(agent, 'settings'); return go('agent-' + agent) }
     await openDraft({ agent_id: agent, reason: 'fix' }, {})
   },
@@ -476,7 +482,7 @@ export const act = {
   },
   /** Signs an account out. Every agent that used it stops, and nothing it was about to send goes. */
   async disconnect(id: string) { await call(() => ok(api.DELETE('/connections/{id}', byId(id))), 'connections', 'agents', 'approvals', 'drafts') },
-  personalAccounts: (on: boolean) => rules({ policies: { personal_accounts: on } }, 'connections', 'drafts'),
+  personalAccounts: (on: boolean) => rules({ policies: { personal_accounts: on } }, 'connections'),
   /** Which account this draft uses for an app. An app the job doesn't need is an extra, with only its look-up tools on. */
   async useAccount(draft: string, conn: string) {
     const s = get(), d = draftOf(s, draft), c = connOf(s, conn)

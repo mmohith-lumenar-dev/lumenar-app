@@ -23,8 +23,8 @@ export const ConnectRequest = ({ who, why, app, approve, blocked, on, onChange, 
   </CardFrame>
 )
 /** An agent that stopped: what happened, whether anything was sent, and what to do next. */
-export const StoppedCard = ({ agent, msg, tries, tech, onFix, onOpen }: { agent: string; msg: string; tries: string; tech: string; onFix: () => unknown; onOpen: () => void }) => (
-  <CardFrame agent={agent} title="It stopped. Nothing was sent." bar={<DecisionBar status="The schedule is still on."><Button size="lg" onClick={onOpen}>Open the agent</Button><Button size="lg" look="main" onClick={onFix}>Fix it</Button></DecisionBar>}>
+export const StoppedCard = ({ agent, msg, tries, tech, onFix, onOpen }: { agent: string; msg: string; tries: string; tech: string; /** Left out when this person can't put it right. */ onFix?: () => unknown; onOpen: () => void }) => (
+  <CardFrame agent={agent} title="It stopped. Nothing was sent." bar={<DecisionBar status="The schedule is still on."><Button size="lg" onClick={onOpen}>Open the agent</Button>{onFix && <Button size="lg" look="main" onClick={onFix}>Fix it</Button>}</DecisionBar>}>
     <Notice tone="stop" icon={CircleAlert} title={msg}>{tries}.</Notice>
     <Fold title="Details for your admin"><code className="block font-mono text-sm break-words">{tech}</code></Fold>
   </CardFrame>

@@ -23,7 +23,7 @@ export function EnginesPage() {
     {unknown && <Notice tone="stop" icon={CircleAlert} title="The engines can't be reached">Lumenar got no answer about them, so nobody can say here which ones work. This page keeps asking.</Notice>}
     {down.length > 0 && <Notice tone="stop" icon={CircleAlert} title={down.length === E.data.length ? 'No engine is answering' : `${down.map((e) => e.model).join(' and ')} ${down.length > 1 ? "aren't" : "isn't"} answering`}>{down.length === E.data.length ? 'If the machine was just switched on, this takes a few minutes.' : 'Work goes to the other engine in the meantime.'}</Notice>}
     {!unknown && <Section title="Engines">{E.data.length ? <List>{E.data.map((e) => <EngineRow key={e.name} e={e} />)}</List> : <p className="text-muted">No engine is set up on the server yet.</p>}</Section>}
-    {!isOff(s, 'policies') && <Section title="What agents may use"><RoutingList on={s.workspace.routing} onChange={(routing) => void act.rules({ routing })} /></Section>}
+    {__LATER__ && !isOff(s, 'policies') && <Section title="What agents may use"><RoutingList on={s.workspace.routing} onChange={(routing) => void act.rules({ routing })} /></Section>}
     {E.version && <Section title="Gateway"><Facts rows={[['Version', E.version], ['Running for', uptime(E.uptime_s)], ...(E.policy ? [['Without a choice', ROUTING[E.policy as Policy]?.name ?? E.policy] as [string, string]] : [])]} /></Section>}
   </>
 }

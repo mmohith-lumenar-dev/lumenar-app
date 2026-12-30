@@ -31,13 +31,13 @@ export function Agent({ id }: { id: string }) {
 
   const p = a.plan, status = statusOf(s, a), asks = asksFirst(a), first = a.next_run_at ? `First run: ${moment(a.next_run_at)}.` : status === 'paused' ? 'It runs once it is resumed.' : 'No run is planned right now.', mayEdit = a.my_role === 'owner' || a.my_role === 'editor' || isAdmin(s)
   const runs = history.data?.pages.flatMap((x) => x.data) ?? [], wrote = runs.filter((r) => r.status === 'done' && r.output && r.trigger !== 'test'), last = wrote[0], at = runs.findIndex((r) => r.id === run)
-  const overLimit = a.stopped?.code === 'budget_reached'
+  const overLimit = a.stopped?.code === 'budget_reached', ruled = a.stopped?.code === 'personal_accounts_off'
   const now = Object.entries(s.live).find(([, l]) => l.agent === id)
   const plan = (
     <div role="region" aria-label="Steps of this agent" tabIndex={0} className="min-h-0 flex-1 fades overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <div className="grid max-w-xl gap-8">
         {justOn && <div role="status" className="rise"><p className="text-hero font-semibold tracking-[-0.022em]">Turned on</p><p className="mt-1 text-muted">{first}{asks && ' It will ask you before it sends anything.'}</p></div>}
-        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : overLimit ? 'It starts again by itself once you raise the limit.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
+        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : ruled ? 'It starts again by itself when an admin allows them.' : overLimit ? 'It starts again by itself once you raise the limit.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
         <h2 className={justOn ? 'text-read' : 'text-title'}>{outcomeLine(s, p, asks) || p.name}</h2>
         <PlanList w={s} plan={p} gate={gateOf(s, a)} play={justOn} gateAside={a.waiting_approval_id && <Button size="sm" onClick={() => { act.select('a:' + a.waiting_approval_id); go('approvals') }}>Open in Approvals</Button>} />
         {status !== 'paused' && (a.next_run_at || p.sends) && <p className="border-t border-line pt-4 text-sm text-muted">{a.next_run_at && `Next runs: ${runDates(p.schedule, 3, 1).join(', ')}, at ${p.schedule.time}${p.schedule.timezone !== ZONE ? ` in ${p.schedule.timezone.replaceAll('_', ' ')}` : ''}. `}{p.sends && `${[a.owner, ...a.shares.filter((x) => x.role === 'approver').map((x) => x.person)].map((x) => x.name).join(' or ')} can say yes.`}</p>}
@@ -66,7 +66,7 @@ export function Agent({ id }: { id: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <AgentHeader
-        name={p.name} status={status} line={`${a.status === 'stopped' ? 'Nothing was sent' : nextRun(s, a)} · version ${a.version}`} canAdvance={canAdvance(s)} mayEdit={mayEdit} fix={a.stopped?.connection_id ? 'Reconnect' : overLimit ? 'Raise the limit' : 'Fix it'} allPaused={!!s.workspace.paused}
+        name={p.name} status={status} line={`${a.status === 'stopped' ? 'Nothing was sent' : nextRun(s, a)} · version ${a.version}`} canAdvance={canAdvance(s)} mayEdit={mayEdit} fix={a.stopped?.connection_id ? 'Reconnect' : ruled ? (isAdmin(s) ? 'See the rule' : null) : overLimit ? 'Raise the limit' : 'Fix it'} allPaused={!!s.workspace.paused}
         onPause={() => act.does(id, 'pause')} onResume={() => act.does(id, 'resume')} onChange={() => act.change(id)} onAdvanced={() => act.change(id, true)} onRunNow={() => act.runNow(id)} onFix={() => { if (overLimit) setShow('right'); void act.fix(id) }} onDelete={() => setGone(true)}
       />
       <SplitPane
