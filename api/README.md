@@ -36,8 +36,20 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
   app that sends email has the id `mail` and a tool named exactly `Send email`.
 - **`/teams`** leaves out the kind `customers`, because one message to each customer is a group approval. `items` stays null.
 - **`not_sent`** on an approval means that someone said yes, sending failed and nothing left. `reason` says why in one sentence.
-- **An assistant's approval** has no `agent_id` and no `run_id`. Its `agent_name` is "Your assistant" and `subject` is the
-  subject of the email.
+- **An assistant's approval** has no `agent_id`, and its `run_id` is the id of the task that asks. Its `agent_name` is "Your
+  assistant" and `subject` is the subject of the email.
+
+## A person's own assistant
+
+The brief, meetings, follow-ups, documents, writing style, personal rules and important people. Each is a page of its own, so any
+of them can come later: until then its page says "This part isn't connected yet".
+
+- **A list never says why it is empty.** The app looks at `/consent`, `/connections` and `/workspace` and says it above the list.
+- **202 means started.** The app keeps the `task_id` on the device and asks `GET /tasks/{id}` until it is over. A task may answer
+  404 for up to a minute after it was started. After that the page says that it can't be found.
+- **A question** is in `GET /approvals` before `approval_id` shows up on the task.
+- **`Idempotency-Key`** is the same when the app tries again after no answer or a 5xx, so nothing may start twice.
+- **Working hours** are always sent with `timezone`.
 - **An approval that isn't a message**, such as answering a meeting or sharing a file, has nobody in `recipients`. `body` says
   exactly what will happen. The page then says "done" instead of "sent", and offers no edit. If you refuse an edit for another
   reason, the page shows your `message` and keeps what the person typed.
