@@ -35,7 +35,7 @@ export function Guide() {
         <SearchBox label="Search Docs" placeholder="What do you want to do?" value={q} onChange={setQ} />
         <p role="status" className="text-sm text-muted">{q ? `${hits.length} found` : `${done} of ${all.length} tried`}</p>
       </div>
-      {(['Build', 'Decide', 'Look after', 'Advanced', 'Admin'] as const).map((g) => {
+      {(['Build', 'Decide', 'Look after', 'Assistant', 'Advanced', 'Admin'] as const).map((g) => {
         const own = hits.filter((t) => t.group === g)
         return own.length > 0 && <Section key={g} title={g}><List>{own.map((t) => <TopicRow key={t.id} t={t} done={s.tour.done.includes(t.id)} open={open === t.id || hits.length === 1} onOpen={() => setOpen(open === t.id ? null : t.id)} onShow={() => act.showMe(t.id)} />)}</List></Section>
       })}

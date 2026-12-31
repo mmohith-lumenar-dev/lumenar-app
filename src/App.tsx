@@ -28,13 +28,17 @@ import { Button, Empty, Notice, SideSheet, TipProvider } from './ui'
 import { Toasts } from './ui/Toast'
 
 const Agent = lazy(() => import('./screens/agent/Agent').then((m) => ({ default: m.Agent })))
+const Brief = lazy(() => import('./screens/assistant/Brief').then((m) => ({ default: m.Brief })))
+const Meetings = lazy(() => import('./screens/assistant/Meetings').then((m) => ({ default: m.Meetings })))
+const FollowUps = lazy(() => import('./screens/assistant/FollowUps').then((m) => ({ default: m.FollowUps })))
+const Documents = lazy(() => import('./screens/assistant/Documents').then((m) => ({ default: m.Documents })))
 const Builder = lazy(() => import('./screens/builder/Builder').then((m) => ({ default: m.Builder })))
 const Settings = lazy(() => import('./screens/settings/Settings').then((m) => ({ default: m.Settings })))
 // The gallery shows sample data, so it exists only where the sample data does.
 const Components = __MOCK__ ? lazy(() => import('./screens/components/Components').then((m) => ({ default: m.Components }))) : null
 const AuthHandoff = lazy(() => import('./screens/auth/AuthHandoff').then((m) => ({ default: m.AuthHandoff })))
 
-const names: Record<string, string> = { home: 'New agent', approvals: 'Approvals', agents: 'Agents', templates: 'Templates', connections: 'Connections', guide: 'Docs', lost: 'Not found' }
+const names: Record<string, string> = { home: 'New agent', approvals: 'Approvals', agents: 'Agents', brief: 'Morning brief', meetings: 'Meetings', 'follow-ups': 'Follow-ups', documents: 'Documents', templates: 'Templates', connections: 'Connections', guide: 'Docs', lost: 'Not found' }
 const label = (s: State, r: string) => names[r] ?? (isSettings(r) ? 'Settings' : isConsole(r) ? pages.find((p) => p.id === r)?.label : r.startsWith('agent-') ? agentOf(s, r.slice(6))?.plan.name : draftOf(s, r.slice(6))?.plan.name) ?? 'Closed'
 const titled = (page: string) => `${page} · Lumenar${demo ? ' demo' : ''}`
 const pages = CONSOLE.flatMap((g) => g.pages)
@@ -49,6 +53,10 @@ function Screen({ r }: { r: string }) {
   if (r === 'approvals') return <InboxScreen />
   if (r === 'templates') return <Library />
   if (r === 'agents') return <Agents />
+  if (r === 'brief') return <Brief />
+  if (r === 'meetings') return <Meetings />
+  if (r === 'follow-ups') return <FollowUps />
+  if (r === 'documents') return <Documents />
   if (r === 'guide') return <Guide />
   if (isSettings(r) || isConsole(r)) return <Settings page={r} />
   return r === 'home' ? <Home /> : <Page><Empty icon={Compass} title="There is no page here" action={<Button onClick={() => go('agents')}>Go to Agents</Button>}>The link may be old, or cut off.</Empty></Page>
@@ -101,7 +109,7 @@ function Shell({ r, partly, retry }: { r: string; partly: string[]; retry: () =>
   const asleep = s.engines.data.length > 0 && !s.engines.data.some((e) => e.up)
   const commands: Command[] = [
     ...agents.map((a) => ({ group: 'Agents', label: a.name, hint: statusWord[a.status], mark: <AgentMark status={a.status} named={false} />, run: () => go('agent-' + a.id) })),
-    ...['approvals', 'agents', ...(__LATER__ ? ['templates'] : []), ...(admin ? ['connections'] : []), 'guide'].map((p) => ({ group: 'Pages', label: names[p], run: () => go(p) })),
+    ...['approvals', 'agents', 'brief', 'meetings', 'follow-ups', 'documents', ...(__LATER__ ? ['templates'] : []), ...(admin ? ['connections'] : []), 'guide'].map((p) => ({ group: 'Pages', label: names[p], run: () => go(p) })),
     { group: 'Actions', label: 'New agent', run: act.newAgent },
     ...[...CONSOLE, ...SETTINGS].flatMap((g) => g.pages.filter((p) => admin || !p.admin).map((p) => ({ group: CONSOLE.includes(g) ? 'Pages' : 'Settings', label: p.label, hint: g.group, run: () => go(p.id) }))),
     ...s.agents.filter((a) => a.status === 'on' && !paused).flatMap((a) => [{ group: 'Actions', label: `Change ${a.plan.name}`, run: () => void act.change(a.id) }, { group: 'Actions', label: `Pause ${a.plan.name}`, run: () => void act.does(a.id, 'pause') }]),

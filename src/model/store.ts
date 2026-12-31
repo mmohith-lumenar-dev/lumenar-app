@@ -6,6 +6,7 @@ import { demo } from '../api/demo'
 import type { Engines } from '../api/inferstack'
 import { Q, type Topic, client, drop, put, refresh } from '../api/queries'
 import { runEvents } from '../api/stream'
+import { type Building, type No, type Started, limitsOf } from './assistant'
 import { moving, runWords } from './format'
 import { GUIDE, type Place, TOUR } from './guide'
 import { go, open, pathOf, route, search } from './nav'
@@ -31,6 +32,14 @@ export type Ui = {
   edits: Record<string, string>
   /** The job someone is describing on Home. Reading it can take a minute, so it is kept here while they look at other pages, and when it fails. */
   job: { text: string; busy: boolean; problem: { text: string; /** What the button beside it says. None when asking again changes nothing. */ again: string | null } | null }
+  /** What the assistant was asked to do from this browser, newest first, until the person clears it away. */
+  tasks: Started[]
+  /** The brief someone asked for. */
+  building: Building | null
+  /** Meetings being prepared, and whether it is learning how the person writes. Both take minutes, so they go on while other pages are open. */
+  preparing: string[]; learning: boolean
+  /** Rules in the person's own words, and what Lumenar understood. Nothing changes before they say yes to that. */
+  say: { text: string; busy: boolean; no: No | null; found: S['UnderstoodRules'] | null }
   /** The privacy notice is open, because something needs a yes to it first. */
   consent: boolean
   /** The two questions were answered, but the server couldn't keep the answers. Without this they would be asked for ever. */
@@ -47,8 +56,8 @@ export type Data = {
 export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
-const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, consent: false, welcomed: false, gone: null }
+const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed', 'tasks'] as const
+const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, tasks: [], building: null, preparing: [], learning: false, say: { text: '', busy: false, no: null, found: null }, consent: false, welcomed: false, gone: null }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -180,6 +189,26 @@ async function call<T>(work: () => Promise<T>, ...touches: Topic[]): Promise<T |
     return null
   }
 }
+/** The same, for a page that shows the answer itself, next to what was asked. Null when it worked. */
+async function attempt(work: () => Promise<unknown>, ...touches: Topic[]): Promise<No | null> {
+  try { await allowed(work); return null } catch (e) { return no(e) } finally { void refresh(...touches, 'audit') }
+}
+const no = (e: unknown): No => ({ text: notBuilt(e) && e instanceof ApiError && e.code === 'unknown' ? "This can't be done here yet. Nothing changed." : words(e), code: e instanceof ApiError ? e.code : 'unknown', status: e instanceof ApiError ? e.status : -1, fields: e instanceof ApiError ? e.fields : {} })
+/** One key per press. When the answer got lost, trying the same again sends the same key, so nothing starts twice. */
+const presses = new Map<string, string>()
+async function begin(what: Started['what'], about: string | null, body: unknown, send: (header: { 'Idempotency-Key': string }) => Promise<{ data?: { task_id: string } }>): Promise<No | null> {
+  const press = JSON.stringify([what, about, body]), key = presses.get(press) ?? crypto.randomUUID()
+  presses.set(press, key)
+  const out = await attempt(async () => {
+    const { task_id } = await ok(send({ 'Idempotency-Key': key }))
+    setUi((u) => { u.tasks = [{ id: task_id, what, about, at: Date.now() }, ...u.tasks.filter((t) => t.id !== task_id)].slice(0, 10) })
+  }, 'approvals', 'meetings', 'documents')
+  if (!out || (out.status >= 400 && out.status < 500)) presses.delete(press)
+  return out
+}
+/** Changes to a person's rules go one after another, and each answer is the whole list. */
+const onRules = (work: () => Promise<S['MyRules']>) => attempt(() => inOrder('my-rules', async () => client.setQueryData(Q.myRules.queryKey, await work())), 'my-rules', 'brief')
+const onPeople = (work: () => Promise<{ data: S['ImportantPerson'][] }>) => attempt(async () => client.setQueryData(Q.importantPeople.queryKey, (await work()).data))
 const byId = (id: string) => ({ params: { path: { id } } })
 const onAgent = async (work: () => Promise<S['Agent']>, ...touches: Topic[]) => { const a = await call(work, ...touches); if (a) put(Q.agents.queryKey, a); return a }
 const onApproval = async (work: () => Promise<S['Approval']>) => { const p = await call(work, 'approvals', 'agents', 'runs'); if (p && (p.status === 'waiting' || p.status === 'sending')) put(Q.approvals.queryKey, p); return p }
@@ -510,6 +539,82 @@ export const act = {
   async createKey(name: string) { const r = await ok(api.POST('/inferstack/keys', { body: { name } })); void refresh('keys', 'audit'); return r },
   async revokeKey(id: string) { await call(() => ok(api.DELETE('/inferstack/keys/{id}', byId(id))), 'keys') },
 
+  /* the person's own assistant. Each answers null when it worked, or else why not. */
+  async buildBrief() {
+    const was = client.getQueryData(Q.brief.queryKey)?.brief?.generated_at ?? null
+    return attempt(async () => { await ok(api.POST('/brief/refresh')); setUi((u) => { u.building = { was, at: Date.now() } }) }, 'brief')
+  },
+  briefDone: () => { if (ui.building) setUi((u) => { u.building = null }) },
+  answerMeeting: (id: string, answer: 'accept' | 'decline') => begin('answer', id, answer, (header) => api.POST('/meetings/{id}/answer', { params: { path: { id }, header }, body: { answer } })),
+  newTimes: (id: string) => begin('new_times', id, null, (header) => api.POST('/meetings/{id}/new-times', { params: { path: { id }, header } })),
+  async prepare(id: string, title: string) {
+    if (ui.preparing.includes(id)) return null
+    const from = route()
+    setUi((u) => { u.preparing.push(id) })
+    const out = await attempt(() => ok(api.POST('/meetings/{id}/prep', byId(id))), 'meetings')
+    if (!ui.preparing.includes(id)) return null
+    setUi((u) => { u.preparing = u.preparing.filter((x) => x !== id) })
+    if (route() !== from) notice(out ? out.text : `You can read up on "${title}" now, under Meetings.`)
+    return out
+  },
+  closeFollowUp: (id: string, status: 'done' | 'dismissed') => attempt(() => ok(api.PATCH('/follow-ups/{id}', { ...byId(id), body: { status } })), 'follow-ups'),
+  writeDocument: (body: { kind: S['DocumentKind']; topic: string; web_research: boolean }) => begin('document', null, body, (header) => api.POST('/documents', { params: { header }, body })),
+  shareDocument: (id: string, body: { emails: string[]; access: S['Access'] }) => begin('share', id, body, (header) => api.POST('/documents/{id}/shares', { params: { path: { id }, header }, body })),
+  /** A task went on, so what it is about may look different now. */
+  taskMoved: () => void refresh('approvals', 'meetings', 'documents'),
+  clearTask: (id: string) => setUi((u) => { u.tasks = u.tasks.filter((t) => t.id !== id) }),
+  /** Opens one question in Approvals. It may be newer than the list this page has. */
+  async openQuestion(id: string) { await refresh('approvals'); setUi((u) => { u.decided = false; u.sel = 'a:' + id }); go('approvals') },
+  learnStyle: (on: boolean) => attempt(async () => client.setQueryData(Q.consent.queryKey, await ok(api.PUT('/consent/{purpose}', { params: { path: { purpose: 'voice' } }, body: { on } }))), 'writing-style'),
+  async learnNow() {
+    if (ui.learning) return null
+    const from = route()
+    setUi((u) => { u.learning = true })
+    const out = await attempt(async () => client.setQueryData(Q.writingStyle.queryKey, await ok(api.POST('/writing-style/learn'))), 'writing-style')
+    if (!ui.learning) return null
+    setUi((u) => { u.learning = false })
+    if (route() !== from) notice(out ? out.text : "Lumenar learned how you write. It's in Settings, under Writing style.")
+    return out
+  },
+  forgetNote: (id: string) => attempt(() => ok(api.DELETE('/writing-style/notes/{id}', byId(id))), 'writing-style'),
+  setHours: (h: { start: string; end: string; days: number[] }) => onRules(() => ok(api.PUT('/my-rules/hours', { body: { ...h, timezone: ZONE } }))),
+  /** Changes on screen at once, and goes back if the server says no. */
+  setMyRule(action: string, effect: S['PolicyChoice'], limits: S['Limits']) {
+    const sent = effect === 'allow' ? limitsOf(limits) : {}
+    client.setQueryData(Q.myRules.queryKey, (r) => r && { ...r, rules: r.rules.map((x) => (x.action === action ? { ...x, effect, source: 'you' as const, limits } : x)) })
+    return onRules(() => ok(api.PUT('/my-rules/{action}', { params: { path: { action } }, body: { effect, ...(Object.keys(sent).length ? { limits: sent } : {}) } })))
+  },
+  resetMyRule: (action: string) => onRules(() => ok(api.DELETE('/my-rules/{action}', { params: { path: { action } } }))),
+  typeRules: (text: string) => setUi((u) => { u.say.text = text; u.say.no = null }),
+  async readRules() {
+    const text = ui.say.text.trim(), from = route()
+    if (!text || ui.say.busy) return
+    setUi((u) => { u.say = { ...u.say, busy: true, no: null, found: null } })
+    let found: S['UnderstoodRules'] | null = null
+    const out = await attempt(async () => { found = await ok(api.POST('/my-rules/prompts', { body: { text } })) })
+    // Signed out in the meantime: nothing of it belongs on this page any more.
+    if (!ui.say.busy) return
+    setUi((u) => { u.say = { ...u.say, busy: false, no: out, found } })
+    if (route() !== from) notice(out ? out.text : "Lumenar read your rules. Check them in Settings, under My rules. Nothing changed yet.")
+  },
+  async decideRules(action: 'confirm' | 'discard') {
+    const id = ui.say.found?.id
+    if (!id) return
+    const out = await onRules(() => ok(api.POST('/my-rules/prompts/{id}/decision', { ...byId(id), body: { action } })))
+    const over = !out || out.status === 404 || out.status === 409
+    setUi((u) => { u.say = { text: out || action === 'discard' ? u.say.text : '', busy: false, no: out, found: over ? null : u.say.found } })
+    if (!out) notice(action === 'confirm' ? 'Your rules are set.' : 'Nothing was changed.')
+  },
+  addPerson: (email: string, name: string) => onPeople(() => ok(api.POST('/important-people', { body: { email, ...(name ? { name } : {}) } }))),
+  answerPerson: (id: string, status: 'active' | 'dismissed') => onPeople(() => ok(api.PATCH('/important-people/{id}', { ...byId(id), body: { status } }))),
+  removePerson: (id: string) => attempt(() => ok(api.DELETE('/important-people/{id}', byId(id))), 'important-people'),
+  async findPeople() {
+    let added = 0
+    const out = await onPeople(async () => { const r = await ok(api.POST('/important-people/suggestions')); added = r.added; return r })
+    if (!out) notice(added ? `${added} new ${added === 1 ? 'suggestion' : 'suggestions'}.` : 'Nobody new to suggest.')
+    return out
+  },
+
   /* tour and Guide */
   tour(at: number | null) {
     if (at === null || at >= TOUR.length) { leave(); if (!get().me.onboarded && !ui.welcomed) void act.updateMe({ onboarded: true }); return go('home') }
@@ -569,6 +674,7 @@ export const act = {
 /** Nothing of one person's work stays on the page for the next. */
 function leftThisPage() {
   answered(false)
+  presses.clear()
   setUi((u) => { Object.assign(u, structuredClone({ ...blank, theme: u.theme, side: u.side, gone: u.gone })) })
   client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
   void client.resetQueries({ queryKey: ['me'] })
