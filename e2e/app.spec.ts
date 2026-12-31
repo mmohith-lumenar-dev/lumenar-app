@@ -246,7 +246,7 @@ test.describe('when things go wrong', () => {
   })
 })
 
-const PAGES = ['/', '/approvals', '/agents', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
+const PAGES = ['/', '/approvals', '/agents', '/brief', '/meetings', '/follow-ups', '/documents', '/settings/my-rules', '/settings/writing-style', '/settings/important-people', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
 for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
   test(`every page works and can be read: ${look}`, async ({ page }) => {
     test.setTimeout(90_000)
