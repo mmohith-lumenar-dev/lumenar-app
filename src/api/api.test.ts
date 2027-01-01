@@ -64,5 +64,7 @@ test('routing reasons read as sentences, and unknown ones are left alone', () =>
   expect(routeWords('session_sticky:cheap')).toMatch(/same engine/)
   expect(routeWords('strong:context_upgrade')).toMatch(/more room/)
   expect(routeWords('policy:cost')).toMatch(/cheapest/)
+  expect(routeWords('new_session:extract')).toMatch(/smaller model/)
+  expect(routeWords('new_session:reason')).toMatch(/stronger model.*step-by-step/)
   expect(routeWords('something_new:x')).toBeNull()
 })

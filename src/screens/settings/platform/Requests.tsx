@@ -36,7 +36,7 @@ export function CallFacts({ c, from }: { c: Call; from: string }) {
 export function Requests() {
   const s = useStore(), [limit, setLimit] = useState('50'), [show, setShow] = useState<'all' | 'failed'>('all'), [engine, setEngine] = useState('all'), [at, setAt] = useState<number | null>(null)
   const log = useQuery({ ...Q.ledger(+limit), placeholderData: (old) => old }), all = log.data ?? [], rows = all.filter((c) => (show === 'all' || !c.ok) && (engine === 'all' || c.engine === engine))
-  const from = (c: Call) => { const id = agentIn(c.session); return id ? (agentOf(s, id)?.plan.name ?? 'An agent you can\'t see, or a deleted one') : c.session.startsWith('test:') ? 'A test' : 'An API key' }
+  const from = (c: Call) => { const id = agentIn(c.session); return id ? (agentOf(s, id)?.plan.name ?? 'An agent you can\'t see, or a deleted one') : c.session.startsWith('test:') ? 'A test' : c.session.startsWith('person:') ? "Someone's own assistant" : 'An API key' }
   const open = at === null ? null : rows[at]
   return (
     <div className="grid gap-4">
