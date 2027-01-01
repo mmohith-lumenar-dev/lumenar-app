@@ -10,10 +10,11 @@ import {
 } from '../model/rules'
 import { PAST } from '../model/samples'
 import { nextRunAt, readDays, readTime, runDays } from '../model/schedule'
+import { assistant } from './assistant'
 import { type Db, ENGINES, SOURCES, type StoredAgent, type StoredApproval, type StoredDraft, TEAMS, call, seed } from './seed'
 
 export const HOLD = 20_000
-const MONTH = 30 * 864e5, KEY = 'lumenar-mock-1'
+const MONTH = 30 * 864e5, KEY = 'lumenar-mock-2'
 let clock = () => Date.now()
 let db: Db = load()
 
@@ -237,6 +238,7 @@ function advance() {
     if (r && r.status !== 'canceled') finishRun(r, j.text)
   }
   for (const a of db.agents) if (a.standing && Date.parse(a.standing.until) <= now) a.standing = null
+  own.advance()
 }
 
 /* ---------- agents and drafts as the app sees them ---------- */
@@ -286,7 +288,10 @@ type Body<K extends Op> = operations[K] extends { requestBody: { content: { 'app
 type Ctx<K extends Op> = { p: Record<string, string>; q: URLSearchParams; body: Body<K>; signal: AbortSignal }
 const data = <T>(x: T[]) => ({ data: x })
 
-const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
+export type Handlers = { [K in Op]: (c: Ctx<K>) => Reply<K> | Response }
+const own = assistant({ db: () => db, clock: () => clock(), iso, uid, world, refuse, found, page })
+const on: Handlers = {
+  ...own.on,
   startSignIn: () => { db.signedIn = true; return new Response(null, { status: 302, headers: { Location: '/' } }) },
   signOut: () => { db.signedIn = false; return null },
   reportClientError: () => null,
@@ -311,6 +316,8 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   changeConsent({ p, body }) {
     const c = db.consent ?? AGREED, x = found(PURPOSES.find((y) => y.id === p.purpose))
     if (x.required && !body.on) refuse(422, 'invalid', `Turning off "${x.title}" means closing your account.`)
+    // Turning it off deletes what was learned.
+    if (x.id === 'voice' && !body.on) db.assistant.notes = []
     db.consent = { ...c, on: [...c.on.filter((y) => y !== x.id), ...(body.on ? [x.id] : [])] }; return consentView()
   },
 
@@ -609,17 +616,28 @@ export const ROUTES: Record<Op, string> = {
   exportMe: 'GET /me/export', startDeletion: 'POST /me/deletion 201', confirmDeletion: 'POST /me/deletion/confirm',
   getConsent: 'GET /consent', getNotice: 'GET /consent/notice', giveConsent: 'POST /consent', changeConsent: 'PUT /consent/:purpose',
   listSources: 'GET /sources', listApps: 'GET /apps', inspectServer: 'POST /apps', approveApp: 'PUT /apps/:id/approval', unapproveApp: 'DELETE /apps/:id/approval', listConnections: 'GET /connections', startConnection: 'POST /connections', disconnect: 'DELETE /connections/:id', listRequests: 'GET /requests', askAdmin: 'POST /requests 201', answerRequest: 'PATCH /requests/:id',
+  getBrief: 'GET /brief', refreshBrief: 'POST /brief/refresh 202', listMeetings: 'GET /meetings', answerMeeting: 'POST /meetings/:id/answer 202', suggestNewTimes: 'POST /meetings/:id/new-times 202', prepareMeeting: 'POST /meetings/:id/prep', listFollowUps: 'GET /follow-ups', closeFollowUp: 'PATCH /follow-ups/:id',
+  listDocuments: 'GET /documents', createDocument: 'POST /documents 202', shareDocument: 'POST /documents/:id/shares 202', getWritingStyle: 'GET /writing-style', learnWritingStyle: 'POST /writing-style/learn', forgetWritingNote: 'DELETE /writing-style/notes/:id',
+  getMyRules: 'GET /my-rules', setMyHours: 'PUT /my-rules/hours', setMyRule: 'PUT /my-rules/:action', resetMyRule: 'DELETE /my-rules/:action', understandMyRules: 'POST /my-rules/prompts 201', decideMyRules: 'POST /my-rules/prompts/:id/decision',
+  listImportantPeople: 'GET /important-people', addImportantPerson: 'POST /important-people 201', suggestImportantPeople: 'POST /important-people/suggestions', changeImportantPerson: 'PATCH /important-people/:id', removeImportantPerson: 'DELETE /important-people/:id', getTask: 'GET /tasks/:id',
   previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /inferstack/keys', createKey: 'POST /inferstack/keys 201', revokeKey: 'DELETE /inferstack/keys/:id', getStats: 'GET /inferstack/stats', listCalls: 'GET /inferstack/ledger', getHealth: 'GET /inferstack/health', listModels: 'GET /inferstack/models',
 }
 const table = (Object.entries(ROUTES) as [Op, string][]).map(([op, r]) => { const [method, path, status] = r.split(' '); return { op, method, status: +(status ?? 200), re: new RegExp('^' + PREFIX + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') } })
 const OPEN: Op[] = ['startSignIn']
-const ONCE: Op[] = ['decide', 'startRun']
+const ONCE: Op[] = ['decide', 'startRun', 'answerMeeting', 'suggestNewTimes', 'createDocument', 'shareDocument']
 
 /** Makes things go wrong on purpose, to see what the app does. */
-export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails' | 'not_built'
+export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails' | 'not_built' | 'no_consent' | 'no_account' | 'account_signed_out'
 let trouble: Trouble = 'none'
 export const mock = {
-  cause: (t: Trouble) => { trouble = t },
+  cause: (t: Trouble) => {
+    trouble = t
+    // These change what is stored, so they can be put right from the page.
+    if (t === 'no_consent') db.consent = { region: null, on: [] }
+    if (t === 'no_account') db.connections = db.connections.filter((c) => c.app_id !== 'mail')
+    if (t === 'account_signed_out') db.connections.forEach((c) => { if (c.app_id === 'mail') c.status = 'signed_out' })
+    save()
+  },
   viewAs(role: Schemas['Role']) { db.me.role = role; save() },
   signIn() { db.signedIn = true; save() },
   finishConnection(state: string, how: 'ok' | 'cancelled' | 'failed') { const to = finishConnection(state, how); save(); return to },

@@ -2,6 +2,7 @@
 import type { Schemas } from '../api/client'
 import { APPS, SOURCES, type SampleApp, TEAMS } from '../model/samples'
 import { WEEKDAYS, ZONE } from '../model/schedule'
+import { type Assistant, seedAssistant } from './assistant'
 
 type S = Schemas
 export type StoredAgent = Pick<S['Agent'], 'id' | 'owner' | 'status' | 'version' | 'plan' | 'style' | 'stopped' | 'shares'> & { was?: 'on' | 'stopped'; standing: { to: string; until: string } | null; edits: number }
@@ -14,7 +15,7 @@ export type Db = {
   signedIn: boolean; me: S['Me']; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
   connections: S['Connection'][]; signIns: Record<string, S['ConnectionStart']>; consent?: { region: string | null; on: string[] }; templates: S['Template'][]; requests: S['AdminRequest'][]
   agents: StoredAgent[]; versions: Record<string, StoredVersion[]>; drafts: StoredDraft[]; runs: S['Run'][]; jobs: Job[]; approvals: StoredApproval[]
-  audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number
+  audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number; assistant: Assistant
 }
 
 const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -93,7 +94,7 @@ export function seed(now = Date.now()): Db {
   ]
   const log = (ms: number, w: string, type: S['AuditType'], text: string, i: number): S['AuditEntry'] => ({ id: 'l-' + i, at: ago(ms), who: w, type, text })
   return {
-    signedIn: false, nextId: 1, done: {}, signIns: {}, jobs: [], drafts: [], runs,
+    signedIn: false, nextId: 1, assistant: seedAssistant(now), done: {}, signIns: {}, jobs: [], drafts: [], runs,
     me: { ...JORDAN, email: 'jordan.lee@company.com', role: 'admin', job: null, onboarded: false, company: { name: 'Sample company', domain: 'company.com' }, notifications: { approval: ['email', 'slack'], stopped: ['email'], result: [], weekly_digest: true, quiet_from: '19:00', quiet_to: '08:00' } },
     people: [[JORDAN, 'admin', 'sso'], [RAVI, 'admin', 'sso'], [PRIYA, 'member', 'domain'], [SAM, 'member', 'domain'], [ANA, 'member', 'invite']].map(([p, role, joined]) => { const x = p as S['PersonRef']; return { ...x, email: x.name.toLowerCase().replace(' ', '.') + '@company.com', role: role as S['Role'], joined_through: joined as S['Person']['joined_through'], status: 'active' as const } }),
     workspace: {
@@ -132,7 +133,7 @@ export function seed(now = Date.now()): Db {
       asked('a-stock', 'stock', 'r-1', 10 * MIN, { question: 'Email the stock list to 7 people?', recipients: stock.recipients, people: 7, body: runs[0].output!, facts: '4 of 310 items are below minimum' }),
       asked('a-sales', 'sales', 'r-2', 20 * MIN, { question: 'Email this summary to 8 people?', recipients: sales.recipients, people: 8, body: runs[1].output!, facts: '£48,200 this week, £45,470 last week', notices: ['Priya Nair and Sam Patel have never received this before.'] }),
       asked('a-inv', 'inv', 'r-3', HOUR, { question: 'Send 30 invoice reminders?', recipients: inv.recipients, people: 30, facts: '30 invoices over 30 days late', items }),
-      asked('a-meet', null, null, 2 * HOUR, { question: 'Decline "Vendor demo"?', subject: 'Vendor demo, Thursday 15:00', recipients: { team_id: null, extra: [] }, people: 0, body: 'You already have "Budget review" at that time. The organiser sees that you declined.' }),
+      asked('a-meet', null, 't-vendor', 2 * HOUR, { question: 'Decline "Vendor demo"?', subject: 'Vendor demo, Thursday 15:00', recipients: { team_id: null, extra: [] }, people: 0, body: 'You already have "Budget review" at that time. The organiser sees that you declined.' }),
       asked('a-old', 'inv', 'r-6', 6 * DAY, { question: 'Send 2 reminder emails to customers?', recipients: inv.recipients, people: 2, body: 'Hello, a quick reminder that invoice INV-1029 for £860 was due on Nov 2.', status: 'expired', decided_at: ago(5 * DAY) }),
     ],
     audit: [

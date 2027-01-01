@@ -7,7 +7,7 @@ export function since(iso: string, now = Date.now()) {
   const ms = Math.max(0, now - Date.parse(iso))
   return ms < MIN ? 'just now' : ms < HOUR ? `${Math.floor(ms / MIN)} min` : ms < DAY ? `${Math.floor(ms / HOUR)} h` : plural(Math.floor(ms / DAY), 'day')
 }
-const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+export const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 /** "Today 09:12", "Yesterday 10:00", "Mon 14 Dec 09:00". In the reader's own time. */
 export function moment(iso: string, now = new Date()) {
   const d = new Date(iso), day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), gap = Math.round((day(now) - day(d)) / DAY)

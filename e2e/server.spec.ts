@@ -72,7 +72,7 @@ test('an ended session is noticed on a page that asks for nothing', async ({ pag
 test('every page opens, and each missing part says so', async ({ page }) => {
   const wrong = await start(page)
   await expect(missing(page)).toHaveCount(2)
-  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/connections', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
+  for (const path of ['/approvals', '/agents', '/agents/a1', '/drafts/d1', '/brief', '/meetings', '/follow-ups', '/documents', '/settings/my-rules', '/settings/writing-style', '/settings/important-people', '/connections', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys']) {
     await visit(page, path)
     await expect(missing(page), path).toHaveCount(1)
     await expect(page.getByText(/ran into a problem|didn't load|yet to|No agents yet|Nothing is waiting/), path).toHaveCount(0)
@@ -680,4 +680,25 @@ test('nobody is sent to a page for people and roles', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Review Data held back' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: /Invite people|Sign-in and domain/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'People and roles' })).toHaveCount(0)
+})
+
+/* ---------- the assistant ---------- */
+test('a press whose answer got lost is tried again with the same key, and a refusal stays on the page', async ({ page }) => {
+  const meeting = { id: 'm1', title: 'Plan review', start: '2030-01-07T09:00:00Z', end: '2030-01-07T09:30:00Z', organizer: { email: 'a@example.com', name: null }, my_response: 'waiting', clash_with: null, question: null, prep: null }
+  const keys: string[] = [], answers = [refusal(503, 'unavailable', "That didn't start. Try again in a minute."), refusal(409, 'too_late', 'This meeting is over.'), { status: 202, json: { task_id: 't1' } }]
+  await page.route('**/api/app/meetings', (r) => r.fulfill({ json: { next: null, invitations: [meeting] } }))
+  await page.route('**/api/app/meetings/m1/answer', (r) => { keys.push(r.request().headers()['idempotency-key']); return r.fulfill(answers[keys.length - 1]) })
+  await page.route('**/api/app/tasks/t1', (r) => r.fulfill({ json: { id: 't1', title: 'Accept "Plan review"', status: 'failed', message: 'The calendar said no.', approval_id: null, practice: false, created_at: '2030-01-01T00:00:00Z', finished_at: '2030-01-01T00:00:00Z' } }))
+  await start(page)
+  await visit(page, '/meetings')
+  const main = page.getByRole('main'), accept = button(page, 'Accept: Plan review')
+  await accept.click()
+  await expect(main.getByRole('alert')).toContainText("That didn't start.")
+  await accept.click()
+  await expect(main.getByRole('alert')).toContainText('This meeting is over.')
+  await accept.click()
+  await expect(main.getByRole('status')).toContainText('The calendar said no.')
+  await expect(main.getByRole('status')).toContainText("Didn't work")
+  // The same press keeps its key. After a clear no it is a new one.
+  expect([keys[0] === keys[1], keys[1] === keys[2]]).toEqual([true, false])
 })

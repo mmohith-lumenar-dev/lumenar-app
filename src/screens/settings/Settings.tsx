@@ -13,13 +13,19 @@ import { EnginesPage } from './platform/Engines'
 import { Keys } from './platform/Keys'
 import { Requests } from './platform/Requests'
 import { Usage } from './platform/Usage'
+import { ImportantPeople } from './ImportantPeople'
+import { MyRules } from './MyRules'
 import { Privacy } from './Privacy'
+import { WritingStyle } from './WritingStyle'
 import { Preferences } from './You'
 
 const PAGES: Record<string, [body: ComponentType, hint: string]> = {
   preferences: [Preferences, 'How Lumenar looks, and when it tells you things.'],
   'my-connections': [MyConnections, 'Accounts only you use. Company sources are managed by your admin.'],
   privacy: [Privacy, 'What Lumenar may do with your data.'],
+  'my-rules': [MyRules, 'What Lumenar may do for you with your own email, calendar and files. Company rules always come first.'],
+  'writing-style': [WritingStyle, 'How your drafts sound, and what Lumenar learned about that.'],
+  'important-people': [ImportantPeople, 'Lumenar always asks you before it does anything that involves them.'],
   setup: [Setup, 'Check these once. You can come back at any time.'],
   connections: [Connections, 'What the company has connected. Each agent then gets only the part it needs.'],
   people: [People, 'Who can use Lumenar, and what they can do.'],
