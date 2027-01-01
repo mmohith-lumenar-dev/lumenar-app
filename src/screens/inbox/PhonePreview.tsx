@@ -21,7 +21,7 @@ export function PhonePreview({ w, p, agent, blocked, out, open, onClose, onSend,
         {tab === 'chat' ? (
           <div className="grid gap-3"><p className="text-sm text-muted">Lumenar · app · just now</p><p><strong>{agent}</strong> {message ? `wants to email ${toText(w, p.recipients)}.` : `asks: ${p.question}`}</p><UnusualFacts facts={p.notices} /><p className="line-clamp-4 border-l-2 border-line2 pl-3">{p.body}</p>{buttons}</div>
         ) : !signed ? (
-          <div className="grid gap-3 py-6 text-center"><h3 className="text-read">Sign in to answer</h3><p className="text-muted">This needs your work sign-in, so a forwarded email can't approve anything.</p><Button size="lg" look="main" onClick={() => setSigned(true)}>Continue with Microsoft</Button></div>
+          <div className="grid gap-3 py-6 text-center"><h3 className="text-read">Sign in to answer</h3><p className="text-muted">This needs your work sign-in, so a forwarded email can't approve anything.</p><Button size="lg" look="main" onClick={() => setSigned(true)}>Continue with Google</Button></div>
         ) : (
           <div className="grid gap-3">
             <p className="text-sm text-muted">{agent}</p><h3 className="text-read">{p.question}</h3><UnusualFacts facts={p.notices} />{message && <Facts rows={[['To', toText(w, p.recipients)]]} />}
