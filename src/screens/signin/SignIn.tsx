@@ -54,7 +54,7 @@ export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) 
       {welcome === undefined && !gone && why && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={why[0]}>{why[1]}</Notice></div>}
       {welcome === undefined
         ? <SignInCard onIn={act.signIn} />
-        : <WelcomeCard name={welcome} onDone={async (name, job) => { await act.updateMe({ name, job, ...(tour ? {} : { onboarded: true }) }); if (tour) act.tour(0) }} />}
+        : <WelcomeCard name={welcome} onDone={async (name, job) => { /* Welcomed from here on, also for someone who leaves during the tour: the daily brief waits for it. */ await act.updateMe({ name, job, onboarded: true }); if (tour) act.tour(0) }} />}
     </div></main>
   </div>
 ) }

@@ -220,6 +220,14 @@ async function builder(page: Page, agents: object[] = []) {
 const describe = (page: Page, answer: Parameters<Page['route']>[1]) => page.route('**/api/app/drafts', (r, q) => (q.method() === 'POST' ? answer(r, q) : r.fallback()))
 const box = (page: Page) => page.getByRole('textbox', { name: 'What should be done?' })
 
+test('someone who leaves during the tour still counts as welcomed', async ({ page }) => {
+  await builder(page)
+  await page.route('**/api/app/approvals?*', (r) => r.fulfill({ json: { data: [], next_cursor: null } }))
+  const saved = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/app/me'))
+  await start(page)
+  expect((await saved).postDataJSON()).toMatchObject({ onboarded: true })
+})
+
 test('a sentence that takes long to read is kept, and whoever left is told when it is ready', async ({ page }) => {
   const now = await builder(page)
   let done = () => {}
