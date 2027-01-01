@@ -320,6 +320,21 @@ test('an agent promises a run only when the server has one planned', async ({ pa
   await expect(page.getByLabel('Stop at, in US dollars')).toBeVisible()
 })
 
+test('an agent has no Sharing tab, also where people and roles answer', async ({ page }) => {
+  await builder(page, [AGENT])
+  await page.route('**/api/app/people', (r) => r.fulfill({ json: { data: [{ id: 'p1', name: 'Test Person', email: 'test.person@company.com', role: 'admin', status: 'active' }, { id: 'p2', name: 'Other Person', email: 'other.person@company.com', role: 'member', status: 'active' }] } }))
+  await page.route('**/api/app/agents/ag1/versions', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route('**/api/app/agents/ag1/runs?*', (r) => r.fulfill({ json: { data: [], next_cursor: null } }))
+  // Someone who had it open before finds the runs there, not an empty page.
+  await page.addInitScript(() => localStorage.setItem('lumenar-ui-1', JSON.stringify({ agentTab: { ag1: 'sharing' } })))
+  const people = page.waitForResponse('**/api/app/people')
+  await start(page)
+  await people
+  await visit(page, '/agents/ag1')
+  await expect(page.getByRole('tab', { name: 'Runs', selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /Sharing/ })).toHaveCount(0)
+})
+
 /* ---------- following a run ---------- */
 const WORDS = 'Four people are waiting for you.'
 const RUN = { ...day(0), id: 'r1', agent_id: 'ag1', trigger: 'manual', status: 'running', period: null, output: null as string | null, finished_at: null as string | null, delivery: { state: 'pending', people: null as number | null } }

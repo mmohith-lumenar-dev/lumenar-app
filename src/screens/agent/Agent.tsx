@@ -32,6 +32,8 @@ export function Agent({ id }: { id: string }) {
   const p = a.plan, status = statusOf(s, a), asks = asksFirst(a), first = a.next_run_at ? `First run: ${moment(a.next_run_at)}.` : status === 'paused' ? 'It runs once it is resumed.' : 'No run is planned right now.', mayEdit = a.my_role === 'owner' || a.my_role === 'editor' || isAdmin(s)
   const runs = history.data?.pages.flatMap((x) => x.data) ?? [], wrote = runs.filter((r) => r.status === 'done' && r.output && r.trigger !== 'test'), last = wrote[0], at = runs.findIndex((r) => r.id === run)
   const overLimit = a.stopped?.code === 'budget_reached', ruled = a.stopped?.code === 'personal_accounts_off'
+  // A tab this browser remembers may be gone.
+  const kept = s.agentTab[id], tab = !kept || kept === 'results' || (!__LATER__ && kept === 'sharing') ? 'runs' : kept
   const now = Object.entries(s.live).find(([, l]) => l.agent === id)
   const plan = (
     <div role="region" aria-label="Steps of this agent" tabIndex={0} className="min-h-0 flex-1 fades overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
@@ -73,11 +75,11 @@ export function Agent({ id }: { id: string }) {
         labels={['Plan', 'Activity']} left={plan} show={show} onShow={setShow}
         right={
           <div data-tour="agent-tabs" className="min-h-0 flex-1 bg-chrome">
-            <Tabs label="About this agent" value={s.agentTab[id] === 'results' ? 'runs' : s.agentTab[id] ?? 'runs'} onChange={(t) => act.agentTab(id, t)} tabs={[
+            <Tabs label="About this agent" value={tab} onChange={(t) => act.agentTab(id, t)} tabs={[
               { v: 'runs', l: 'Runs', body: body(<div className="grid gap-6">{results}{loading(history, () => <RunList runs={runs} onOpen={(i) => setRun(runs[i].id)} first={first} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} />)}</div>) },
               { v: 'connections', l: 'Connections', n: cards.length, body: body(<AgentConnections cards={cards} onChange={mayEdit ? () => act.change(id, false, 'connect') : undefined} />) },
               { v: 'versions', l: 'Versions', n: versions.data?.length, body: body(loading(versions, () => <VersionList onRestore={mayEdit ? (v) => act.restore(id, v) : undefined} rows={versions.data!.map((v) => ({ v: v.version, note: v.note, by: v.by.name, when: moment(v.created_at), changes: planChanges(s, p, v.plan), before: versions.data![0].sample ?? '', after: v.sample ?? '' }))} />)) },
-              ...(s.off.includes('people') ? [] : [{ v: 'sharing', l: 'Sharing', n: a.shares.length, body: body(<ShareList mayEdit={mayEdit} runsAs={own.length ? `It runs with ${a.owner.name}'s own ${own.join(' and ')} account. Someone who makes their own copy connects their own.` : "It runs with the company's accounts, whoever opens it."} owner={a.owner.name} share={a.shares} others={s.people.filter((x) => x.status === 'active' && x.id !== a.owner.id && !a.shares.some((y) => y.person.id === x.id))} onAdd={(x, r) => act.share(id, x, r)} onRole={(x, r) => act.share(id, x, r)} onRemove={(x) => act.unshare(id, x)} onTemplate={__LATER__ ? () => act.saveTemplate(id) : undefined} />) }]),
+              ...(!__LATER__ || s.off.includes('people') ? [] : [{ v: 'sharing', l: 'Sharing', n: a.shares.length, body: body(<ShareList mayEdit={mayEdit} runsAs={own.length ? `It runs with ${a.owner.name}'s own ${own.join(' and ')} account. Someone who makes their own copy connects their own.` : "It runs with the company's accounts, whoever opens it."} owner={a.owner.name} share={a.shares} others={s.people.filter((x) => x.status === 'active' && x.id !== a.owner.id && !a.shares.some((y) => y.person.id === x.id))} onAdd={(x, r) => act.share(id, x, r)} onRole={(x, r) => act.share(id, x, r)} onRemove={(x) => act.unshare(id, x)} onTemplate={__LATER__ ? () => act.saveTemplate(id) : undefined} />) }]),
               ...(mayEdit ? [{ v: 'settings', l: 'Settings', body: body(<div className="grid gap-8">{p.sends && <StopAsking to={toText(s, p.recipients)} until={a.standing_yes?.until ?? null} onAskAgain={() => act.does(id, 'ask-again')} />}<CostLimit key={p.budget_usd} spent={a.spent_usd} budget={p.budget_usd} onSave={(v) => act.budget(id, v)} />{__LATER__ && <StyleOffer state={a.style} onLearn={() => act.does(id, 'learn-style')} onStop={() => act.does(id, 'forget-style')} />}{sourceOf(s, p.source_id)?.rule && <ExceptionForm onSend={(w) => act.requestException(id, w)} />}</div>) }] : []),
             ]} />
           </div>
