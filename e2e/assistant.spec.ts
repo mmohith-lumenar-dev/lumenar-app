@@ -7,7 +7,7 @@ async function start(page: Page) {
   page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()))
   page.on('pageerror', (e) => wrong.push(String(e)))
   await page.goto('/')
-  await button(page, 'Continue with Microsoft').click()
+  await button(page, 'Continue with Google').click()
   await page.getByText('Finance', { exact: true }).click()
   await button(page, 'Start').click()
   await button(page, 'Skip the tour').click()

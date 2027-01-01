@@ -9,7 +9,7 @@ async function start(page: Page) {
   page.on('pageerror', (e) => wrong.push(String(e)))
   page.on('request', (r) => { if (!/^(http:\/\/localhost:519\d|data:|blob:)/.test(r.url())) wrong.push('outside request: ' + r.url()) })
   await page.goto('/')
-  await button(page, 'Continue with Microsoft').click()
+  await button(page, 'Continue with Google').click()
   await page.getByText('Finance', { exact: true }).click()
   await button(page, 'Start').click()
   await button(page, 'Skip the tour').click()
@@ -226,7 +226,7 @@ test.describe('when things go wrong', () => {
   test('signing in changes the card and leaves the panel beside it alone', async ({ page }) => {
     await page.goto('/')
     const panel = await page.getByRole('region', { name: 'What Lumenar does' }).elementHandle()
-    await button(page, 'Continue with Microsoft').click()
+    await button(page, 'Continue with Google').click()
     await expect(page.getByRole('heading', { name: 'Two quick questions' })).toBeVisible()
     expect(await panel!.evaluate((el) => el.isConnected)).toBe(true)
   })
@@ -234,7 +234,7 @@ test.describe('when things go wrong', () => {
     await start(page)
     await button(page, /Jordan Lee/).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
-    await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+    await expect(button(page, 'Continue with Google')).toBeVisible()
     await expect(page.getByText('Monday sales brief')).toHaveCount(0)
   })
   test('an unknown address is not a blank page', async ({ page }) => {

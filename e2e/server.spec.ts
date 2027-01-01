@@ -21,7 +21,7 @@ const visit = (page: Page, path: string) => page.evaluate((p) => { history.pushS
 
 test('only the sign-ins the server has are offered', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Continue with Microsoft', 'Continue with Google', 'Use the test sign-in'])
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Continue with Google', 'Use the test sign-in'])
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByText(/sample data/i)).toHaveCount(0)
 })
@@ -35,10 +35,10 @@ test('someone signs in, sees their name and Home, reloads and signs out', async 
   await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
   await account(page).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
-  await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+  await expect(button(page, 'Continue with Google')).toBeVisible()
   await expect(page.getByText('Test Person')).toHaveCount(0)
   await page.reload()
-  await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+  await expect(button(page, 'Continue with Google')).toBeVisible()
   expect(wrong).toEqual([])
 })
 
@@ -54,7 +54,7 @@ test('an ended session goes back to sign-in and keeps nothing on the page', asyn
   await expect(page).toHaveTitle(/^Settings/)
   await context.clearCookies()
   await visit(page, '/audit')
-  await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+  await expect(button(page, 'Continue with Google')).toBeVisible()
   await expect(page.getByText('Test Person')).toHaveCount(0)
   await expect(page).toHaveTitle('Sign in · Lumenar')
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(/Test Person|company\.com/)
@@ -65,7 +65,7 @@ test('an ended session is noticed on a page that asks for nothing', async ({ pag
   await start(page)
   await context.clearCookies()
   await page.clock.runFor(61_000)
-  await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+  await expect(button(page, 'Continue with Google')).toBeVisible()
   await expect(page.getByText('Test Person')).toHaveCount(0)
 })
 
@@ -686,7 +686,7 @@ test('deleting everything says what goes, asks to be sure, and tells the end on 
   await expect(d).toBeVisible()
   await page.evaluate(() => dispatchEvent(new Event('visibilitychange')))
   let_go()
-  await expect(button(page, 'Continue with Microsoft')).toBeVisible()
+  await expect(button(page, 'Continue with Google')).toBeVisible()
   await expect(page.getByText('We will finish deleting everything within 7 days.')).toBeVisible()
   await expect(page.getByText('Test Person')).toHaveCount(0)
   expect(steps).toEqual(['start', '{"id":"x1","confirm_token":"once"}', 'start', '{"id":"x1","confirm_token":"once"}'])

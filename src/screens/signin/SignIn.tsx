@@ -9,11 +9,11 @@ import { Star3D, Wordmark } from '../../parts/Brand'
 import { Button, ChoiceList, Field, Input, Notice } from '../../ui'
 
 const Head = ({ title, text }: { title: string; text: string }) => <div><h1 className="text-title">{title}</h1><p className="mt-2 text-muted">{text}</p></div>
-/** Only what the server can do. `mock` is its stand-in for a real account, for development. */
-const PROVIDERS: [id: Provider, label: string][] = [['microsoft', 'Continue with Microsoft'], ['google', 'Continue with Google'], ...(__DEV_SERVER__ ? [['mock', 'Use the test sign-in'] as [Provider, string]] : [])]
+/** Only what the server can do. Microsoft is left out until it is set up (INF-51). `mock` is its stand-in for a real account, for development. */
+const PROVIDERS: [id: Provider, label: string][] = [['google', 'Continue with Google'], ...(__DEV_SERVER__ ? [['mock', 'Use the test sign-in'] as [Provider, string]] : [])]
 /** What the server puts in the address when a sign-in comes back without a session: `?signin=failed`. */
 const WHY: Record<string, [title: string, text: string]> = {
-  failed: ["That sign-in didn't work", 'Nothing changed. Try again, or use the other account.'],
+  failed: ["That sign-in didn't work", 'Nothing changed. Try again with your work account.'],
 }
 /** The same buttons serve people who are new. */
 export const SignInCard = ({ onIn }: { onIn: (p: Provider) => void }) => (
