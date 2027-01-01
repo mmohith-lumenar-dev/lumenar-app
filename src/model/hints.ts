@@ -24,7 +24,9 @@ export function readHints(text: string, { sources, teams }: Known): Hints {
   const rest = teams.reduce((x, y) => x.replaceAll(y.name.toLowerCase(), ' '), t), said = words(rest)
   const named = sources.find((s) => rest.includes(s.name.toLowerCase()))
   const scored = sources.map((s) => ({ s, n: [...words(`${s.name} ${s.topic}`)].filter((w) => said.has(w)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n)
-  const source = named ?? scored[0]?.s
+  // "Email me" says how it is sent. "Emails that need me" says what to read.
+  const mail = /\b(unread|new|my) e-?mails?\b|\be-?mails (that|which|from|i)\b|(?<!to )\bmy inbox\b/.test(t) ? sources.find((x) => x.id === 'inbox') : undefined
+  const source = named ?? mail ?? scored[0]?.s
   return {
     schedule: { days: days ?? [], time: time ?? '09:00', timezone: ZONE }, source_id: source?.id ?? null, sends,
     recipients: { team_id: team?.id ?? null, extra: [] },

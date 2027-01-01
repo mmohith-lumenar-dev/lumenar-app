@@ -4,7 +4,7 @@ type Group = { group: string; pages: SettingsPage[] }
 export const SETTINGS: Group[] = [
   { group: 'You', pages: [{ id: 'preferences', label: 'Preferences' }, { id: 'my-connections', label: 'My connections' }, { id: 'privacy', label: 'Privacy' }] },
   { group: 'Your assistant', pages: [{ id: 'my-rules', label: 'My rules' }, { id: 'writing-style', label: 'Writing style' }, { id: 'important-people', label: 'Important people' }] },
-  { group: 'Setup', pages: [{ id: 'setup', label: 'Checklist', admin: true }, /* Nobody can be invited or made an admin here yet. */ ...(__LATER__ ? [{ id: 'people', label: 'People and roles', admin: true }] : [])] },
+  { group: 'Setup', pages: [{ id: 'setup', label: 'Checklist', admin: true }, { id: 'people', label: 'People and roles', admin: true }] },
 ]
 /** Admin pages that sit in the sidebar, each with an address of its own. */
 export const CONSOLE: Group[] = [

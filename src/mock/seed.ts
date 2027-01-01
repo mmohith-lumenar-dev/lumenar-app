@@ -12,7 +12,7 @@ export type StoredDraft = Pick<S['Draft'], 'id' | 'request' | 'agent_id' | 'reas
 export type StoredApproval = Omit<S['Approval'], 'check' | 'agent_name'> & { pending?: { ids: string[] | null; body?: string; dropped: string[]; standing: boolean } }
 export type Job = { run: string; starts: number; ends: number; text: string }
 export type Db = {
-  signedIn: boolean; me: S['Me']; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
+  signedIn: boolean; me: S['Me']; /** The Slack member ID, and whether a Teams link is kept. */ channels?: { slack: string | null; teams: boolean }; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
   connections: S['Connection'][]; signIns: Record<string, S['ConnectionStart']>; consent?: { region: string | null; on: string[] }; templates: S['Template'][]; requests: S['AdminRequest'][]
   agents: StoredAgent[]; versions: Record<string, StoredVersion[]>; drafts: StoredDraft[]; runs: S['Run'][]; jobs: Job[]; approvals: StoredApproval[]
   audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number; assistant: Assistant

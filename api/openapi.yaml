@@ -86,6 +86,36 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MePatch' } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
+  /me/notification-channels:
+    get:
+      tags: [account]
+      operationId: getChannels
+      summary: Where Lumenar can reach this person outside the app. Always email, slack and teams, in this order
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationChannels' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /me/notification-channels/slack:
+    put:
+      tags: [account]
+      operationId: connectSlack
+      summary: Send Slack messages to this member ID. Turns nothing on by itself. 409 `not_set_up` without Slack on this server
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [member_id], properties: { member_id: { type: string, examples: [U123ABC] } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationChannels' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [account]
+      operationId: disconnectSlack
+      summary: Forget the member ID. Also unticks Slack everywhere
+      responses: { '204': { description: Forgotten }, '4XX': { $ref: '#/components/responses/Error' } }
+  /me/notification-channels/teams:
+    put:
+      tags: [account]
+      operationId: connectTeams
+      summary: Send Teams messages to this workflow link. The link is a secret and is never given back. Turns nothing on by itself
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [webhook_url], properties: { webhook_url: { type: string, format: uri } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationChannels' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [account]
+      operationId: disconnectTeams
+      summary: Forget the link. Also unticks Teams everywhere
+      responses: { '204': { description: Forgotten }, '4XX': { $ref: '#/components/responses/Error' } }
   /me/export:
     get:
       tags: [account]
@@ -168,12 +198,12 @@ paths:
     get:
       tags: [workspace]
       operationId: listPeople
-      summary: Everyone in the workspace
+      summary: Everyone in the workspace. Only admins get the invites
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Person' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
       tags: [workspace]
       operationId: invitePerson
-      summary: Invite someone by email. Admins only
+      summary: Invite someone by email. An invite gives a role, it lets nobody in. 409 `invite_not_sent` when it was kept but no email went out. Admins only
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, role], properties: { email: { type: string, format: email }, role: { $ref: '#/components/schemas/Role' } } } } } }
       responses: { '201': { description: Invited, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /people/{id}:
@@ -181,9 +211,14 @@ paths:
     patch:
       tags: [workspace]
       operationId: setRole
-      summary: Change a role. 409 when it would leave no admin. Admins only
+      summary: Change a role, also of an invite. 409 `last_admin` when it would leave no admin, `fixed_admin` for an admin the server itself names. Admins only
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: '#/components/schemas/Role' } } } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [workspace]
+      operationId: removeInvite
+      summary: Take an invite back. 409 for someone who is already here. Admins only
+      responses: { '204': { description: Taken back }, '4XX': { $ref: '#/components/responses/Error' } }
   /teams:
     get:
       tags: [workspace]
@@ -956,6 +991,21 @@ components:
         weekly_digest: { type: boolean }
         quiet_from: { $ref: '#/components/schemas/Clock' }
         quiet_to: { $ref: '#/components/schemas/Clock' }
+    NotificationChannels:
+      type: object
+      required: [data, time_zone]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [kind, offered, connected, detail]
+            properties:
+              kind: { type: string, enum: [email, slack, teams] }
+              offered: { type: boolean, description: It is set up on this server }
+              connected: { type: boolean, description: This person can be reached there }
+              detail: { type: [string, 'null'], description: The email address or the Slack member ID. Null for Teams }
+        time_zone: { type: string, description: Quiet hours and the weekly email go by this zone }
     Channels: { type: array, uniqueItems: true, items: { type: string, enum: [email, slack, teams] } }
     Clock: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', examples: ['09:00'] }
     Me:

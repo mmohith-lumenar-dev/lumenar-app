@@ -29,7 +29,7 @@ export function DataSeen({ source: s, ...run }: { source: Source; rows?: number;
         <EyeOff size={16} className="mt-0.5 shrink-0" aria-hidden />
         {hidden.length || held
           ? <span>Held back: {[hidden.join(', ').toLowerCase(), held && `${held} row${held === 1 ? '' : 's'} marked confidential`].filter(Boolean).join(', and ')}.{s.rule && ` Rule: ${s.rule}.`} Even this page can't show those values.</span>
-          : <span>No rule applies to this data, so nothing was held back.</span>}
+          : <span>No column or row was held back. Inside the text, numbers and secrets that your data rules cover are taken out first.</span>}
       </p>
     </div>
   )

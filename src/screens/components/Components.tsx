@@ -24,7 +24,7 @@ import { PauseAll, ServerStatus } from '../../shell/ServerStatus'
 import { Sidebar } from '../../shell/Sidebar'
 import { TabStrip } from '../../shell/TitleBar'
 import { UndoBar } from '../../shell/UndoBar'
-import { Badge, Button, Checkbox, ChoiceList, Dialog, Drawer, Empty, Field, Fold, IconButton, Input, Kbd, Menu, MenuItem, Notice, Popover, Segmented, Select, Switch, Tabs, Textarea, Tip } from '../../ui'
+import { Badge, Button, Checkbox, ChoiceList, Dialog, Drawer, Empty, Field, Fold, IconButton, Input, Kbd, List, Menu, MenuItem, Notice, Popover, Segmented, Select, Switch, Tabs, Textarea, Tip } from '../../ui'
 import { GUIDE } from '../../model/guide'
 import { AuthCard } from '../auth/AuthHandoff'
 import { TopicRow } from '../guide/Guide'
@@ -57,7 +57,7 @@ import { callFrom } from '../../api/inferstack'
 import { LimitRow, PolicyRow, RuleRow, RuleTester } from '../settings/Safety'
 import { InviteBar, PeopleTable, SetupList } from '../settings/Setup'
 import { ConnectionRow } from '../settings/Connections'
-import { NotifyGrid, ThemePicker } from '../settings/You'
+import { ChannelRow, NotifyGrid, ThemePicker } from '../settings/You'
 import { SignInCard, WelcomeCard } from '../signin/SignIn'
 
 /* Sample data only. Nothing on this page changes the app. */
@@ -212,10 +212,11 @@ export function Components() {
         <Group title="Settings">
           <Show name="ThemePicker"><ThemePicker value={theme} onChange={setTheme} /></Show>
           <Show name="InviteBar"><InviteBar onInvite={soon} /></Show>
-          <Show name="NotifyGrid"><NotifyGrid value={db.me.notifications} onChange={no} /></Show>
+          <Show name="NotifyGrid"><NotifyGrid value={db.me.notifications} ready={['email', 'slack']} onChange={no} /></Show>
           <Show name="SetupList"><SetupList steps={db.workspace.setup.slice(2, 7)} onOpen={no} onDone={no} /></Show>
           <Show name="ConnectionRow · connected, signed out, not connected" wide><ul className="divide-y divide-line"><ConnectionRow app={APPS[0]} tools={['Read sheets']} used={['Monday sales brief']} st="on"></ConnectionRow><ConnectionRow app={APPS[1]} tools={['Send email']} used={[]} st="off"><Button look="main">Reconnect</Button></ConnectionRow><ConnectionRow app={APPS[3]} tools={[]} used={[]} st="none" ask="Priya Nair asked for this, for a new leads digest."><Button look="main">Connect</Button></ConnectionRow></ul></Show>
-          <Show name="PeopleTable" wide><PeopleTable people={db.people} me={db.me.id} onRole={no} /></Show>
+          <Show name="ChannelRow" wide><List>{([['email', true, db.me.email], ['slack', true, 'U04SAMPLE1'], ['teams', false, null]] as const).map(([kind, connected, detail]) => <ChannelRow key={kind} c={{ kind, offered: true, connected, detail }} onConnect={soon} onDisconnect={no} />)}</List></Show>
+          <Show name="PeopleTable" wide><PeopleTable people={db.people} me={db.me.id} onRole={no} onTakeBack={no} /></Show>
           <Show name="PolicyRow, LimitRow" wide><ul className="divide-y divide-line"><PolicyRow title="Send something" hint="Affects 4 agents." value="ask" onChange={no} /><PolicyRow title="Delete something" hint="No agent does this yet." value="block" onChange={no} /><LimitRow title="Too many people at once" hint="No approval gets past this."><Badge>20 people</Badge></LimitRow></ul></Show>
           <Show name="RuleRow, RuleTester"><ul className="mb-4 divide-y divide-line">{db.workspace.rules.slice(1).map((r) => <RuleRow key={r.id} r={r} onChange={no} />)}</ul><RuleTester onTry={async (text) => [{ text, rule: null }, { text: '', rule: 'Personal data' }]} /></Show>
           <Show name="PauseAll"><PauseAll paused={null} onPause={no} onResume={no} /></Show>

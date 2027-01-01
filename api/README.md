@@ -62,6 +62,12 @@ of them can come later: until then its page says "This part isn't connected yet"
 - **Company rules** (`PATCH /workspace`): an admin can block sending or sending outside, limit the people per message, block outside
   addresses, turn personal accounts off, choose what is hidden from the AI, and tick off the checklist. The rest is shown as it is or not
   at all. If you refuse a change, the switch goes back and the page shows your `message`. A rule that can't be turned off says `locked: true`.
+- **People:** an invite gives a role and lets nobody in, so the page says that. When the invite was kept but no email went out, answer
+  409 `invite_not_sent`: the page shows your `message` and asks for the list again.
+- **Notifications:** a channel is connected first and ticked after that. Ticking one that isn't connected is refused. `result` means that a
+  result is ready, with a link and never the text.
+- **Hidden numbers:** `held_back.columns` on a run may name kinds of data, such as card numbers. An empty list says nothing, so the page
+  never turns it into "nothing was hidden".
 - **Keys** that were revoked leave the list.
 
 Routes marked `x-release: later` are not called yet. The screens for them are finished, and only the one-file demo shows them

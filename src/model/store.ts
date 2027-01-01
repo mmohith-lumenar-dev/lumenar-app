@@ -461,8 +461,15 @@ export const act = {
   async pauseAll(reason: string) { const w = await call(() => ok(api.PUT('/workspace/pause', { body: { reason } })), 'agents', 'approvals'); if (w) client.setQueryData(Q.workspace.queryKey, w) },
   async resumeAll() { const w = await call(() => ok(api.DELETE('/workspace/pause')), 'agents', 'approvals'); if (w) client.setQueryData(Q.workspace.queryKey, w) },
   async setRole(id: string, role: S['Role']) { await call(() => ok(api.PATCH('/people/{id}', { ...byId(id), body: { role } })), 'people', 'me') },
-  /** Throws, so the form can show what is wrong next to the field. */
-  async invite(email: string, role: S['Role']) { await ok(api.POST('/people', { body: { email, role } })); void refresh('people', 'audit'); notice(`Invite sent to ${email}.`) },
+  /** Throws, so the form can show what is wrong next to the field. An invite can be kept although its email didn't go out, so the list is asked for again either way. */
+  async invite(email: string, role: S['Role']) { try { await ok(api.POST('/people', { body: { email, role } })) } finally { void refresh('people', 'audit') } notice(`Invite sent to ${email}.`) },
+  async removeInvite(id: string, email: string) { if (await call(() => ok(api.DELETE('/people/{id}', byId(id))).then(() => true), 'people')) notice(`The invite for ${email} is taken back.`) },
+  /** Throws, like an invite. Connecting turns nothing on by itself. */
+  async connectChannel(kind: 'slack' | 'teams', to: string) {
+    client.setQueryData(Q.channels.queryKey, await ok(kind === 'slack' ? api.PUT('/me/notification-channels/slack', { body: { member_id: to } }) : api.PUT('/me/notification-channels/teams', { body: { webhook_url: to } })))
+    notice(`${kind === 'slack' ? 'Slack' : 'Teams'} is connected. Now tick what should go there.`)
+  },
+  async disconnectChannel(kind: 'slack' | 'teams') { await call(() => ok(kind === 'slack' ? api.DELETE('/me/notification-channels/slack') : api.DELETE('/me/notification-channels/teams')), 'channels', 'me') },
   async updateMe(body: S['MePatch']) {
     const was = client.getQueryData(Q.me.queryKey)
     client.setQueryData(Q.me.queryKey, (m) => m && ({ ...m, ...body } as S['Me']))
