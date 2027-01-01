@@ -306,7 +306,8 @@ const on: Handlers = {
   connectTeams({ body }) { if (!/^https:\/\/\S+$/.test(body.webhook_url.trim())) refuse(422, 'invalid', NOT_TEAMS, { webhook_url: NOT_TEAMS }); reach().teams = true; return channelsView() },
   disconnectSlack() { reach().slack = null; untick('slack'); return null },
   disconnectTeams() { reach().teams = false; untick('teams'); return null },
-  updateMe({ body }) {
+  updateMe({ body: { timezone, ...body } }) {
+    if (timezone) try { new Intl.DateTimeFormat('en', { timeZone: timezone }) } catch { refuse(422, 'invalid', "Lumenar doesn't know that time zone.", { timezone: "Lumenar doesn't know that time zone." }) }
     const now = body.notifications, c = reach()
     // Only what is newly ticked is checked.
     for (const [p, name, ready] of [['slack', 'Slack', !!c.slack], ['teams', 'Teams', c.teams]] as const) if (now && !ready && TOLD.some((k) => now[k].includes(p) && !db.me.notifications[k].includes(p))) refuse(422, 'invalid', `Lumenar can't reach you on ${name} yet. Connect it first.`)

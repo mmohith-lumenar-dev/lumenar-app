@@ -225,7 +225,23 @@ test('someone who leaves during the tour still counts as welcomed', async ({ pag
   await page.route('**/api/app/approvals?*', (r) => r.fulfill({ json: { data: [], next_cursor: null } }))
   const saved = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/app/me'))
   await start(page)
-  expect((await saved).postDataJSON()).toMatchObject({ onboarded: true })
+  expect((await saved).postDataJSON()).toMatchObject({ onboarded: true, timezone: 'Asia/Kolkata' })
+})
+
+test('a time zone the server does not know never costs someone their first step', async ({ page }) => {
+  await builder(page)
+  const sent: object[] = []
+  await page.route('**/api/app/me', async (r) => {
+    if (r.request().method() === 'GET') return r.fallback()
+    const body = r.request().postDataJSON()
+    sent.push(body)
+    if (body.timezone) return r.fulfill({ status: 422, json: { error: { code: 'invalid', message: "Lumenar doesn't know that time zone.", fields: { timezone: "Lumenar doesn't know that time zone." } } } })
+    const me = await (await r.fetch({ method: 'GET', postData: undefined })).json()
+    return r.fulfill({ json: { ...me, ...body } })
+  })
+  await start(page)
+  expect(sent).toEqual([{ name: 'Test Person', job: 'Finance', onboarded: true, timezone: 'Asia/Kolkata' }, { name: 'Test Person', job: 'Finance', onboarded: true }])
+  await expect(page.getByText("doesn't know that time zone")).toHaveCount(0)
 })
 
 test('a sentence that takes long to read is kept, and whoever left is told when it is ready', async ({ page }) => {

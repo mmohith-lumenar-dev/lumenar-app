@@ -78,7 +78,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change your name, kind of work or notifications */
+        /** Change your name, kind of work, notifications or time zone */
         patch: operations["updateMe"];
         trace?: never;
     };
@@ -1598,6 +1598,11 @@ export interface components {
             job?: string | null;
             onboarded?: boolean;
             notifications?: components["schemas"]["Notifications"];
+            /**
+             * @description The zone this person lives by. 422 on `fields.timezone` for an unknown one, and then nothing of the call is saved
+             * @example Asia/Kolkata
+             */
+            timezone?: string;
         };
         Consent: {
             /** @description Nothing was agreed to yet, or the notice changed in a way that needs a new yes */
