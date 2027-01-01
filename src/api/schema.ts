@@ -771,6 +771,436 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest morning brief. It can be from an earlier day, so check `is_today` */
+        get: operations["getBrief"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brief/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build today's brief now
+         * @description It takes up to a few minutes. Read `GET /brief` again until `generated_at` is newer. It can fail, and then the brief stays as it was, so stop waiting after 5 minutes.
+         */
+        post: operations["refreshBrief"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The next meeting in the coming 24 hours, and up to 20 invitations for the coming 30 days that wait for an answer */
+        get: operations["listMeetings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept or decline. The person's rules decide whether the assistant asks first
+         * @description 409 `busy` when there is already an open question about this meeting, `already_decided` when that is the answer already, `too_late` when it is over. 422 `blocked_by_rule` when a rule stops it, `not_supported` when this person organises the meeting.
+         */
+        post: operations["answerMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{id}/new-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find free times in the person's working hours, and suggest them to the organiser
+         * @description The question in `GET /approvals` shows the exact email. Refused like an answer, and 422 `not_supported` when the meeting has no organiser. When there is no free time in the next two weeks, the task ends as `failed` and says so, and nothing is sent.
+         */
+        post: operations["suggestNewTimes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{id}/prep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare this meeting now. Answers when it is ready, which can take 3 minutes */
+        post: operations["prepareMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is still open. What is due first comes first, then what has no date, newest first */
+        get: operations["listFollowUps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/follow-ups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark it done, or say it isn't one. It leaves the list, and can't be opened again
+         * @description The same answer twice is fine. 409 `already_decided` when it was closed the other way.
+         */
+        patch: operations["closeFollowUp"];
+        trace?: never;
+    };
+    "/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the assistant wrote, newest first. One that is still being written, or could not be written, is only in `GET /tasks/{id}`. One that was written but could not be saved is here as `failed` */
+        get: operations["listDocuments"];
+        put?: never;
+        /** Write a document from the person's own email about a topic, and save it in their own files. Nobody else can see it */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/documents/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share a saved document. This always asks first */
+        post: operations["shareDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/writing-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the assistant learned about how this person writes
+         * @description `PUT /consent/voice` turns learning on and off. Turning it off deletes every note.
+         */
+        get: operations["getWritingStyle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/writing-style/learn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Learn again from sent email. Replaces the notes that were learned, and answers when it is done, which can take 5 minutes
+         * @description 409 `writing_style_off` when learning is off, `not_ready` when no sent email was read yet, `busy` when it is already learning.
+         */
+        post: operations["learnWritingStyle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/writing-style/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget one note. Learning again can bring it back */
+        delete: operations["forgetWritingNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every action with this person's answer, their working hours, and the rules nobody can change */
+        get: operations["getMyRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my-rules/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the working hours, and the time zone they are in
+         * @description Send the browser's time zone too. A new account is on UTC until someone does. It also moves the morning brief. 422 with `fields.end` when the end is not after the start.
+         */
+        put: operations["setMyHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my-rules/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An `action` from `GET /my-rules` */
+                action: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change one rule
+         * @description 422 `blocked_by_rule` below `lowest_effect`, and `not_supported` when `can_change` is false. Limits go only with `allow`. Outside them the assistant asks.
+         */
+        put: operations["setMyRule"];
+        post?: never;
+        /** Back to `default_effect` */
+        delete: operations["resetMyRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my-rules/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say it in your own words. Answers with what was understood, and changes nothing yet
+         * @description 422 `not_understood` when there is no rule in it. It can take 3 minutes. Hours in it are in `working_hours.timezone` of `GET /my-rules`.
+         */
+        post: operations["understandMyRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my-rules/prompts/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm applies exactly what was shown. Discard changes nothing. 409 when it was answered before */
+        post: operations["decideMyRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/important-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's own list, active ones first, then suggestions */
+        get: operations["listImportantPeople"];
+        put?: never;
+        /** Add someone. Adding a suggested person confirms them, and adding a dismissed one brings them back */
+        post: operations["addImportantPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/important-people/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look again at who this person hears from and meets most. A suggestion does nothing until it is confirmed */
+        post: operations["suggestImportantPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/important-people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take someone off the list. They can be suggested again */
+        delete: operations["removeImportantPerson"];
+        options?: never;
+        head?: never;
+        /** Confirm a suggestion, or dismiss someone. A dismissed person leaves the list and is not suggested again */
+        patch: operations["changeImportantPerson"];
+        trace?: never;
+    };
+    "/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * How something the assistant started is going
+         * @description In the first seconds after a 202 it can still answer 404. Ask again for up to a minute before saying that it is gone.
+         *     For a question without an agent, `run_id` in `GET /approvals` is this id.
+         */
+        get: operations["getTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources": {
         parameters: {
             query?: never;
@@ -1082,6 +1512,11 @@ export interface components {
                  * @example rate_limited
                  * @example budget_reached
                  * @example engine_unavailable
+                 * @example writing_style_off
+                 * @example account_signed_out
+                 * @example too_late
+                 * @example not_supported
+                 * @example invalid
                  */
                 code: string;
                 /** @description One plain sentence that can be shown as it is. No keys and no held-back values */
@@ -1607,6 +2042,7 @@ export interface components {
             agent_id: string | null;
             /** @description "Your assistant" when there is no agent */
             agent_name: string;
+            /** @description Without an agent this is the id of the task that asks */
             run_id: string | null;
             question: string;
             /** @description The subject of the email. Null shows agent_name */
@@ -1854,11 +2290,242 @@ export interface components {
                 };
             }[];
         };
+        /**
+         * @description 24:00 is the end of the day
+         * @example 18:00
+         */
+        EndClock: string;
+        /** @description 1 is Monday, 7 is Sunday */
+        Days: number[];
+        /** @enum {string} */
+        Access: "view" | "edit";
+        EmailLine: {
+            id: string;
+            /** @description Its subject */
+            title: string;
+            /** @description Why it is here. Can be empty */
+            detail: string;
+        };
+        BriefAnswer: {
+            /** @description When the next ones come. Null when none will come by itself: the welcome is not finished, consent is off, or Lumenar is paused */
+            daily_at: null | components["schemas"]["Clock"];
+            /** @description The time zone of `daily_at` and `day` */
+            timezone: string;
+            /** @description Null before the first one */
+            brief: null | components["schemas"]["Brief"];
+        };
+        Brief: {
+            /** Format: date */
+            day: string;
+            is_today: boolean;
+            /** Format: date-time */
+            generated_at: string;
+            counts: {
+                needs_you: number;
+                handled: number;
+                can_wait: number;
+            };
+            /** @description The newest of those that need the person. `counts.needs_you` can be higher */
+            emails: components["schemas"]["EmailLine"][];
+            meetings: {
+                title: string;
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            }[];
+            /** @description Null when no overview could be written */
+            summary: string | null;
+        };
+        Meeting: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            organizer: null | {
+                email: string;
+                name: string | null;
+            };
+            /**
+             * @description What the calendar says now. It changes once an answer has gone out
+             * @enum {string}
+             */
+            my_response: "waiting" | "accepted" | "declined" | "maybe" | "organizer";
+            /** @description The title of an accepted meeting at the same time */
+            clash_with: string | null;
+            /** @description The open question about this meeting. Link to it instead of offering the buttons */
+            question: null | {
+                approval_id: string;
+                /** @enum {string} */
+                asks: "accept" | "decline" | "new_times";
+            };
+            prep: null | {
+                /** Format: date-time */
+                prepared_at: string;
+                summary: string | null;
+                people: {
+                    email: string;
+                    name: string | null;
+                    important: boolean;
+                }[];
+                emails: components["schemas"]["EmailLine"][];
+            };
+        };
+        FollowUp: {
+            id: string;
+            /**
+             * @description promise: this person said they would do it. waiting: someone else has not answered yet
+             * @enum {string}
+             */
+            kind: "promise" | "waiting";
+            text: string;
+            /** Format: date-time */
+            due_at: string | null;
+            /** @description The email it comes from. No page opens it yet */
+            email_id: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        DocumentKind: "one_pager" | "brief" | "deck";
+        Document: {
+            id: string;
+            task_id: string;
+            kind: components["schemas"]["DocumentKind"];
+            topic: string;
+            title: string;
+            /**
+             * @description written: not in the person's files yet. Only a saved one can be opened or shared
+             * @enum {string}
+             */
+            status: "written" | "saved" | "failed";
+            /** @description Opens it in the person's own files */
+            url: string | null;
+            /** @description How many emails it was written from */
+            sources: number;
+            /** @description Whether it also uses web pages */
+            web_research: boolean;
+            shared_with: {
+                email: string;
+                access: components["schemas"]["Access"];
+                /** Format: date-time */
+                at: string;
+            }[];
+            /** Format: date-time */
+            created_at: string;
+        };
+        WritingStyle: {
+            /** @description Whether "Learn your writing style" is allowed */
+            on: boolean;
+            notes: {
+                id: string;
+                text: string;
+                /**
+                 * @description learned: from sent email. edit: from a change this person made to a draft
+                 * @enum {string}
+                 */
+                source: "learned" | "edit";
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            /** @description How many sent emails there are to learn from */
+            sent_emails: number;
+        };
+        Limits: {
+            max_meeting_minutes: number | null;
+            working_hours_only: boolean;
+            only_own_domains: boolean;
+        };
+        MyRules: {
+            rules: components["schemas"]["MyRule"][];
+            working_hours: {
+                start: components["schemas"]["Clock"];
+                end: components["schemas"]["EndClock"];
+                days: components["schemas"]["Days"];
+                timezone: string;
+            };
+            /** @description Sentences to show as they are */
+            fixed: string[];
+        };
+        MyRule: {
+            /** @example mail.send */
+            action: string;
+            name: string;
+            /** @example Email */
+            group: string;
+            effect: components["schemas"]["PolicyChoice"];
+            default_effect: components["schemas"]["PolicyChoice"];
+            /** @description Nothing looser can be chosen. The order is allow, ask, block */
+            lowest_effect: components["schemas"]["PolicyChoice"];
+            /**
+             * @description prompt: from the person's own words, confirmed
+             * @enum {string}
+             */
+            source: "default" | "you" | "prompt";
+            limits: components["schemas"]["Limits"];
+            /** @description False when a rule would change nothing. `note` says why */
+            can_change: boolean;
+            note: string | null;
+            /** @description Set when the company stops this whatever this person chooses. One sentence to show. Null does not promise a yes: other company rules depend on who it goes to */
+            company_stop: string | null;
+        };
+        UnderstoodRules: {
+            id: string;
+            rules: {
+                action: string;
+                name: string;
+                effect: components["schemas"]["PolicyChoice"];
+                limits: components["schemas"]["Limits"];
+                text: string;
+            }[];
+            working_hours: null | {
+                start: components["schemas"]["Clock"];
+                end: components["schemas"]["EndClock"];
+                days: components["schemas"]["Days"];
+                text: string;
+            };
+            /** @description What could not become a rule, or was changed to stay safe. Show all of them */
+            notes: string[];
+        };
+        ImportantPerson: {
+            id: string;
+            email: string;
+            name: string | null;
+            /** @enum {string} */
+            status: "suggested" | "active";
+            /** @enum {string} */
+            source: "suggested" | "manual";
+            /** @description Emails from them in the last 90 days, when they were suggested */
+            emails: number;
+            /** @description Meetings with them in the last 90 days, when they were suggested */
+            meetings: number;
+        };
+        Task: {
+            id: string;
+            title: string;
+            /**
+             * @description waiting: for the person's yes. paused: until Lumenar is resumed. blocked: a rule stopped it. The last five are final
+             * @enum {string}
+             */
+            status: "running" | "waiting" | "paused" | "done" | "blocked" | "declined" | "expired" | "failed";
+            /** @description The latest step in one sentence that can be shown as it is */
+            message: string | null;
+            /** @description The question that waits for a yes */
+            approval_id: string | null;
+            /** @description Nothing real is sent or changed */
+            practice: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
     };
     responses: {
         /**
          * @description 400 not understood, 401 signed out, 403 not allowed, 404 not there or not visible to you, 409 out of date or
-         *     not possible right now, 422 a rule or a field stops it, 429 too many (with Retry-After).
+         *     not possible right now, 422 a rule or a field stops it, 429 too many (with Retry-After), 503 try again in a minute.
          */
         Error: {
             headers: {
@@ -1895,6 +2562,37 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Approval"];
+            };
+        };
+        /** @description Started. Not done yet */
+        Started: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    task_id: string;
+                };
+            };
+        };
+        /** @description The rules as they are now */
+        MyRules: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["MyRules"];
+            };
+        };
+        /** @description The list as it is now */
+        ImportantPeople: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["ImportantPerson"][];
+                };
             };
         };
     };
@@ -3135,6 +3833,610 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Approval"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getBrief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefAnswer"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    refreshBrief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Being built */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "started" | "already_running";
+                    };
+                };
+            };
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listMeetings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        next: null | components["schemas"]["Meeting"];
+                        invitations: components["schemas"]["Meeting"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    answerMeeting: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same key within 24 hours returns the first answer and does nothing twice */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    answer: "accept" | "decline";
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["Started"];
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    suggestNewTimes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same key within 24 hours returns the first answer and does nothing twice */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Started"];
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    prepareMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listFollowUps: {
+        parameters: {
+            query?: {
+                /** @description next_cursor from the page before */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FollowUp"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    closeFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "done" | "dismissed";
+                };
+            };
+        };
+        responses: {
+            /** @description Closed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query?: {
+                /** @description next_cursor from the page before */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Document"][];
+                        next_cursor: string | null;
+                        /** @description False means `web_research` is refused, so don't offer it */
+                        web_research_available: boolean;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same key within 24 hours returns the first answer and does nothing twice */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: components["schemas"]["DocumentKind"];
+                    topic: string;
+                    /**
+                     * @description Also look the topic up on the web. 422 `not_supported` when that isn't available
+                     * @default false
+                     */
+                    web_research?: boolean;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["Started"];
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    shareDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same key within 24 hours returns the first answer and does nothing twice */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    emails: string[];
+                    /** @default view */
+                    access?: components["schemas"]["Access"];
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["Started"];
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getWritingStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WritingStyle"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    learnWritingStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WritingStyle"];
+                };
+            };
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    forgetWritingNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getMyRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MyRules"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    setMyHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    start: components["schemas"]["Clock"];
+                    end: components["schemas"]["EndClock"];
+                    days: components["schemas"]["Days"];
+                    /**
+                     * @description An IANA name. Left out keeps the one there is
+                     * @example Europe/London
+                     */
+                    timezone?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["MyRules"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    setMyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An `action` from `GET /my-rules` */
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    effect: components["schemas"]["PolicyChoice"];
+                    limits?: {
+                        /** @description Only for answering meetings */
+                        max_meeting_minutes?: number;
+                        working_hours_only?: boolean;
+                        /** @description Only when everyone is from the person's own company */
+                        only_own_domains?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["MyRules"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    resetMyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An `action` from `GET /my-rules` */
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MyRules"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    understandMyRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Show this and ask */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnderstoodRules"];
+                };
+            };
+            503: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    decideMyRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "confirm" | "discard";
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["MyRules"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listImportantPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ImportantPeople"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    addImportantPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["ImportantPeople"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    suggestImportantPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description How many are new */
+                        added: number;
+                        data: components["schemas"]["ImportantPerson"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    removeImportantPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    changeImportantPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "active" | "dismissed";
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["ImportantPeople"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
             "4XX": components["responses"]["Error"];
         };
     };

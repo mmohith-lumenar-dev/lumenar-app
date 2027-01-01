@@ -14,6 +14,12 @@ info:
     Only signing in and `GET /me` are needed for the app to open. A route that isn't built yet answers 404 or 501, and the
     page that needs it says "This part isn't connected yet". A session that has ended answers 401 on every route.
 
+    A person's own assistant (the brief, meetings, follow-ups, documents, writing style, my rules, important people) reads
+    without asking: a list is simply empty when nothing may be read, so the app looks at `/consent` and `/connections` to say why.
+    Starting something with their email or calendar may answer 409 `consent_required`, `paused`, `not_ready` or
+    `account_signed_out`, and 403 when the company has turned off personal accounts. It answers 202 with a `task_id`, which
+    only means it was started. `GET /tasks/{id}` says how it is going, and a question it asks is in `GET /approvals`.
+
     `x-release: later` marks what the first version does without. The app doesn't call those routes yet.
 servers: [{ url: /api/app }]
 security: [{ session: [] }]
@@ -24,6 +30,14 @@ tags:
   - { name: drafts, description: 'Building, changing and fixing an agent' }
   - { name: runs, description: One execution of an agent }
   - { name: approvals, description: The gate before anything leaves }
+  - { name: brief, description: The morning brief }
+  - { name: meetings, description: Meetings and invitations }
+  - { name: follow-ups, description: Promises made and answers waited for }
+  - { name: documents, description: What the assistant wrote }
+  - { name: writing-style, description: How the person writes }
+  - { name: my-rules, description: What the assistant may do for this person }
+  - { name: important-people, description: The people who always come first }
+  - { name: tasks, description: One thing the assistant does }
   - { name: connections, description: Accounts and apps an agent may use }
   - { name: safety, description: 'Held-back data, exceptions and the audit log' }
   - { name: platform, description: 'Inferstack, passed through unchanged' }
@@ -447,6 +461,309 @@ paths:
       summary: Skip the rest of the undo time. The rules are checked again, as at `send_at`
       responses: { '200': { $ref: '#/components/responses/Approval' }, '4XX': { $ref: '#/components/responses/Error' } }
 
+  # ---------- brief ----------
+  /brief:
+    get:
+      tags: [brief]
+      operationId: getBrief
+      summary: The latest morning brief. It can be from an earlier day, so check `is_today`
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BriefAnswer' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /brief/refresh:
+    post:
+      tags: [brief]
+      operationId: refreshBrief
+      summary: Build today's brief now
+      description: It takes up to a few minutes. Read `GET /brief` again until `generated_at` is newer. It can fail, and then the brief stays as it was, so stop waiting after 5 minutes.
+      responses:
+        '202': { description: Being built, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [started, already_running] } } } } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  # ---------- meetings ----------
+  /meetings:
+    get:
+      tags: [meetings]
+      operationId: listMeetings
+      summary: The next meeting in the coming 24 hours, and up to 20 invitations for the coming 30 days that wait for an answer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next, invitations]
+                properties:
+                  next: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Meeting' }] }
+                  invitations: { type: array, items: { $ref: '#/components/schemas/Meeting' } }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /meetings/{id}/answer:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [meetings]
+      operationId: answerMeeting
+      summary: Accept or decline. The person's rules decide whether the assistant asks first
+      description: 409 `busy` when there is already an open question about this meeting, `already_decided` when that is the answer already, `too_late` when it is over. 422 `blocked_by_rule` when a rule stops it, `not_supported` when this person organises the meeting.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [answer], properties: { answer: { type: string, enum: [accept, decline] } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Started' }, '4XX': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /meetings/{id}/new-times:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [meetings]
+      operationId: suggestNewTimes
+      summary: Find free times in the person's working hours, and suggest them to the organiser
+      description: The question in `GET /approvals` shows the exact email. Refused like an answer, and 422 `not_supported` when the meeting has no organiser. When there is no free time in the next two weeks, the task ends as `failed` and says so, and nothing is sent.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      responses: { '202': { $ref: '#/components/responses/Started' }, '4XX': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /meetings/{id}/prep:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [meetings]
+      operationId: prepareMeeting
+      summary: Prepare this meeting now. Answers when it is ready, which can take 3 minutes
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Meeting' } } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  # ---------- follow-ups ----------
+  /follow-ups:
+    get:
+      tags: [follow-ups]
+      operationId: listFollowUps
+      summary: What is still open. What is due first comes first, then what has no date, newest first
+      parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties: { data: { type: array, items: { $ref: '#/components/schemas/FollowUp' } }, next_cursor: { type: [string, 'null'] } }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /follow-ups/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [follow-ups]
+      operationId: closeFollowUp
+      summary: Mark it done, or say it isn't one. It leaves the list, and can't be opened again
+      description: The same answer twice is fine. 409 `already_decided` when it was closed the other way.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [done, dismissed] } } } } } }
+      responses: { '204': { description: Closed }, '4XX': { $ref: '#/components/responses/Error' } }
+
+  # ---------- documents ----------
+  /documents:
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      summary: What the assistant wrote, newest first. One that is still being written, or could not be written, is only in `GET /tasks/{id}`. One that was written but could not be saved is here as `failed`
+      parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor, web_research_available]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Document' } }
+                  next_cursor: { type: [string, 'null'] }
+                  web_research_available: { type: boolean, description: 'False means `web_research` is refused, so don''t offer it' }
+        '4XX': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [documents]
+      operationId: createDocument
+      summary: Write a document from the person's own email about a topic, and save it in their own files. Nobody else can see it
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, topic]
+              properties:
+                kind: { $ref: '#/components/schemas/DocumentKind' }
+                topic: { type: string, minLength: 2, maxLength: 300 }
+                web_research: { type: boolean, default: false, description: Also look the topic up on the web. 422 `not_supported` when that isn't available }
+      responses: { '202': { $ref: '#/components/responses/Started' }, '4XX': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+  /documents/{id}/shares:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [documents]
+      operationId: shareDocument
+      summary: Share a saved document. This always asks first
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emails]
+              properties:
+                emails: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: email } }
+                access: { $ref: '#/components/schemas/Access', default: view }
+      responses: { '202': { $ref: '#/components/responses/Started' }, '4XX': { $ref: '#/components/responses/Error' }, '503': { $ref: '#/components/responses/Error' } }
+
+  # ---------- writing style ----------
+  /writing-style:
+    get:
+      tags: [writing-style]
+      operationId: getWritingStyle
+      summary: What the assistant learned about how this person writes
+      description: '`PUT /consent/voice` turns learning on and off. Turning it off deletes every note.'
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/WritingStyle' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /writing-style/learn:
+    post:
+      tags: [writing-style]
+      operationId: learnWritingStyle
+      summary: Learn again from sent email. Replaces the notes that were learned, and answers when it is done, which can take 5 minutes
+      description: 409 `writing_style_off` when learning is off, `not_ready` when no sent email was read yet, `busy` when it is already learning.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/WritingStyle' } } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /writing-style/notes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      tags: [writing-style]
+      operationId: forgetWritingNote
+      summary: Forget one note. Learning again can bring it back
+      responses: { '204': { description: Forgotten }, '4XX': { $ref: '#/components/responses/Error' } }
+
+  # ---------- my rules ----------
+  /my-rules:
+    get:
+      tags: [my-rules]
+      operationId: getMyRules
+      summary: Every action with this person's answer, their working hours, and the rules nobody can change
+      responses: { '200': { $ref: '#/components/responses/MyRules' }, '4XX': { $ref: '#/components/responses/Error' } }
+  /my-rules/hours:
+    put:
+      tags: [my-rules]
+      operationId: setMyHours
+      summary: Set the working hours, and the time zone they are in
+      description: Send the browser's time zone too. A new account is on UTC until someone does. It also moves the morning brief. 422 with `fields.end` when the end is not after the start.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end, days]
+              properties:
+                start: { $ref: '#/components/schemas/Clock' }
+                end: { $ref: '#/components/schemas/EndClock' }
+                days: { $ref: '#/components/schemas/Days' }
+                timezone: { type: string, description: 'An IANA name. Left out keeps the one there is', examples: [Europe/London] }
+      responses: { '200': { $ref: '#/components/responses/MyRules' }, '4XX': { $ref: '#/components/responses/Error' } }
+  /my-rules/{action}:
+    parameters: [{ name: action, in: path, required: true, description: An `action` from `GET /my-rules`, schema: { type: string } }]
+    put:
+      tags: [my-rules]
+      operationId: setMyRule
+      summary: Change one rule
+      description: 422 `blocked_by_rule` below `lowest_effect`, and `not_supported` when `can_change` is false. Limits go only with `allow`. Outside them the assistant asks.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [effect]
+              properties:
+                effect: { $ref: '#/components/schemas/PolicyChoice' }
+                limits:
+                  type: object
+                  properties:
+                    max_meeting_minutes: { type: integer, minimum: 5, maximum: 600, description: Only for answering meetings }
+                    working_hours_only: { type: boolean }
+                    only_own_domains: { type: boolean, description: Only when everyone is from the person's own company }
+      responses: { '200': { $ref: '#/components/responses/MyRules' }, '4XX': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [my-rules]
+      operationId: resetMyRule
+      summary: Back to `default_effect`
+      responses: { '200': { $ref: '#/components/responses/MyRules' }, '4XX': { $ref: '#/components/responses/Error' } }
+  /my-rules/prompts:
+    post:
+      tags: [my-rules]
+      operationId: understandMyRules
+      summary: Say it in your own words. Answers with what was understood, and changes nothing yet
+      description: 422 `not_understood` when there is no rule in it. It can take 3 minutes. Hours in it are in `working_hours.timezone` of `GET /my-rules`.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 4000 } } } } } }
+      responses:
+        '201': { description: Show this and ask, content: { application/json: { schema: { $ref: '#/components/schemas/UnderstoodRules' } } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /my-rules/prompts/{id}/decision:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [my-rules]
+      operationId: decideMyRules
+      summary: Confirm applies exactly what was shown. Discard changes nothing. 409 when it was answered before
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [confirm, discard] } } } } } }
+      responses: { '200': { $ref: '#/components/responses/MyRules' }, '4XX': { $ref: '#/components/responses/Error' } }
+
+  # ---------- important people ----------
+  /important-people:
+    get:
+      tags: [important-people]
+      operationId: listImportantPeople
+      summary: The person's own list, active ones first, then suggestions
+      responses: { '200': { $ref: '#/components/responses/ImportantPeople' }, '4XX': { $ref: '#/components/responses/Error' } }
+    post:
+      tags: [important-people]
+      operationId: addImportantPerson
+      summary: Add someone. Adding a suggested person confirms them, and adding a dismissed one brings them back
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email, maxLength: 254 }, name: { type: string, minLength: 1, maxLength: 120 } } } } } }
+      responses: { '201': { $ref: '#/components/responses/ImportantPeople' }, '4XX': { $ref: '#/components/responses/Error' } }
+  /important-people/suggestions:
+    post:
+      tags: [important-people]
+      operationId: suggestImportantPeople
+      summary: Look again at who this person hears from and meets most. A suggestion does nothing until it is confirmed
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, data]
+                properties: { added: { type: integer, description: How many are new }, data: { type: array, items: { $ref: '#/components/schemas/ImportantPerson' } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /important-people/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [important-people]
+      operationId: changeImportantPerson
+      summary: Confirm a suggestion, or dismiss someone. A dismissed person leaves the list and is not suggested again
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [active, dismissed] } } } } } }
+      responses: { '200': { $ref: '#/components/responses/ImportantPeople' }, '4XX': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [important-people]
+      operationId: removeImportantPerson
+      summary: Take someone off the list. They can be suggested again
+      responses: { '204': { description: Removed }, '4XX': { $ref: '#/components/responses/Error' } }
+
+  # ---------- tasks ----------
+  /tasks/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [tasks]
+      operationId: getTask
+      summary: How something the assistant started is going
+      description: |
+        In the first seconds after a 202 it can still answer 404. Ask again for up to a minute before saying that it is gone.
+        For a question without an agent, `run_id` in `GET /approvals` is this id.
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Task' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+
   # ---------- connections ----------
   /sources:
     get:
@@ -622,12 +939,15 @@ components:
     Error:
       description: |
         400 not understood, 401 signed out, 403 not allowed, 404 not there or not visible to you, 409 out of date or
-        not possible right now, 422 a rule or a field stops it, 429 too many (with Retry-After).
+        not possible right now, 422 a rule or a field stops it, 429 too many (with Retry-After), 503 try again in a minute.
       headers: { Retry-After: { description: Seconds to wait. Only with 429 and 503, schema: { type: integer } } }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Agent: { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Agent' } } } }
     Draft: { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Draft' } } } }
     Approval: { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Approval' } } } }
+    Started: { description: Started. Not done yet, content: { application/json: { schema: { type: object, required: [task_id], properties: { task_id: { type: string } } } } } }
+    MyRules: { description: The rules as they are now, content: { application/json: { schema: { $ref: '#/components/schemas/MyRules' } } } }
+    ImportantPeople: { description: The list as it is now, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ImportantPerson' } } } } } } }
 
   schemas:
     Error:
@@ -638,7 +958,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable] }
+            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, account_signed_out, too_late, not_supported, invalid] }
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }
@@ -1019,7 +1339,7 @@ components:
         revision: { type: integer, description: Goes up with every change }
         agent_id: { type: [string, 'null'], description: Null when a person's own assistant asks }
         agent_name: { type: string, description: '"Your assistant" when there is no agent' }
-        run_id: { type: [string, 'null'] }
+        run_id: { type: [string, 'null'], description: Without an agent this is the id of the task that asks }
         question: { type: string }
         subject: { type: [string, 'null'], description: The subject of the email. Null shows agent_name }
         recipients: { $ref: '#/components/schemas/Recipients', description: 'Nobody in it means this is not a message, such as answering a meeting. The app then says done instead of sent, and offers no edit' }
@@ -1194,3 +1514,190 @@ components:
                   hourly_cost_usd: { type: number }
                   model_sha256: { type: string }
                   eval: { type: object, required: [suite, score, total], properties: { suite: { type: string }, score: { type: number }, total: { type: number }, checksum: { type: string }, ts: { type: number } } }
+
+    # ---------- the assistant ----------
+    EndClock: { type: string, pattern: '^(([01]\d|2[0-3]):[0-5]\d|24:00)$', examples: ['18:00'], description: 24:00 is the end of the day }
+    Days: { type: array, minItems: 1, maxItems: 7, items: { type: integer, minimum: 1, maximum: 7 }, description: '1 is Monday, 7 is Sunday' }
+    Access: { type: string, enum: [view, edit] }
+    EmailLine:
+      type: object
+      required: [id, title, detail]
+      properties:
+        id: { type: string }
+        title: { type: string, description: Its subject }
+        detail: { type: string, description: Why it is here. Can be empty }
+    BriefAnswer:
+      type: object
+      required: [daily_at, timezone, brief]
+      properties:
+        daily_at: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Clock' }], description: 'When the next ones come. Null when none will come by itself: the welcome is not finished, consent is off, or Lumenar is paused' }
+        timezone: { type: string, description: The time zone of `daily_at` and `day` }
+        brief: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Brief' }], description: Null before the first one }
+    Brief:
+      type: object
+      required: [day, is_today, generated_at, counts, emails, meetings, summary]
+      properties:
+        day: { type: string, format: date }
+        is_today: { type: boolean }
+        generated_at: { type: string, format: date-time }
+        counts:
+          type: object
+          required: [needs_you, handled, can_wait]
+          properties: { needs_you: { type: integer }, handled: { type: integer }, can_wait: { type: integer } }
+        emails: { type: array, items: { $ref: '#/components/schemas/EmailLine' }, description: The newest of those that need the person. `counts.needs_you` can be higher }
+        meetings:
+          type: array
+          items:
+            type: object
+            required: [title, start, end]
+            properties: { title: { type: string }, start: { type: string, format: date-time }, end: { type: string, format: date-time } }
+        summary: { type: [string, 'null'], description: Null when no overview could be written }
+    Meeting:
+      type: object
+      required: [id, title, start, end, organizer, my_response, clash_with, question, prep]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        organizer:
+          oneOf:
+            - { type: 'null' }
+            - { type: object, required: [email, name], properties: { email: { type: string }, name: { type: [string, 'null'] } } }
+        my_response: { type: string, enum: [waiting, accepted, declined, maybe, organizer], description: What the calendar says now. It changes once an answer has gone out }
+        clash_with: { type: [string, 'null'], description: The title of an accepted meeting at the same time }
+        question:
+          description: The open question about this meeting. Link to it instead of offering the buttons
+          oneOf:
+            - { type: 'null' }
+            - { type: object, required: [approval_id, asks], properties: { approval_id: { type: string }, asks: { type: string, enum: [accept, decline, new_times] } } }
+        prep:
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              required: [prepared_at, summary, people, emails]
+              properties:
+                prepared_at: { type: string, format: date-time }
+                summary: { type: [string, 'null'] }
+                people:
+                  type: array
+                  items:
+                    type: object
+                    required: [email, name, important]
+                    properties: { email: { type: string }, name: { type: [string, 'null'] }, important: { type: boolean } }
+                emails: { type: array, items: { $ref: '#/components/schemas/EmailLine' } }
+    FollowUp:
+      type: object
+      required: [id, kind, text, due_at, email_id, created_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [promise, waiting], description: 'promise: this person said they would do it. waiting: someone else has not answered yet' }
+        text: { type: string }
+        due_at: { type: [string, 'null'], format: date-time }
+        email_id: { type: string, description: The email it comes from. No page opens it yet }
+        created_at: { type: string, format: date-time }
+    DocumentKind: { type: string, enum: [one_pager, brief, deck] }
+    Document:
+      type: object
+      required: [id, task_id, kind, topic, title, status, url, sources, web_research, shared_with, created_at]
+      properties:
+        id: { type: string }
+        task_id: { type: string }
+        kind: { $ref: '#/components/schemas/DocumentKind' }
+        topic: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [written, saved, failed], description: 'written: not in the person''s files yet. Only a saved one can be opened or shared' }
+        url: { type: [string, 'null'], description: Opens it in the person's own files }
+        sources: { type: integer, description: How many emails it was written from }
+        web_research: { type: boolean, description: Whether it also uses web pages }
+        shared_with:
+          type: array
+          items:
+            type: object
+            required: [email, access, at]
+            properties: { email: { type: string }, access: { $ref: '#/components/schemas/Access' }, at: { type: string, format: date-time } }
+        created_at: { type: string, format: date-time }
+    WritingStyle:
+      type: object
+      required: ['on', notes, sent_emails]
+      properties:
+        'on': { type: boolean, description: Whether "Learn your writing style" is allowed }
+        notes:
+          type: array
+          items:
+            type: object
+            required: [id, text, source, created_at]
+            properties:
+              id: { type: string }
+              text: { type: string }
+              source: { type: string, enum: [learned, edit], description: 'learned: from sent email. edit: from a change this person made to a draft' }
+              created_at: { type: string, format: date-time }
+        sent_emails: { type: integer, description: How many sent emails there are to learn from }
+    Limits:
+      type: object
+      required: [max_meeting_minutes, working_hours_only, only_own_domains]
+      properties: { max_meeting_minutes: { type: [integer, 'null'] }, working_hours_only: { type: boolean }, only_own_domains: { type: boolean } }
+    MyRules:
+      type: object
+      required: [rules, working_hours, fixed]
+      properties:
+        rules: { type: array, items: { $ref: '#/components/schemas/MyRule' } }
+        working_hours:
+          type: object
+          required: [start, end, days, timezone]
+          properties: { start: { $ref: '#/components/schemas/Clock' }, end: { $ref: '#/components/schemas/EndClock' }, days: { $ref: '#/components/schemas/Days' }, timezone: { type: string } }
+        fixed: { type: array, items: { type: string }, description: Sentences to show as they are }
+    MyRule:
+      type: object
+      required: [action, name, group, effect, default_effect, lowest_effect, source, limits, can_change, note, company_stop]
+      properties:
+        action: { type: string, examples: [mail.send] }
+        name: { type: string }
+        group: { type: string, examples: [Email] }
+        effect: { $ref: '#/components/schemas/PolicyChoice' }
+        default_effect: { $ref: '#/components/schemas/PolicyChoice' }
+        lowest_effect: { $ref: '#/components/schemas/PolicyChoice', description: 'Nothing looser can be chosen. The order is allow, ask, block' }
+        source: { type: string, enum: [default, you, prompt], description: 'prompt: from the person''s own words, confirmed' }
+        limits: { $ref: '#/components/schemas/Limits' }
+        can_change: { type: boolean, description: False when a rule would change nothing. `note` says why }
+        note: { type: [string, 'null'] }
+        company_stop: { type: [string, 'null'], description: 'Set when the company stops this whatever this person chooses. One sentence to show. Null does not promise a yes: other company rules depend on who it goes to' }
+    UnderstoodRules:
+      type: object
+      required: [id, rules, working_hours, notes]
+      properties:
+        id: { type: string }
+        rules:
+          type: array
+          items:
+            type: object
+            required: [action, name, effect, limits, text]
+            properties: { action: { type: string }, name: { type: string }, effect: { $ref: '#/components/schemas/PolicyChoice' }, limits: { $ref: '#/components/schemas/Limits' }, text: { type: string } }
+        working_hours:
+          oneOf:
+            - { type: 'null' }
+            - { type: object, required: [start, end, days, text], properties: { start: { $ref: '#/components/schemas/Clock' }, end: { $ref: '#/components/schemas/EndClock' }, days: { $ref: '#/components/schemas/Days' }, text: { type: string } } }
+        notes: { type: array, items: { type: string }, description: 'What could not become a rule, or was changed to stay safe. Show all of them' }
+    ImportantPerson:
+      type: object
+      required: [id, email, name, status, source, emails, meetings]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        name: { type: [string, 'null'] }
+        status: { type: string, enum: [suggested, active] }
+        source: { type: string, enum: [suggested, manual] }
+        emails: { type: integer, description: 'Emails from them in the last 90 days, when they were suggested' }
+        meetings: { type: integer, description: 'Meetings with them in the last 90 days, when they were suggested' }
+    Task:
+      type: object
+      required: [id, title, status, message, approval_id, practice, created_at, finished_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [running, waiting, paused, done, blocked, declined, expired, failed], description: 'waiting: for the person''s yes. paused: until Lumenar is resumed. blocked: a rule stopped it. The last five are final' }
+        message: { type: [string, 'null'], description: The latest step in one sentence that can be shown as it is }
+        approval_id: { type: [string, 'null'], description: The question that waits for a yes }
+        practice: { type: boolean, description: Nothing real is sent or changed }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }

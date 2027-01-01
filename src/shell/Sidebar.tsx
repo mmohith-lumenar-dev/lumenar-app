@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Bot, ChartColumn, ChevronsUpDown, Cpu, EyeOff, KeyRound, LayoutTemplate, LogOut, type LucideIcon, Plug, Plus, Scale, ScrollText, Settings2, ShieldCheck } from 'lucide-react'
+import { Activity, BookOpen, Bot, ChartColumn, CalendarDays, ChevronsUpDown, Cpu, EyeOff, FileText, KeyRound, LayoutTemplate, ListChecks, LogOut, type LucideIcon, Plug, Plus, Scale, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { link } from '../model/nav'
 import { CONSOLE } from '../model/settings'
@@ -23,6 +23,7 @@ export function Sidebar({ at, agents, inbox, me, role, onGo, onNew, onViewAs, on
   const initials = me.split(' ').map((x) => x[0]).join(''), admin = role === 'admin'
   const groups: { group: string; items: Item[] }[] = [
     { group: 'Operate', items: [{ to: 'approvals', label: 'Approvals', icon: ShieldCheck, n: inbox }, { to: 'agents', label: 'Agents', icon: Bot, n: agents }] },
+    { group: 'Your assistant', items: [{ to: 'brief', label: 'Morning brief', icon: Sun }, { to: 'meetings', label: 'Meetings', icon: CalendarDays }, { to: 'follow-ups', label: 'Follow-ups', icon: ListChecks }, { to: 'documents', label: 'Documents', icon: FileText }] },
     { group: 'Build', items: [...(__LATER__ ? [{ to: 'templates', label: 'Templates', icon: LayoutTemplate }] : []), { to: admin ? 'connections' : 'my-connections', label: 'Connections', icon: Plug }] },
     ...(admin ? CONSOLE.map((g) => ({ group: g.group, items: g.pages.map((p) => ({ to: p.id, label: p.label, icon: ICONS[p.id] })) })) : []),
   ]

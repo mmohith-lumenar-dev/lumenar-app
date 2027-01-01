@@ -1,5 +1,6 @@
 import { QueryClient, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { ApiError, type Schemas, api, ok } from './client'
+import { askAgain } from '../model/assistant'
 import { moving } from '../model/format'
 import { callFrom, enginesFrom, totalsFrom } from './inferstack'
 
@@ -14,8 +15,8 @@ export const client = new QueryClient({
 type Listed<T> = { data?: { data: T[] } }
 const list = async <T>(call: Promise<Listed<T>>) => (await ok(call)).data
 type Page<T> = { data: T[]; next_cursor: string | null }
-const pages = <T>(key: readonly unknown[], get: (cursor: string | undefined, signal: AbortSignal) => Promise<{ data?: Page<T> }>) =>
-  infiniteQueryOptions({ queryKey: key, queryFn: ({ pageParam, signal }) => ok(get(pageParam, signal)), initialPageParam: undefined as string | undefined, getNextPageParam: (p: Page<T>) => p.next_cursor ?? undefined })
+const pages = <T, P extends Page<T> = Page<T>>(key: readonly unknown[], get: (cursor: string | undefined, signal: AbortSignal) => Promise<{ data?: P }>) =>
+  infiniteQueryOptions({ queryKey: key, queryFn: ({ pageParam, signal }) => ok(get(pageParam, signal)), initialPageParam: undefined as string | undefined, getNextPageParam: (p: P) => p.next_cursor ?? undefined })
 
 export const Q = {
   me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })), /* An ended session is noticed even when nothing else asks. */ refetchInterval: 60_000 }),
@@ -43,9 +44,20 @@ export const Q = {
   keys: queryOptions({ queryKey: ['keys'], queryFn: ({ signal }) => list(api.GET('/inferstack/keys', { signal })) }),
   stats: queryOptions({ queryKey: ['stats'], queryFn: async ({ signal }) => totalsFrom(await ok(api.GET('/inferstack/stats', { signal }))) }),
   ledger: (limit: number) => queryOptions({ queryKey: ['ledger', limit], queryFn: async ({ signal }) => (await list(api.GET('/inferstack/ledger', { signal, params: { query: { limit } } }))).map(callFrom) }),
+
+  /* the person's own assistant. It works in the background, so opening a page always asks again. */
+  brief: queryOptions({ queryKey: ['brief'], queryFn: ({ signal }) => ok(api.GET('/brief', { signal })), staleTime: 0 }),
+  meetings: queryOptions({ queryKey: ['meetings'], queryFn: ({ signal }) => ok(api.GET('/meetings', { signal })), staleTime: 0, refetchInterval: 60_000 }),
+  followUps: { ...pages<S['FollowUp']>(['follow-ups'], (cursor, signal) => api.GET('/follow-ups', { signal, params: { query: { cursor, limit: 50 } } })), staleTime: 0 },
+  documents: { ...pages<S['Document'], Page<S['Document']> & { web_research_available: boolean }>(['documents'], (cursor, signal) => api.GET('/documents', { signal, params: { query: { cursor, limit: 25 } } })), staleTime: 0 },
+  writingStyle: queryOptions({ queryKey: ['writing-style'], queryFn: ({ signal }) => ok(api.GET('/writing-style', { signal })), staleTime: 0 }),
+  myRules: queryOptions({ queryKey: ['my-rules'], queryFn: ({ signal }) => ok(api.GET('/my-rules', { signal })) }),
+  importantPeople: queryOptions({ queryKey: ['important-people'], queryFn: ({ signal }) => list(api.GET('/important-people', { signal })) }),
+  /** Right after it was started it can still be missing, so that is asked again for a while. */
+  task: (id: string, at: number) => queryOptions({ queryKey: ['task', id], queryFn: ({ signal }) => ok(api.GET('/tasks/{id}', { signal, params: { path: { id } } })), staleTime: 0, refetchInterval: (q) => askAgain(q.state.data, q.state.error, Date.now() - at) }),
 }
 
-export type Topic = 'me' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'channels' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger'
+export type Topic = 'me' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'channels' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger' | 'brief' | 'meetings' | 'follow-ups' | 'documents' | 'writing-style' | 'my-rules' | 'important-people' | 'task'
 /** Marks these as old. The ones on screen are fetched again now, the rest when someone opens them. */
 export const refresh = (...topics: Topic[]) => Promise.all(topics.map((t) => client.invalidateQueries({ queryKey: [t] })))
 

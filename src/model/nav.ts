@@ -4,7 +4,7 @@ import { isConsole, isSettings } from './settings'
 
 /** The one-file demo opens from disk or inside a frame, where only the part after # may change. */
 const HASH = import.meta.env.MODE === 'demo'
-const PATHS: Record<string, string> = { home: '/', approvals: '/approvals', agents: '/agents', ...(__LATER__ ? { templates: '/templates' } : {}), guide: '/docs', components: '/components' }
+const PATHS: Record<string, string> = { home: '/', approvals: '/approvals', agents: '/agents', brief: '/brief', meetings: '/meetings', 'follow-ups': '/follow-ups', documents: '/documents', ...(__LATER__ ? { templates: '/templates' } : {}), guide: '/docs', components: '/components' }
 /** Addresses from before the pages were renamed. */
 const OLD: Record<string, string> = { '/inbox': 'approvals', ...(__LATER__ ? { '/library': 'templates' } : {}), '/guide': 'guide' }
 const KINDS: Record<string, string> = { agent: '/agents/', draft: '/drafts/', connect: '/connect/' }
