@@ -26,6 +26,27 @@ test('only the sign-ins the server has are offered', async ({ page }) => {
   await expect(page.getByText(/sample data/i)).toHaveCount(0)
 })
 
+test('someone signs in with a code by email', async ({ page, context }) => {
+  await context.addCookies([{ name: 'codes', value: 'on', url: 'http://localhost:5293' }])
+  await page.goto('/settings/setup?signin=failed')
+  await page.getByLabel('Work email').fill('sam')
+  await button(page, 'Email me a code').click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Enter your work email' })).toBeVisible()
+  await page.getByLabel('Work email').fill('sam@company.com')
+  await page.getByLabel('Work email').press('Enter')
+  await expect(page.getByRole('status')).toContainText('If sam@company.com can use Lumenar')
+  await page.getByLabel('6-digit code').fill('000000')
+  await button(page, 'Sign in').click()
+  await expect(page.getByRole('alert').filter({ hasText: "That code isn't right" })).toBeVisible()
+  await button(page, 'Use another address').click()
+  await expect(page.getByLabel('Work email')).toHaveValue('sam@company.com')
+  await button(page, 'Email me a code').click()
+  await page.getByLabel('6-digit code').fill('123 456')
+  await button(page, 'Sign in').click()
+  await expect(page.getByLabel('Your name')).toHaveValue('Test Person')
+  await expect(page).toHaveURL(/\/settings\/setup$/)
+})
+
 test('someone signs in, sees their name and Home, reloads and signs out', async ({ page }) => {
   const wrong = await start(page)
   await expect(account(page)).toBeVisible()

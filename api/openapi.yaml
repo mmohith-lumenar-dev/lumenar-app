@@ -59,6 +59,36 @@ paths:
         - { name: provider, in: path, required: true, schema: { type: string, enum: [microsoft, google, mock] } }
         - { name: return_to, in: query, description: 'A path inside the app: one slash first, and no second slash or backslash after it. Refuse anything else', schema: { type: string } }
       responses: { '302': { description: To the provider }, '4XX': { $ref: '#/components/responses/Error' } }
+  /auth/ways:
+    get:
+      tags: [account]
+      operationId: getSignInWays
+      summary: What the sign-in page can offer. Without this route the page offers Google only
+      security: []
+      responses:
+        '200': { description: The ways that work, content: { application/json: { schema: { type: object, required: [google, microsoft, email_code], properties: { google: { type: boolean }, microsoft: { type: boolean }, email_code: { type: boolean } } } } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /auth/email:
+    post:
+      tags: [account]
+      operationId: askEmailCode
+      summary: Email a 6-digit code to sign in with. The same for someone new and someone who is back
+      description: |
+        The answer is the same for every address, so it never says who has an account. Only someone who may join gets a code.
+        429 `rate_limited` after 5 codes an hour for one address.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email, maxLength: 254 } } } } } }
+      responses:
+        '202': { description: 'Sent, if this address may have one', content: { application/json: { schema: { type: object, required: [expires_in], properties: { expires_in: { type: integer, description: Seconds } } } } } }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /auth/email/check:
+    post:
+      tags: [account]
+      operationId: checkEmailCode
+      summary: Sign in with the code, in the browser that asked for it. 422 on `fields.code` when it is wrong or too old
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string } } } } } }
+      responses: { '204': { description: Signed in }, '4XX': { $ref: '#/components/responses/Error' } }
   /auth/logout:
     post:
       tags: [account]

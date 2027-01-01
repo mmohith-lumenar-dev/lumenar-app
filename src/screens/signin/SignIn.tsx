@@ -1,5 +1,6 @@
 import { CircleAlert, FlaskConical, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api, ok } from '../../api/client'
 import { demo } from '../../api/demo'
 import { search } from '../../model/nav'
 import { ZONE } from '../../model/schedule'
@@ -9,19 +10,48 @@ import { Star3D, Wordmark } from '../../parts/Brand'
 import { Button, ChoiceList, Field, Input, Notice } from '../../ui'
 
 const Head = ({ title, text }: { title: string; text: string }) => <div><h1 className="text-title">{title}</h1><p className="mt-2 text-muted">{text}</p></div>
-/** Only what the server can do. Microsoft is left out until it is set up (INF-51). `mock` is its stand-in for a real account, for development. */
-const PROVIDERS: [id: Provider, label: string][] = [['google', 'Continue with Google'], ...(__DEV_SERVER__ ? [['mock', 'Use the test sign-in'] as [Provider, string]] : [])]
+type Ways = { google: boolean; microsoft: boolean; email_code: boolean }
+/** Until the server says what it can do, and when it can't say. */
+const USUAL: Ways = { google: true, microsoft: false, email_code: false }
+/** Only what the server can do. `mock` is its stand-in for a real account, for development. */
+const providers = (w: Ways): [id: Provider, label: string][] => [
+  ...(w.google ? [['google', 'Continue with Google'] as [Provider, string]] : []), ...(w.microsoft ? [['microsoft', 'Continue with Microsoft'] as [Provider, string]] : []),
+  ...(__DEV_SERVER__ ? [['mock', 'Use the test sign-in'] as [Provider, string]] : []),
+]
 /** What the server puts in the address when a sign-in comes back without a session: `?signin=failed`. */
 const WHY: Record<string, [title: string, text: string]> = {
-  failed: ["That sign-in didn't work", 'Nothing changed. Try again with your work account.'],
+  failed: ["That sign-in didn't work", 'Nothing changed. Try again, or use the way you signed in with the first time.'],
 }
-/** The same buttons serve people who are new. */
-export const SignInCard = ({ onIn }: { onIn: (p: Provider) => void }) => (
-  <div className="grid w-full max-w-88 gap-8">
+/** The address, then the 6 digits. It never says whether an address has an account: the server doesn't either. */
+function EmailCode() {
+  const [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const run = async (f: () => Promise<string | null>, then?: () => void) => { setBusy(true); setProblem(null); const no = await f(); setBusy(false); if (no) setProblem(no); else then?.() }
+  const ask = () => run(() => act.askCode(email.trim()), () => { setCode(''); setSent(true) })
+  if (!sent) return (
+    <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (email.trim() && !busy) void ask() }}>
+      <Field label="Work email" error={problem ?? undefined}>{(p) => <Input {...p} type="email" autoComplete="email" className="h-10" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+      <Button type="submit" size="lg" look="plain" disabled={!email.trim() || busy}>{busy ? 'Sending…' : 'Email me a code'}</Button>
+    </form>
+  )
+  return (
+    <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (code.trim() && !busy) void run(() => act.checkCode(code)) }}>
+      <p role="status" className="text-muted">If {email.trim()} can use Lumenar, an email is on its way. Look in spam too. The code works for 10 minutes.</p>
+      <Field label="6-digit code" error={problem ?? undefined}>{(p) => <Input {...p} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={9} className="h-10" value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
+      <Button type="submit" size="lg" look="main" disabled={!code.trim() || busy}>{busy ? 'One moment…' : 'Sign in'}</Button>
+      <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void ask()}>Send a new code</Button><Button size="sm" disabled={busy} onClick={() => { setSent(false); setProblem(null) }}>Use another address</Button></div>
+    </form>
+  )
+}
+/** The same card serves people who are new. */
+export const SignInCard = ({ onIn }: { onIn: (p: Provider) => void }) => {
+  const [ways, setWays] = useState(USUAL)
+  useEffect(() => { let here = true; if (!demo) ok(api.GET('/auth/ways')).then((w) => { if (here) setWays(w) }, () => {}); return () => { here = false } }, [])
+  return <div className="grid w-full max-w-88 gap-8">
     <Head title="Sign in to Lumenar" text="Use your work account. If you're new and your company has Lumenar, you join it by signing in." />
-    <div className="grid gap-2">{PROVIDERS.map(([id, label], i) => <Button key={id} size="lg" look={i ? 'plain' : 'main'} onClick={() => onIn(id)}>{label}</Button>)}</div>
+    <div className="grid gap-2">{providers(ways).map(([id, label], i) => <Button key={id} size="lg" look={i ? 'plain' : 'main'} onClick={() => onIn(id)}>{label}</Button>)}</div>
+    {ways.email_code && <div className="grid gap-6"><p className="text-center text-sm text-muted">or</p><EmailCode /></div>}
   </div>
-)
+}
 /** Asked once, right after the first sign-in. Then the tour starts. */
 export function WelcomeCard({ name: known, onDone }: { name: string; onDone: (name: string, job: string) => void }) {
   const [name, setName] = useState(known), [job, setJob] = useState<string | null>(null)
