@@ -5,9 +5,9 @@ import { dayWords, when } from './schedule'
 
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1)
 export const ROUTING: Record<Schemas['RoutingPolicy'], { name: string; hint: string }> = {
-  balanced: { name: 'Automatic', hint: 'The cheapest model that does the job well' },
-  cost: { name: 'Lowest cost', hint: 'Always the cheapest. For short, simple jobs' },
-  quality: { name: 'Best quality', hint: 'Always the strongest. Costs more and takes longer' },
+  balanced: { name: 'Automatic', hint: 'A good fit for most jobs' },
+  cost: { name: 'Lowest cost', hint: 'Prefers a cheaper model. For short, simple jobs' },
+  quality: { name: 'Best quality', hint: 'Prefers a stronger model. Can cost more and take longer' },
 }
 export const modelWords = (p: Pick<Plan, 'routing' | 'engine'>) => p.engine ?? ROUTING[p.routing].name
 

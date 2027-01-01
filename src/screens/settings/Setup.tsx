@@ -29,16 +29,16 @@ export function SetupList({ steps, onOpen, onDone }: { steps: Step[]; onOpen: (g
 }
 export function Setup() {
   const s = useStore()
-  return <><Notice icon={ShieldCheck} title="Everyone can start now">The safety rules are already on. Skipped steps keep their safe defaults.</Notice><SetupList steps={s.workspace.setup.filter((x) => __LATER__ || STEPS[x.id][1] !== 'people')} onOpen={go} onDone={(id) => act.rules({ setup_done: [id] })} /></>
+  return <><Notice icon={ShieldCheck} title="Everyone can start now">The safety rules are already on. Skipped steps keep their safe defaults.</Notice><SetupList steps={s.workspace.setup.filter((x) => __LATER__ || (x.id !== 'people' && !isOff(s, STEPS[x.id][1])))} onOpen={go} onDone={(id) => act.rules({ setup_done: [id] })} /></>
 }
 
 type Person = Schemas['Person']
 type Role = Schemas['Role']
 const ROLES: { v: Role; l: string }[] = [{ v: 'member', l: 'Member' }, { v: 'admin', l: 'Admin' }]
 const VIA: Record<Person['joined_through'], string> = { sso: 'Single sign-on', domain: 'Company domain', invite: 'Invite' }
-export const PeopleTable = ({ people, me, onRole }: { people: Person[]; me: string; onRole: (p: Person, r: Role) => void }) => (
+export const PeopleTable = ({ people, me, onRole, onTakeBack }: { people: Person[]; me: string; onRole: (p: Person, r: Role) => void; onTakeBack: (p: Person) => void }) => (
   <Table label="People" head={['Name', 'Role', 'Joined through']}>
-    {people.map((p) => <tr key={p.id}><td><span className="block font-medium">{p.name}{p.id === me && <span className="font-normal text-muted"> (you)</span>}</span>{p.name !== p.email && <span className="block text-sm text-muted">{p.email}</span>}</td><td><Select label={`Role for ${p.name}`} value={p.role} onChange={(r) => r !== p.role && onRole(p, r)} options={ROLES} /></td><td className="text-muted">{p.status === 'invited' ? <Badge>Invite sent</Badge> : VIA[p.joined_through]}</td></tr>)}
+    {people.map((p) => <tr key={p.id}><td><span className="block font-medium">{p.name}{p.id === me && <span className="font-normal text-muted"> (you)</span>}</span>{p.name !== p.email && <span className="block text-sm text-muted">{p.email}</span>}</td><td><Select label={`Role for ${p.name}`} value={p.role} onChange={(r) => r !== p.role && onRole(p, r)} options={ROLES} /></td><td className="text-muted">{p.status === 'invited' ? <span className="flex flex-wrap items-center gap-2"><Badge>Invited</Badge><Button size="sm" look="quiet" aria-label={`Take back the invite for ${p.email}`} onClick={() => onTakeBack(p)}>Take back</Button></span> : VIA[p.joined_through]}</td></tr>)}
   </Table>
 )
 export function InviteBar({ onInvite }: { onInvite: (email: string, role: Role) => Promise<void> }) {
@@ -50,17 +50,17 @@ export function InviteBar({ onInvite }: { onInvite: (email: string, role: Role) 
     setBusy(false)
   }
   return (
-    <form noValidate className="flex flex-wrap items-end gap-2" onSubmit={(x) => { x.preventDefault(); if (!busy) void send() }}>
-      <div className="min-w-52 flex-1"><Field label="Invite by email" error={err}>{(p) => <Input {...p} type="email" value={e} onChange={(x) => { setE(x.target.value); setErr('') }} />}</Field></div>
-      <Select label="Role" value={r} onChange={setR} options={ROLES} /><Button type="submit" aria-busy={busy || undefined}>Send invite</Button>
+    <form noValidate className="flex flex-wrap items-start gap-2" onSubmit={(x) => { x.preventDefault(); if (!busy) void send() }}>
+      <div className="min-w-52 flex-1"><Field label="Invite by email" error={err} hint="An invite gives a role. Your company's own sign-in decides who can come in.">{(p) => <Input {...p} type="email" value={e} onChange={(x) => { setE(x.target.value); setErr('') }} />}</Field></div>
+      <div className="flex gap-2 md:mt-6.5"><Select label="Role" value={r} onChange={setR} options={ROLES} /><Button type="submit" aria-busy={busy || undefined}>Send invite</Button></div>
     </form>
   )
 }
 export function People() {
   const s = useStore(), [ask, setAsk] = useState<{ p: Person; r: Role } | null>(null), join = `Anyone with a ${s.me.company.domain} account can join`
-  const effects = ask?.r === 'admin' ? ['Can change every safety rule', 'Can connect and disconnect company sources', 'Can make API keys and read the full audit log'] : ['Loses access to Setup, Safety and Platform', 'Keeps their own agents and approvals']
+  const effects = ask?.r === 'admin' ? ['Can change every company rule, and pause everything', __LATER__ ? 'Can connect and disconnect company sources' : 'Can invite people and change their role', 'Can make API keys and read the audit log'] : ['Loses the company rules, the audit log and the platform pages', 'Keeps their own agents and approvals']
   return <>
-    <Section title="People"><InviteBar onInvite={act.invite} /><PeopleTable people={s.people} me={s.me.id} onRole={(p, r) => setAsk({ p, r })} /></Section>
+    <Section title="People"><InviteBar onInvite={act.invite} /><PeopleTable people={s.people} me={s.me.id} onRole={(p, r) => setAsk({ p, r })} onTakeBack={(p) => void act.removeInvite(p.id, p.email)} /></Section>
     {__LATER__ && !isOff(s, 'policies') && <Section title="Joining"><List><SettingRow title={join} hint="They start as a Member."><Switch label={join} on={s.workspace.join_by_domain} onChange={(on) => void act.rules({ join_by_domain: on })} /></SettingRow></List></Section>}
     <Dialog open={!!ask} onClose={() => setAsk(null)} title={ask ? `Make ${ask.p.name} ${ask.r === 'admin' ? 'an admin' : 'a member'}?` : ''} foot={<><Button size="lg" look="quiet" onClick={() => setAsk(null)}>Cancel</Button><Button size="lg" look="main" onClick={async () => { await act.setRole(ask!.p.id, ask!.r); setAsk(null) }}>{ask?.r === 'admin' ? 'Make admin' : 'Make member'}</Button></>}>
       <List>{effects.map((e) => <li key={e} className="px-4 py-3">{e}</li>)}</List>

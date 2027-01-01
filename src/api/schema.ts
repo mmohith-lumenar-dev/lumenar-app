@@ -82,6 +82,59 @@ export interface paths {
         patch: operations["updateMe"];
         trace?: never;
     };
+    "/me/notification-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where Lumenar can reach this person outside the app. Always email, slack and teams, in this order */
+        get: operations["getChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notification-channels/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Send Slack messages to this member ID. Turns nothing on by itself. 409 `not_set_up` without Slack on this server */
+        put: operations["connectSlack"];
+        post?: never;
+        /** Forget the member ID. Also unticks Slack everywhere */
+        delete: operations["disconnectSlack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notification-channels/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Send Teams messages to this workflow link. The link is a secret and is never given back. Turns nothing on by itself */
+        put: operations["connectTeams"];
+        post?: never;
+        /** Forget the link. Also unticks Teams everywhere */
+        delete: operations["disconnectTeams"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/export": {
         parameters: {
             query?: never;
@@ -234,10 +287,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everyone in the workspace */
+        /** Everyone in the workspace. Only admins get the invites */
         get: operations["listPeople"];
         put?: never;
-        /** Invite someone by email. Admins only */
+        /** Invite someone by email. An invite gives a role, it lets nobody in. 409 `invite_not_sent` when it was kept but no email went out. Admins only */
         post: operations["invitePerson"];
         delete?: never;
         options?: never;
@@ -257,10 +310,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Take an invite back. 409 for someone who is already here. Admins only */
+        delete: operations["removeInvite"];
         options?: never;
         head?: never;
-        /** Change a role. 409 when it would leave no admin. Admins only */
+        /** Change a role, also of an invite. 409 `last_admin` when it would leave no admin, `fixed_admin` for an admin the server itself names. Admins only */
         patch: operations["setRole"];
         trace?: never;
     };
@@ -1073,6 +1127,20 @@ export interface components {
             weekly_digest: boolean;
             quiet_from: components["schemas"]["Clock"];
             quiet_to: components["schemas"]["Clock"];
+        };
+        NotificationChannels: {
+            data: {
+                /** @enum {string} */
+                kind: "email" | "slack" | "teams";
+                /** @description It is set up on this server */
+                offered: boolean;
+                /** @description This person can be reached there */
+                connected: boolean;
+                /** @description The email address or the Slack member ID. Null for Teams */
+                detail: string | null;
+            }[];
+            /** @description Quiet hours and the weekly email go by this zone */
+            time_zone: string;
         };
         Channels: ("email" | "slack" | "teams")[];
         /** @example 09:00 */
@@ -1960,6 +2028,121 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
+    getChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannels"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    connectSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example U123ABC */
+                    member_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannels"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    disconnectSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    connectTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uri */
+                    webhook_url: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannels"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    disconnectTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
     exportMe: {
         parameters: {
             query?: never;
@@ -2279,6 +2462,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Person"];
                 };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    removeInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             "4XX": components["responses"]["Error"];
         };

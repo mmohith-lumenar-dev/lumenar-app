@@ -286,12 +286,28 @@ type Body<K extends Op> = operations[K] extends { requestBody: { content: { 'app
 type Ctx<K extends Op> = { p: Record<string, string>; q: URLSearchParams; body: Body<K>; signal: AbortSignal }
 const data = <T>(x: T[]) => ({ data: x })
 
+const NOT_SLACK = 'Enter your Slack member ID. It starts with U.', NOT_TEAMS = 'Paste the link from a Teams workflow. It starts with https.', TOLD = ['approval', 'stopped', 'result'] as const
+const reach = () => (db.channels ??= { slack: 'U04SAMPLE1', teams: false })
+const untick = (p: 'slack' | 'teams') => { for (const k of TOLD) db.me.notifications[k] = db.me.notifications[k].filter((x) => x !== p) }
+const channelsView = (): Schemas['NotificationChannels'] => ({ data: [{ kind: 'email', offered: true, connected: true, detail: db.me.email }, { kind: 'slack', offered: true, connected: !!reach().slack, detail: reach().slack }, { kind: 'teams', offered: true, connected: reach().teams, detail: null }], time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+
 const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
   startSignIn: () => { db.signedIn = true; return new Response(null, { status: 302, headers: { Location: '/' } }) },
   signOut: () => { db.signedIn = false; return null },
   reportClientError: () => null,
   getMe: () => db.me,
-  updateMe({ body }) { const was = db.me.name; Object.assign(db.me, body); if (body.name) for (const p of db.people) if (p.id === db.me.id && was !== body.name) p.name = body.name; return db.me },
+  getChannels: () => channelsView(),
+  connectSlack({ body }) { const x = body.member_id.trim().toUpperCase(); if (!/^[UW][A-Z0-9]{5,}$/.test(x)) refuse(422, 'invalid', NOT_SLACK, { member_id: NOT_SLACK }); reach().slack = x; return channelsView() },
+  connectTeams({ body }) { if (!/^https:\/\/\S+$/.test(body.webhook_url.trim())) refuse(422, 'invalid', NOT_TEAMS, { webhook_url: NOT_TEAMS }); reach().teams = true; return channelsView() },
+  disconnectSlack() { reach().slack = null; untick('slack'); return null },
+  disconnectTeams() { reach().teams = false; untick('teams'); return null },
+  updateMe({ body }) {
+    const now = body.notifications, c = reach()
+    // Only what is newly ticked is checked.
+    for (const [p, name, ready] of [['slack', 'Slack', !!c.slack], ['teams', 'Teams', c.teams]] as const) if (now && !ready && TOLD.some((k) => now[k].includes(p) && !db.me.notifications[k].includes(p))) refuse(422, 'invalid', `Lumenar can't reach you on ${name} yet. Connect it first.`)
+    const was = db.me.name; Object.assign(db.me, body); if (body.name) for (const p of db.people) if (p.id === db.me.id && was !== body.name) p.name = body.name
+    return db.me
+  },
 
   exportMe: () => ({ person: { name: db.me.name, email: db.me.email }, agents: db.agents.filter((a) => a.owner.id === db.me.id).map((a) => a.plan.name) }),
   startDeletion: () => ({ id: 'del-1', confirm_token: 'sample', expires_at: iso(clock() + 3e5) }),
@@ -340,6 +356,12 @@ const on: { [K in Op]: (c: Ctx<K>) => Reply<K> | Response } = {
     const x = found(db.people.find((y) => y.id === p.id))
     if (x.role === 'admin' && body.role === 'member' && db.people.filter((y) => y.role === 'admin').length === 1) refuse(409, 'last_admin', 'Someone has to stay an admin. Make another person an admin first.')
     x.role = body.role; log('admin_change', `${x.name} is now ${body.role}`); return x
+  },
+  removeInvite({ p }) {
+    adminOnly()
+    const x = found(db.people.find((y) => y.id === p.id))
+    if (x.status !== 'invited') refuse(409, 'not_supported', "Only an invite can be removed here. Your company's own sign-in decides who can come in.")
+    db.people = db.people.filter((y) => y !== x); log('admin_change', `Took back the invite for ${x.email}`); return null
   },
   listTeams: () => data(teams()),
   listTemplates: () => data(db.templates),
@@ -600,8 +622,8 @@ function follow(id: string, signal: AbortSignal) {
 
 /* ---------- from a Request to an operation ---------- */
 export const ROUTES: Record<Op, string> = {
-  startSignIn: 'GET /auth/:provider/start', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me',
-  getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
+  startSignIn: 'GET /auth/:provider/start', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me', getChannels: 'GET /me/notification-channels', connectSlack: 'PUT /me/notification-channels/slack', connectTeams: 'PUT /me/notification-channels/teams', disconnectSlack: 'DELETE /me/notification-channels/slack 204', disconnectTeams: 'DELETE /me/notification-channels/teams 204',
+  getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', removeInvite: 'DELETE /people/:id 204', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
   listAgents: 'GET /agents', getAgent: 'GET /agents/:id', deleteAgent: 'DELETE /agents/:id', setBudget: 'PUT /agents/:id/budget', listRuns: 'GET /agents/:id/runs', startRun: 'POST /agents/:id/runs 202', listVersions: 'GET /agents/:id/versions', restoreVersion: 'POST /agents/:id/versions/:version/restore',
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',
   listDrafts: 'GET /drafts', createDraft: 'POST /drafts 201', getDraft: 'GET /drafts/:id', updateDraft: 'PATCH /drafts/:id', deleteDraft: 'DELETE /drafts/:id', sayChange: 'POST /drafts/:id/say', testDraft: 'POST /drafts/:id/test 202', compareModels: 'POST /drafts/:id/compare 202', publishDraft: 'POST /drafts/:id/publish',

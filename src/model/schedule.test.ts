@@ -43,6 +43,8 @@ test('a request is matched to the company\'s own data and teams, and gaps stay g
   const d = read('email me something')
   expect([d.schedule.days, d.source_id, d.recipients.team_id]).toEqual([[], null, 't-me'])
   expect(read('Every Monday, email the sales team').source_id).toBeNull()
+  // The three things a first agent can read. How a text is sent is not one of them.
+  expect(['list the emails that need me and email it to me', 'list my meetings for the week and email it to me', "email me a summary of last week's follow-ups", 'sum up my unread emails', 'write a poem and send it to my inbox', 'email me something new'].map((x) => read('Every Monday at 8, ' + x).source_id)).toEqual(['inbox', 'calendar', 'follow-ups', 'inbox', 'inbox', null])
 })
 test('zones go to the server by the name they have today', () => {
   expect(['Asia/Calcutta', 'Europe/Kiev', 'Europe/London', 'UTC'].map(zoneName)).toEqual(['Asia/Kolkata', 'Europe/Kyiv', 'Europe/London', 'UTC'])

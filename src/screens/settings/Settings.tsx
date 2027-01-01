@@ -25,7 +25,7 @@ const PAGES: Record<string, [body: ComponentType, hint: string]> = {
   people: [People, 'Who can use Lumenar, and what they can do.'],
   policies: [Policies, "These rules apply to every agent. Owners can't switch them off, not even in Advanced."],
   rules: [Rules, __LATER__ ? 'Taken out before anything is stored or sent to the AI. Whole columns go first, then patterns in the text.' : 'Numbers and secrets that are taken out of the text before the AI gets it.'],
-  audit: [Audit, __LATER__ ? 'Everything agents and people did, in plain words.' : "What people did with agents, approvals and company settings. Runs that start on schedule aren't listed yet. What is private to a person is never listed."],
+  audit: [Audit, __LATER__ ? 'Everything agents and people did, in plain words.' : 'When agents ran, and what people did with agents, approvals and company settings. What is private to a person is never listed.'],
   engines: [EnginesPage, __LATER__ ? 'The models on your servers, and which of them agents may use.' : 'The models on your servers, and whether they answer.'],
   usage: [Usage, 'What the models cost, and what reusing earlier work saved.'],
   requests: [Requests, 'Every call to a model: which engine took it, how long it took and what it cost.'],

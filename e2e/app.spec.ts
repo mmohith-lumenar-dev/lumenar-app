@@ -100,7 +100,7 @@ test('a meeting is answered, not sent', async ({ page }) => {
 
 test('what comes later is not offered yet', async ({ page }) => {
   await start(page)
-  await expect(page.getByRole('button', { name: 'Friday cash summary' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Meetings of the week' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Templates' })).toHaveCount(0)
   await visit(page, '/connections')
   await expect(page.getByRole('heading', { name: 'Apps', exact: true })).toBeVisible()
@@ -246,7 +246,7 @@ test.describe('when things go wrong', () => {
   })
 })
 
-const PAGES = ['/', '/approvals', '/agents', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
+const PAGES = ['/', '/approvals', '/agents', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
 for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
   test(`every page works and can be read: ${look}`, async ({ page }) => {
     test.setTimeout(90_000)

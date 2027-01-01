@@ -10,7 +10,7 @@ import { Button, Drawer, Empty, Facts, IconButton, SearchBox, Select, Table } fr
 
 type Row = Schemas['AuditEntry']
 type Type = Schemas['AuditType']
-const TYPES: Record<Type, [name: string, means: string]> = { run: ['Run', __LATER__ ? 'An agent ran, or tried to.' : 'Someone ran an agent by hand, or stopped a run.'], approval: ['Approval', __LATER__ ? 'Someone was asked, or decided.' : 'Someone decided, or a company rule stopped it.'], held_back: ['Held back', 'A rule kept data away from the AI. The values themselves are never logged.'], agent_change: ['Agent change', 'Someone changed an agent or who can use it.'], admin_change: ['Admin change', 'An admin changed a company setting.'] }
+const TYPES: Record<Type, [name: string, means: string]> = { run: ['Run', __LATER__ ? 'An agent ran, or tried to.' : 'An agent ran on its schedule or by hand, or someone stopped a run.'], approval: ['Approval', __LATER__ ? 'Someone was asked, or decided.' : 'Someone decided, or a company rule stopped it.'], held_back: ['Held back', 'A rule kept data away from the AI. The values themselves are never logged.'], agent_change: ['Agent change', 'Someone changed an agent or who can use it.'], admin_change: ['Admin change', 'An admin changed a company setting.'] }
 /** Nothing is logged as held back yet, and an empty list would read as if nothing ever was. */
 const OFFERED = Object.entries(TYPES).filter(([v]) => __LATER__ || v !== 'held_back')
 export const LogTable = ({ rows, onOpen }: { rows: Row[]; onOpen: (i: number) => void }) => (
@@ -37,7 +37,7 @@ export function Audit() {
         <SearchBox label="Search the log" value={q} onChange={setQ} />
         <Select label="Type" value={type} onChange={setType} options={[{ v: 'all', l: 'Every type' }, ...OFFERED.map(([v, [l]]) => ({ v: v as Type, l }))]} /><Button icon={Download} onClick={() => download(type, slow)}>Download</Button>
       </div>
-      {log.isPending ? <Loading /> : log.error ? <Failed error={log.error} retry={() => void log.refetch()} /> : rows.length ? <LogTable rows={rows} onOpen={setAt} /> : slow || type !== 'all' ? <Empty icon={Search} title="Nothing matches">Try another word or type.</Empty> : <Empty icon={ScrollText} title="Nothing yet">What people do shows up here.</Empty>}
+      {log.isPending ? <Loading /> : log.error ? <Failed error={log.error} retry={() => void log.refetch()} /> : rows.length ? <LogTable rows={rows} onOpen={setAt} /> : slow || type !== 'all' ? <Empty icon={Search} title="Nothing matches">Try another word or type.</Empty> : <Empty icon={ScrollText} title="Nothing yet">What people and agents do shows up here.</Empty>}
       {log.hasNextPage && <Button className="justify-self-center" onClick={() => log.fetchNextPage()}>Show older entries</Button>}
       <LogDrawer rows={rows} at={at} onAt={setAt} onClose={() => setAt(null)} />
     </div>

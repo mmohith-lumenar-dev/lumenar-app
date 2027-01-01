@@ -11,17 +11,17 @@ import { Button, Empty, Section } from '../../ui'
 import { Composer, type Start } from './Composer'
 import { NeedsYou } from './HomeLists'
 
-/** Starting points of the first version, which has no templates yet. Each reads one thing and sends one email. */
-const STARTS: Pick<Schemas['Template'], 'name' | 'request' | 'job'>[] = [
-  { name: 'Weekly sales summary', request: "Every Monday at 9, pull last week's sales, write a short summary and email it to me.", job: 'Sales' },
-  { name: 'New leads digest', request: 'Every weekday at 8, list new leads and email them to me.', job: 'Sales' },
-  { name: 'Friday cash summary', request: 'Every Friday at 4, read the invoices, write a short summary of what came in and email it to me.', job: 'Finance' },
-  { name: 'Daily support digest', request: "Every weekday at 8, summarise yesterday's support tickets and email it to me.", job: 'Support' },
-  { name: 'Weekly stock check', request: 'Every Friday at 3, check the stock for items below minimum and email the list to me.', job: 'Operations' },
+/** Starting points of the first version, which has no templates yet. Each reads one of the three things an agent can read, and sends one email. */
+const STARTS: (Pick<Schemas['Template'], 'name' | 'request'> & { source_id: string })[] = [
+  { name: 'Emails that need me', request: 'Every weekday at 8, list the emails that need me and email it to me.', source_id: 'inbox' },
+  { name: 'Meetings of the week', request: 'Every Monday at 8, list my meetings for the week and email it to me.', source_id: 'calendar' },
+  { name: 'Weekly follow-ups', request: "Every Monday at 9, email me a summary of last week's follow-ups.", source_id: 'follow-ups' },
 ]
-/** The ones that suit this person's work come first. */
-export const startsFor = (s: Pick<State, 'templates' | 'sources' | 'teams' | 'me'>): Start[] =>
-  [...(__LATER__ ? s.templates : STARTS)].sort((a, b) => +(b.job === s.me.job) - +(a.job === s.me.job)).map((t) => { const h = readHints(t.request, s); return { title: t.name, request: t.request, when: when(h.schedule), source: sourceOf(s, h.source_id)?.name ?? 'You choose the data' } })
+/** Templates that suit this person's work come first. */
+export const startsFor = (s: Pick<State, 'templates' | 'sources' | 'teams' | 'me'>): Start[] => {
+  const start = (x: Pick<Schemas['Template'], 'name' | 'request'>, id?: string): Start => { const h = readHints(x.request, s); return { title: x.name, request: x.request, when: when(h.schedule), source: sourceOf(s, id ?? h.source_id)?.name ?? 'You choose the data' } }
+  return __LATER__ ? [...s.templates].sort((a, b) => +(b.job === s.me.job) - +(a.job === s.me.job)).map((t) => start(t)) : STARTS.map((x) => start(x, x.source_id))
+}
 
 export function Home() {
   const s = useStore(), items = inboxItems(s), starts = startsFor(s)

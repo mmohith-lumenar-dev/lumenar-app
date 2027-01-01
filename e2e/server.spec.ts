@@ -598,7 +598,7 @@ test('the audit log promises only what it holds, and downloads what is filtered'
   await visit(page, '/audit')
   await expect(page.getByRole('row', { name: /Said no to a request/ })).toBeVisible()
   await expect(page.getByText(/everything/i)).toHaveCount(0)
-  await expect(page.getByText(/Runs that start on schedule aren't listed yet/)).toBeVisible()
+  await expect(page.getByText(/^When agents ran, and what people did/)).toBeVisible()
   await page.getByRole('combobox', { name: 'Type' }).click()
   await expect(page.getByRole('option')).toHaveText(['Every type', 'Run', 'Approval', 'Agent change', 'Admin change'])
   await page.getByRole('option', { name: 'Approval' }).click()
@@ -672,12 +672,85 @@ test('no answer to a delete is never called done', async ({ page }) => {
   await expect(d.getByRole('alert')).toContainText("we can't say whether everything was deleted")
 })
 
-test('nobody is sent to a page for people and roles', async ({ page }) => {
+test('the checklist offers people only where that page works', async ({ page }) => {
   await company(page)
   await page.route('**/api/app/workspace', (r) => r.fulfill({ json: { policies: { send: 'ask' }, rules: [], routing: ['balanced'], protected_columns: [], allowed_addresses: [], paused: null, setup: ['health', 'people', 'rules', 'invites'].map((id) => ({ id, status: 'not_started' })) } }))
   await start(page)
   await visit(page, '/settings/setup')
   await expect(page.getByRole('button', { name: 'Review Data held back' })).toBeVisible()
-  await expect(page.getByRole('listitem').filter({ hasText: /Invite people|Sign-in and domain/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'People and roles' })).toHaveCount(0)
+  const steps = page.getByRole('listitem').filter({ hasText: /Invite people|Sign-in and domain/ })
+  await expect(steps).toHaveCount(0)
+  await page.route('**/api/app/people', (r) => r.fulfill({ json: { data: [] } }))
+  await page.reload()
+  await expect(steps).toHaveText([/Invite people/])
+})
+
+test('an admin invites, changes a role and takes an invite back, and hears every no', async ({ page }) => {
+  await company(page)
+  const person = (id: string, name: string, role: string, x: object = {}) => ({ id, name, email: name.toLowerCase().replace(' ', '.') + '@company.com', role, joined_through: 'sso', status: 'active', ...x })
+  let people = [person('p1', 'Test Person', 'admin'), person('p2', 'Other Person', 'member')]
+  const sent: string[] = []
+  await page.route('**/api/app/people', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { data: people } })
+    sent.push(JSON.stringify(r.request().postDataJSON()))
+    people = [...people, { ...person('i1', 'New Person', 'member'), name: 'new.person@company.com', joined_through: 'invite', status: 'invited' }]
+    return r.fulfill(refusal(409, 'invite_not_sent', "The invite is saved, but the email didn't go out. Ask them to open Lumenar."))
+  })
+  await page.route('**/api/app/people/*', (r) => {
+    sent.push(`${r.request().method()} ${r.request().url().split('/').pop()}`)
+    if (r.request().method() === 'PATCH') return r.fulfill(refusal(409, 'last_admin', 'Someone has to stay an admin. Make another person an admin first.'))
+    people = people.filter((p) => p.id !== 'i1')
+    return r.fulfill({ status: 204 })
+  })
+  await start(page)
+  await visit(page, '/settings/people')
+  await page.getByLabel('Invite by email').fill('new.person@company.com')
+  await button(page, 'Send invite').click()
+  // Kept, but not emailed: the page says so, and never that it was sent.
+  await expect(page.getByRole('alert').filter({ hasText: 'The invite is saved' })).toBeVisible()
+  const row = page.getByRole('row', { name: /new\.person@company\.com/ })
+  await expect(row.getByText('Invited', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Invite sent/)).toHaveCount(0)
+  await button(page, 'Take back the invite for new.person@company.com').click()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Role for Test Person' }).click()
+  await page.getByRole('option', { name: 'Member' }).click()
+  await button(page, 'Make member').click()
+  await expect(page.getByText('Someone has to stay an admin.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Role for Test Person' })).toContainText('Admin')
+  expect(sent).toEqual(['{"email":"new.person@company.com","role":"member"}', 'DELETE i1', 'PATCH p1'])
+})
+
+test('Slack and Teams are connected first, and ticked after that', async ({ page }) => {
+  const channel = (kind: string, offered: boolean, connected: boolean, detail: string | null = null) => ({ kind, offered, connected, detail })
+  let data = [channel('email', true, true, 'test.person@company.com'), channel('slack', false, false), channel('teams', true, false)], no = true
+  const sent: string[] = []
+  await page.route('**/api/app/me/notification-channels', (r) => r.fulfill({ json: { data, time_zone: 'Asia/Kolkata' } }))
+  await page.route('**/api/app/me/notification-channels/teams', (r) => {
+    sent.push(r.request().method())
+    if (r.request().method() === 'DELETE') { data = [data[0], data[1], channel('teams', true, false)]; return r.fulfill({ status: 204 }) }
+    if (no) return r.fulfill({ status: 422, json: { error: { code: 'invalid', message: 'Paste the link from a Teams workflow.', fields: { webhook_url: 'Paste the link from a Teams workflow.' } } } })
+    data = [data[0], data[1], channel('teams', true, true)]
+    return r.fulfill({ json: { data, time_zone: 'Asia/Kolkata' } })
+  })
+  await start(page)
+  await visit(page, '/settings/preferences')
+  const tick = (place: string) => page.getByRole('checkbox', { name: `A result is ready: ${place}` })
+  await expect(page.getByText('Your IT team has not connected Slack.')).toBeVisible()
+  await expect(page.getByText(/In Asia\/Kolkata time/)).toBeVisible()
+  for (const place of ['Slack', 'Teams']) await expect(tick(place)).toBeDisabled()
+  await expect(tick('Email')).toBeEnabled()
+  await expect(page.getByLabel('Slack member ID')).toHaveCount(0)
+  await page.getByLabel('Teams workflow link').fill('hello')
+  await button(page, 'Connect Teams').click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Paste the link from a Teams workflow.' })).toBeVisible()
+  no = false
+  await page.getByLabel('Teams workflow link').fill('https://flow.example.com/secret')
+  await button(page, 'Connect Teams').click()
+  await expect(tick('Teams')).toBeEnabled()
+  await expect(tick('Teams')).not.toBeChecked()
+  await expect(page.getByText('flow.example.com')).toHaveCount(0)
+  await button(page, 'Disconnect Teams').click()
+  await expect(tick('Teams')).toBeDisabled()
+  expect(sent).toEqual(['PUT', 'PUT', 'DELETE'])
 })

@@ -26,6 +26,7 @@ export const Q = {
   drafts: queryOptions({ queryKey: ['drafts'], queryFn: ({ signal }) => list(api.GET('/drafts', { signal })), refetchInterval: (q) => (q.state.data?.some((d: S['Draft']) => d.test?.status === 'running') ? 1000 : false) }),
   approvals: queryOptions({ queryKey: ['approvals', 'open'], queryFn: ({ signal }) => list(api.GET('/approvals', { signal, params: { query: { state: 'open', limit: 100 } } })), refetchInterval: (q) => (q.state.data?.some((p: S['Approval']) => p.send_at || p.status === 'sending') ? 1000 : 15_000) }),
   decided: queryOptions({ queryKey: ['approvals', 'decided'], queryFn: ({ signal }) => list(api.GET('/approvals', { signal, params: { query: { state: 'decided', limit: 50 } } })) }),
+  channels: queryOptions({ queryKey: ['channels'], queryFn: ({ signal }) => ok(api.GET('/me/notification-channels', { signal })) }),
   people: queryOptions({ queryKey: ['people'], queryFn: ({ signal }) => list(api.GET('/people', { signal })) }),
   teams: queryOptions({ queryKey: ['teams'], queryFn: ({ signal }) => list(api.GET('/teams', { signal })) }),
   templates: queryOptions({ queryKey: ['templates'], queryFn: ({ signal }) => list(api.GET('/templates', { signal })) }),
@@ -44,7 +45,7 @@ export const Q = {
   ledger: (limit: number) => queryOptions({ queryKey: ['ledger', limit], queryFn: async ({ signal }) => (await list(api.GET('/inferstack/ledger', { signal, params: { query: { limit } } }))).map(callFrom) }),
 }
 
-export type Topic = 'me' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger'
+export type Topic = 'me' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'channels' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger'
 /** Marks these as old. The ones on screen are fetched again now, the rest when someone opens them. */
 export const refresh = (...topics: Topic[]) => Promise.all(topics.map((t) => client.invalidateQueries({ queryKey: [t] })))
 
