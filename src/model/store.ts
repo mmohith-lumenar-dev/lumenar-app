@@ -470,11 +470,13 @@ export const act = {
     notice(`${kind === 'slack' ? 'Slack' : 'Teams'} is connected. Now tick what should go there.`)
   },
   async disconnectChannel(kind: 'slack' | 'teams') { await call(() => ok(kind === 'slack' ? api.DELETE('/me/notification-channels/slack') : api.DELETE('/me/notification-channels/teams')), 'channels', 'me') },
-  async updateMe(body: S['MePatch']) {
+  async updateMe(body: S['MePatch']): Promise<void> {
     const was = client.getQueryData(Q.me.queryKey)
     client.setQueryData(Q.me.queryKey, (m) => m && ({ ...m, ...body } as S['Me']))
     try { client.setQueryData(Q.me.queryKey, await ok(api.PATCH('/me', { body }))) } catch (e) {
       client.setQueryData(Q.me.queryKey, was)
+      // A zone the server doesn't know must not stop the rest from being saved.
+      if (body.timezone && e instanceof ApiError && e.fields.timezone) { const { timezone: _, ...rest } = body; return act.updateMe(rest) }
       if (!notBuilt(e)) return notice(words(e))
       notice("That wasn't saved. Your server can't keep it yet.")
       if (body.job || body.onboarded) setUi((u) => { u.welcomed = true })

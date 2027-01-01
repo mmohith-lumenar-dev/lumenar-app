@@ -233,6 +233,12 @@ test('someone always stays an admin', async () => {
   await to('p-ravi')
   expect(await why(to('p-jordan'))).toBe('409 last_admin')
 })
+test('an unknown time zone is refused, and nothing of that call is saved', async () => {
+  const save = (timezone: string) => ok(api.PATCH('/me', { body: { job: 'Sales', timezone } }))
+  expect(await why(save('Mars/Olympus'))).toBe('422 invalid')
+  expect((await ok(api.GET('/me'))).job).toBeNull()
+  expect(await save('Asia/Kolkata')).toMatchObject({ job: 'Sales' })
+})
 test('only an invite can be taken back', async () => {
   const away = (x: string) => ok(api.DELETE('/people/{id}', id(x))), sam = await ok(api.POST('/people', { body: { email: 'New.Person@company.com', role: 'member' } }))
   expect(sam).toMatchObject({ status: 'invited', email: 'new.person@company.com' })

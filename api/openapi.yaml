@@ -82,7 +82,7 @@ paths:
     patch:
       tags: [account]
       operationId: updateMe
-      summary: Change your name, kind of work or notifications
+      summary: Change your name, kind of work, notifications or time zone
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MePatch' } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
@@ -1022,7 +1022,7 @@ components:
             company: { type: object, required: [name, domain], properties: { name: { type: string }, domain: { type: string } } }
     MePatch:
       type: object
-      properties: { name: { type: string, minLength: 1, maxLength: 120 }, job: { type: [string, 'null'] }, onboarded: { type: boolean }, notifications: { $ref: '#/components/schemas/Notifications' } }
+      properties: { name: { type: string, minLength: 1, maxLength: 120 }, job: { type: [string, 'null'] }, onboarded: { type: boolean }, notifications: { $ref: '#/components/schemas/Notifications' }, timezone: { type: string, description: 'The zone this person lives by. 422 on `fields.timezone` for an unknown one, and then nothing of the call is saved', examples: [Asia/Kolkata] } }
 
     Consent:
       type: object
