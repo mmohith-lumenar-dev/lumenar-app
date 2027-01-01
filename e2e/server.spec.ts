@@ -370,6 +370,16 @@ test('a run that was already going is picked up after a reload and a dropped con
   await expect(page.getByText('Waiting for a yes').first()).toBeVisible()
 })
 
+test('a run that has to try again says so while it goes on', async ({ page }) => {
+  const now = await running(page)
+  now.run = { ...RUN, attempts: ['2026-12-29T08:00:00Z', '2026-12-29T08:00:30Z', '2026-12-29T08:01:30Z'] }
+  await page.route('**/api/app/runs/r1/events', (r) => r.fulfill({ contentType: 'text/event-stream', body: event({ type: 'snapshot', output: '', status: 'running' }) }))
+  await start(page)
+  await visit(page, '/agents/ag1')
+  await expect(page.getByText(/^Try 3\. The ones before it didn't work.*Nothing has been sent\.$/)).toBeVisible()
+  await expect(page.getByText('Trying again, try 3')).toBeVisible()
+})
+
 test('a run still ends on the page when something on the way holds its words back', async ({ page }) => {
   const now = await running(page)
   await page.route('**/api/app/runs/r1/events', () => { /* never answers */ })

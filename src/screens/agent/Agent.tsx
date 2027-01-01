@@ -34,7 +34,7 @@ export function Agent({ id }: { id: string }) {
   const overLimit = a.stopped?.code === 'budget_reached', ruled = a.stopped?.code === 'personal_accounts_off'
   // A tab this browser remembers may be gone.
   const kept = s.agentTab[id], tab = !kept || kept === 'results' || (!__LATER__ && kept === 'sharing') ? 'runs' : kept
-  const now = Object.entries(s.live).find(([, l]) => l.agent === id)
+  const now = Object.entries(s.live).find(([, l]) => l.agent === id), tries = runs.find((r) => r.id === now?.[0])?.attempts.length ?? 0
   const plan = (
     <div role="region" aria-label="Steps of this agent" tabIndex={0} className="min-h-0 flex-1 fades overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <div className="grid max-w-xl gap-8">
@@ -54,7 +54,7 @@ export function Agent({ id }: { id: string }) {
         <Section title="Now" aside={<Button size="sm" look="quiet" className="-mr-3" onClick={() => act.cancelRun(now[0])}>Stop</Button>}>
           {now[1].status === 'queued' && !now[1].text
             ? <Notice icon={Hourglass} title="Waiting for a model"><span role="status">The first run of the day can take a few minutes, while a machine starts. You can leave this page.</span></Notice>
-            : <MessagePreview w={s} to={p.recipients} subject={p.name} sends={p.sends} body={now[1].text} note="Writing now. Nothing has been sent." />}
+            : <MessagePreview w={s} to={p.recipients} subject={p.name} sends={p.sends} body={now[1].text} note={tries > 1 ? `Try ${tries}. The ones before it didn't work, which can happen while the model isn't answering. Nothing has been sent.` : 'Writing now. Nothing has been sent.'} />}
         </Section>
       )}
       {last && (

@@ -28,7 +28,7 @@ export const moving = (r: Pick<Schemas['Run'], 'status' | 'delivery' | 'approval
 /** One run in a few words. Reads the record, never the wording of another sentence. */
 export function runWords(r: Schemas['Run']): string {
   if (r.status === 'queued') return 'Waiting for a model'
-  if (r.status === 'running') return 'Working'
+  if (r.status === 'running') return r.attempts.length > 1 ? `Trying again, try ${r.attempts.length}` : 'Working'
   if (r.status === 'canceled') return 'Stopped by hand. Nothing was sent'
   if (r.status === 'failed') return r.attempts.length > 1 ? `Failed after ${r.attempts.length} tries` : 'Failed'
   const how = r.approval.state
