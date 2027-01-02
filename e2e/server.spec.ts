@@ -1006,3 +1006,25 @@ test('a server from before workspaces shows an admin everything it did', async (
   for (const name of [/^People/, /^Policies/, /^Engines/, /^API keys/]) await expect(page.getByRole('main').getByRole('link', { name })).toBeVisible()
   await expect(page.getByText(/You work (in|on)/)).toHaveCount(0)
 })
+
+test('a pause, a missing yes and a turn that cannot start each say what to do', async ({ page }) => {
+  const now = await talking(page)
+  let paused = true, said: object | null = { status: 409, json: { error: { code: 'paused', message: 'Everything is paused.' } } }
+  await page.route('**/api/app/workspace/pause', (r) => { paused = r.request().method() !== 'DELETE'; said = null; return r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No.' } } }) })
+  const failed = { ...REPLY, status: 'failed', error: 'Lumenar could not start. Nothing was sent.' }
+  await page.route('**/api/app/chats/c1/messages', (r) => { if (said) return r.fulfill(said); now.messages = [MINE, failed]; return r.fulfill({ status: 202, json: { message: MINE, reply: failed } }) })
+  const b = await ready(page)
+  await b.fill('What is new?')
+  await b.press('Enter')
+  await expect(page.getByText('Not sent. Everything is paused.')).toBeVisible()
+  await button(page, 'Resume and send').click()
+  await expect(page.getByText('Lumenar could not start. Nothing was sent.')).toBeVisible()
+  expect(paused).toBe(false)
+  said = { status: 409, json: { error: { code: 'consent_required', message: 'Lumenar needs your yes first.' } } }
+  await b.fill('And now?')
+  await b.press('Enter')
+  await expect(button(page, 'Read and allow')).toBeVisible()
+  said = { status: 429, json: { error: { code: 'rate_limited', message: 'That was a lot at once. Try again in an hour.' } } }
+  await button(page, 'Read and allow').click()
+  await expect(page.getByText('Not sent. That was a lot at once. Try again in an hour.')).toBeVisible()
+})
