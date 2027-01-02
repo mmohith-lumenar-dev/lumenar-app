@@ -2,8 +2,8 @@ import { ShieldAlert, Smartphone } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { since, moment } from '../../model/format'
-import { type World, audience, canEdit, headcount, isMessage, sendLabel, toText, verbs } from '../../model/rules'
-import { DecisionBar, UnusualFacts } from '../../parts/Decide'
+import { type World, audience, canEdit, headcount, isMessage, onlyOne, sendLabel, toText, verbs } from '../../model/rules'
+import { DecisionBar, UnusualFacts, fits } from '../../parts/Decide'
 import { MessagePreview, WordDiff } from '../../parts/Message'
 import { Button, Field, Fold, Input, Notice, Textarea } from '../../ui'
 
@@ -28,10 +28,10 @@ export type ApprovalActions = {
   onSend: (always?: boolean) => unknown; /** False when the server refused it, so the rewrite is kept. */ onSendEdited: (body: string) => unknown; onReject: (reason: string) => unknown; onSendRest: (drop: string[]) => unknown
   onSaw?: () => void; onPhone?: () => void; onRule: () => void
 }
-type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'>; p: Schemas['Approval']; source: string; rows: string; /** The agent is paused or its account is signed out, so there is something to do there, not a rule to read. */ agentOff?: boolean; admin: boolean; canAlways: boolean; /** Only what the server really does while nobody answers. */ timeout: { remind?: string; backup?: string } }
+type P = ApprovalActions & { /** An edit begun earlier, and where to keep the next one. */ draft?: string; onDraft?: (text: string | null) => void; line?: ReactNode; w: Pick<World, 'teams'> & { people?: Schemas['Person'][] }; p: Schemas['Approval']; source: string; rows: string; /** The agent is paused or its account is signed out, so there is something to do there, not a rule to read. */ agentOff?: boolean; admin: boolean; /** Why there is no admin to ask. */ none?: string | null; canAlways: boolean; /** Only what the server really does while nobody answers. */ timeout: { remind?: string; backup?: string } }
 
 /** Unusual facts, exact recipients, the message, the evidence. Then the decision, with no answer highlighted. */
-export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, agentOff, admin, canAlways, timeout, ...on }: P) {
+export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, agentOff, admin, none, canAlways, timeout, ...on }: P) {
   const { check, agent_name: agent, recipients: to } = p, v = verbs(to), message = isMessage(to)
   const [mode, setMode] = useState<'read' | 'edit' | 'reject'>(draft === undefined ? 'read' : 'edit'), [body, setBodyOnly] = useState(draft ?? p.body), [reason, setReason] = useState('')
   const setBody = (t: string) => { setBodyOnly(t); onDraft?.(t.trim() === p.body ? null : t) }, unsaved = mode === 'edit' && body.trim() !== p.body
@@ -47,12 +47,12 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, agentOf
     <DecisionBar status={agentOff ? 'It can go once the agent runs again.' : 'No one can approve past this rule.'}>
       <Button size="lg" onClick={() => on.onReject('')}>{v.no}</Button>
       {(admin || agentOff) && <Button size="lg" onClick={on.onRule}>{agentOff ? 'Open the agent' : 'See the rule'}</Button>}
-      {rest && <Button size="lg" onClick={() => on.onSendRest(bad)}>Send to the other {audience(w, rest)}</Button>}
+      {rest && <Button size="lg" className={fits} onClick={() => on.onSendRest(bad)}>{onlyOne(w, rest) ? `Send only to ${onlyOne(w, rest)}` : `Send to the other ${audience(w, rest)}`}</Button>}
     </DecisionBar>
   ) : mode === 'edit' ? (
     <DecisionBar status={body.trim() === p.body ? 'No changes yet' : 'Your changes are marked above'}>
       <Button size="lg" look="quiet" onClick={() => { setMode('read'); setBody(p.body) }}>Cancel</Button>
-      <Button size="lg" disabled={!body.trim() || body.trim() === p.body} onClick={async () => { if (await on.onSendEdited(body) !== false) onDraft?.(null) }}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
+      <Button size="lg" className={fits} disabled={!body.trim() || body.trim() === p.body} onClick={async () => { if (await on.onSendEdited(body) !== false) onDraft?.(null) }}>{sendLabel(w, to).replace('Send', 'Send my version')}</Button>
     </DecisionBar>
   ) : mode === 'reject' ? (
     <DecisionBar above={<div className="pb-3"><Field label="Why not? You can leave this empty." hint={p.agent_id ? `The owner of ${agent} sees it.` : undefined}>{(f) => <Input {...f} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field></div>}>
@@ -63,12 +63,12 @@ export function ApprovalCard({ draft, onDraft, line, w, p, source, rows, agentOf
     <DecisionBar status={`You can undo for 20 seconds after ${message ? 'sending' : 'you approve'}.`}>
       <Button size="lg" onClick={() => setMode('reject')}>{v.no}</Button>
       {canEdit(p) && <Button size="lg" onClick={() => setMode('edit')}>Edit first</Button>}
-      <Button size="lg" onClick={() => on.onSend()}>{sendLabel(w, to)}</Button>
+      <Button size="lg" className={fits} onClick={() => on.onSend()}>{sendLabel(w, to)}</Button>
     </DecisionBar>
   )
   return (
     <CardFrame line={line} agent={agent} wait={since(p.asked_at)} title={p.question} bar={bar}>
-      {blocked && <Notice tone="stop" icon={ShieldAlert} title={`This can't be ${v.sent}`}>{check.reason} {agentOff ? '' : admin ? 'As an admin, you can change the rule.' : 'Your admin can change the rule.'}</Notice>}
+      {blocked && <Notice tone="stop" icon={ShieldAlert} title={`This can't be ${v.sent}`}>{check.reason} {agentOff ? '' : admin ? 'As an admin, you can change the rule.' : (none ?? 'Your admin can change the rule.')}</Notice>}
       <UnusualFacts facts={p.notices} />
       {(message || p.body) && <MessagePreview w={w} to={message ? to : null} subject={p.subject ?? agent} body={p.body}>
         {mode === 'edit' && (

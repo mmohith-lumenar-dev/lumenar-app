@@ -6,7 +6,7 @@ import { demo } from '../../api/demo'
 import { count } from '../../model/format'
 import { jobOf } from '../../model/plan'
 import { appOf, blockedTools, isApproved, isMessage, sourceOf, verbs } from '../../model/rules'
-import { type State, act, agentOf, approvalOf, go, isAdmin, useStore } from '../../model/store'
+import { type State, act, agentOf, approvalOf, go, isAdmin, noAdmin, useStore } from '../../model/store'
 import { lookTools } from '../../parts/AddDialog'
 import { useConnector } from '../../parts/Connector'
 import { DataSeenDialog } from '../../parts/DataSeen'
@@ -57,7 +57,7 @@ function Detail({ s, k, onSaw }: { s: State; k: string; onSaw: (source: Schemas[
     </CardFrame>
   ) : (
     <ApprovalCard
-      line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} agentOff={!!a?.stopped?.connection_id || a?.status === 'paused'} admin={isAdmin(s)} canAlways={__LATER__ && P.standing_yes}
+      line={line} w={s} p={p} draft={s.edits[p.id]} onDraft={(t) => act.keepEdit(p.id, t)} source={source?.name ?? ''} rows={count(source?.rows ?? 0)} agentOff={!!a?.stopped?.connection_id || a?.status === 'paused'} admin={isAdmin(s)} none={noAdmin(s)} canAlways={__LATER__ && P.standing_yes}
       timeout={{ remind: P.remind_after_hours < P.cancel_after_hours ? hours(P.remind_after_hours) : undefined, backup: s.people.find((x) => x.id === P.backup_approver_id)?.name }}
       onSend={(standing) => act.decide(p.id, { action: 'approve', standing })} onSendEdited={(body) => act.decide(p.id, { action: 'approve', body })} onReject={(reason) => act.decide(p.id, { action: 'reject', reason: reason || undefined })} onSendRest={(without) => act.decide(p.id, { action: 'approve', without })}
       onSaw={saw} onPhone={demo ? () => setPhone(true) : undefined} onRule={() => go(a && (a.stopped?.connection_id || a.status === 'paused') ? 'agent-' + a.id : a?.stopped?.code === 'personal_accounts_off' ? 'connections' : 'policies')}

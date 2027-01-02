@@ -1,7 +1,7 @@
 import { Check, ChevronDown, CircleAlert, MoreHorizontal, Plus } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { type App, appOf, connOf, isApproved } from '../../model/rules'
-import { type State, act, go, useStore } from '../../model/store'
+import { type State, act, go, noAdmin, useStore } from '../../model/store'
 import { AppIcon } from '../../parts/AppIcon'
 import { useConnector } from '../../parts/Connector'
 import { DisconnectDialog } from '../../parts/DisconnectDialog'
@@ -70,7 +70,7 @@ export function Connections() {
 
 export function MyConnections() {
   const s = useStore(), link = useConnector(s), [off, setOff] = useState<Off | null>(null), mine = s.connections.filter((c) => c.owner?.id === s.me.id)
-  if (!s.workspace.policies.personal_accounts) return <Section title="Your accounts"><p className="text-muted">{__LATER__ ? "Your admin hasn't allowed personal accounts. You can still use everything the company has connected." : "Your admin has turned personal accounts off, so agents that use one don't run. They carry on when it's allowed again."}</p></Section>
+  if (!s.workspace.policies.personal_accounts) return <Section title="Your accounts"><p className="text-muted">{__LATER__ ? "Your admin hasn't allowed personal accounts. You can still use everything the company has connected." : "Your admin has turned personal accounts off, so agents that use one don't run. They carry on when it's allowed again."}{noAdmin(s) && ` ${noAdmin(s)}`}</p></Section>
   return <>
     <Section title="Your accounts" aside={<Button size="sm" icon={Plus} onClick={() => link.add('app')}>Connect an account</Button>}>
       {mine.length ? <List>{mine.map((c) => { const app = appOf(s, c.app_id)!, used = usedBy(s, c.id); return <ConnectionRow key={c.id} app={app} tools={connOf(s, c.id)!.tools} used={used} st={c.status === 'on' ? 'on' : 'off'} off={c.status === 'on' ? [{ label: 'Disconnect', run: () => setOff({ title: `Disconnect your ${app.name}?`, action: 'Disconnect', agents: used, run: () => act.disconnect(c.id) }) }] : []}>{c.status !== 'on' && <Button look="main" aria-label={`Reconnect ${app.name}`} onClick={() => act.reconnect(c.id)}>Reconnect</Button>}</ConnectionRow> })}</List>

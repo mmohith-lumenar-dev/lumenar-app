@@ -80,7 +80,7 @@ export function JoinCard({ domain, onJoin, onAlone }: { domain: string; onJoin: 
     <div className="rise grid w-full max-w-88 gap-8">
       <Head title="Who will you work with?" text="You can still join later, until you have made something here." />
       <div className="grid gap-3">
-        {way(`Join ${domain}`, 'You follow the same company rules as everyone who signs in from there. Your chats and your email stay yours.', onJoin)}
+        {way(`Join ${domain}`, 'You join as a member, with the same company rules as everyone who signs in from there. Your chats and your email stay yours.', onJoin)}
         {way('Use it on my own', 'Only you, with your own rules.', async () => onAlone())}
       </div>
       {no && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={no} /></div>}

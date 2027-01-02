@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { type World, canEdit, isMessage, sendLabel, toText, verbs } from '../../model/rules'
-import { UnusualFacts } from '../../parts/Decide'
+import { UnusualFacts, fits } from '../../parts/Decide'
 import { Button, Dialog, Facts, Segmented, Textarea } from '../../ui'
 
 /** The same decision away from the desk. A forwarded email can't approve anything, because the page needs a sign-in. */
-export function PhonePreview({ w, p, agent, blocked, out, open, onClose, onSend, onSendEdited, onReject }: { w: Pick<World, 'teams'>; p: Schemas['Approval']; agent: string; blocked: string | null; out: string | null; open: boolean; onClose: () => void; onSend: () => void; onSendEdited: (b: string) => void; onReject: () => void }) {
+export function PhonePreview({ w, p, agent, blocked, out, open, onClose, onSend, onSendEdited, onReject }: { w: Pick<World, 'teams'> & { people?: Schemas['Person'][] }; p: Schemas['Approval']; agent: string; blocked: string | null; out: string | null; open: boolean; onClose: () => void; onSend: () => void; onSendEdited: (b: string) => void; onReject: () => void }) {
   const [tab, setTab] = useState<'chat' | 'page'>('chat'), [signed, setSigned] = useState(false), [edit, setEdit] = useState(false), [body, setBody] = useState(p.body), message = isMessage(p.recipients), v = verbs(p.recipients)
   const buttons = out ? <p role="status" className="font-medium">{out}</p> : blocked ? <p className="text-stop">This can't be {v.sent}. {blocked}</p> : (
     <div className="grid gap-2">
-      <Button size="lg" onClick={onSend}>{sendLabel(w, p.recipients)}</Button>
+      <Button size="lg" className={fits} onClick={onSend}>{sendLabel(w, p.recipients)}</Button>
       {canEdit(p) && <Button size="lg" onClick={() => { setTab('page'); setEdit(true) }}>Edit first</Button>}
       <Button size="lg" onClick={onReject}>{v.no}</Button>
     </div>

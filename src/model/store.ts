@@ -113,6 +113,13 @@ export const isAlone = (s: Pick<State, 'me'>) => lately(s.me).workspace?.kind ==
 /** Runs the server, and not only a workspace on it. */
 export const isOperator = (s: Pick<State, 'me'>) => operates(s.me)
 export const workspaceOf = (me: S['Me']) => lately(me).workspace
+/** The name of a company that formed by its domain. Only there can people leave, or be removed. Elsewhere the company's own sign-in decides who is in. */
+export const formedOf = (me: S['Me']) => { const w = workspaceOf(me); return w?.kind === 'company' && w.domain ? w.name : null }
+/** A company that nobody looks after yet. Joining never makes an admin, so this can last. Said only when the list of people shows it. */
+export const noAdmin = (s: Pick<State, 'me' | 'people' | 'off'>) => {
+  const name = formedOf(s.me)
+  return name && !s.off.includes('people') && s.people.length && !s.people.some((p) => p.role === 'admin' && p.status === 'active') ? `${name} has no admin yet. Lumenar's team sets up the first one.` : null
+}
 /** The company someone could still join. */
 export const mayJoin = (me: S['Me']) => lately(me).may_join?.domain
 /** Whether this person may open a page under Settings. */
@@ -579,6 +586,22 @@ export const act = {
     try { client.setQueryData(Q.me.queryKey, await ok(api.POST('/workspace/join', { body: { domain } }))) } catch (e) { return notBuilt(e) ? "That isn't possible here yet. Nothing changed." : words(e) }
     await client.resetQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
     return null
+  },
+  /** Out of the company, to a workspace of one's own. Null when it worked. */
+  async leaveCompany(): Promise<No | null> {
+    try { client.setQueryData(Q.me.queryKey, await ok(api.POST('/workspace/leave'))) } catch (e) {
+      // It worked before and only the answer got lost, or it was done in another window.
+      if (!(e instanceof ApiError) || e.code !== 'personal_workspace') return no(e)
+      await client.refetchQueries({ queryKey: Q.me.queryKey })
+    }
+    await client.resetQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+    notice('You work on your own now.')
+    return null
+  },
+  async removeMember(id: string, name: string): Promise<No | null> {
+    const out = await attempt(() => ok(api.DELETE('/people/{id}', byId(id))), 'people', 'teams', 'agents')
+    if (!out) notice(`${name} is removed.`)
+    return out
   },
   async updateMe(body: S['MePatch']): Promise<void> {
     const was = client.getQueryData(Q.me.queryKey)

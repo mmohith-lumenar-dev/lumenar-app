@@ -6,7 +6,7 @@ import { canEdit, isMessage, sendLabel, verbs } from '../../model/rules'
 import { act, approvalOf, draftOf, go, isOff, useStore } from '../../model/store'
 import { Lamp } from '../../parts/AgentMark'
 import { StarShape } from '../../parts/Brand'
-import { UnusualFacts } from '../../parts/Decide'
+import { UnusualFacts, fits } from '../../parts/Decide'
 import { GateLine } from '../../parts/Gate'
 import { Recipients, WordDiff } from '../../parts/Message'
 import { gateOfPlan, outcome } from '../../parts/status'
@@ -38,9 +38,9 @@ export function QuestionCard({ id }: { id: string }) {
   const open = () => { act.select('a:' + id); go('approvals') }
   const foot = !waiting ? (p.send_at ? <div className="-mx-4 -my-3 flex-1"><UndoBar inline label={message ? `email to ${p.recipients.extra.join(', ') || 'your team'}` : p.question.replace(/\?$/, '')} words={v} until={Date.parse(p.send_at)} onUndo={() => act.undo(id)} onSend={() => act.sendNow(id)} /></div> : <p role="status">{outcome(p)}</p>)
     : p.items || blocked ? <><p className="min-w-0 flex-1 basis-48 text-muted">{blocked ? p.check.reason : 'This one has several messages.'}</p><Button size="lg" onClick={open}>Look at it</Button></>
-    : edit !== undefined ? <><Button size="lg" look="quiet" onClick={() => act.keepEdit(id, null)}>Cancel</Button><Button size="lg" disabled={!changed} onClick={async () => { if (await act.decide(id, { action: 'approve', body: edit })) act.keepEdit(id, null) }}>{sendLabel(s, p.recipients).replace('Send', 'Send my version')}</Button></>
+    : edit !== undefined ? <><Button size="lg" look="quiet" onClick={() => act.keepEdit(id, null)}>Cancel</Button><Button size="lg" className={fits} disabled={!changed} onClick={async () => { if (await act.decide(id, { action: 'approve', body: edit })) act.keepEdit(id, null) }}>{sendLabel(s, p.recipients).replace('Send', 'Send my version')}</Button></>
     : <>
-      <Button size="lg" onClick={() => act.decide(id, { action: 'approve' })}>{sendLabel(s, p.recipients)}</Button>
+      <Button size="lg" className={fits} onClick={() => act.decide(id, { action: 'approve' })}>{sendLabel(s, p.recipients)}</Button>
       {canEdit(p) && <Button size="lg" onClick={() => act.keepEdit(id, p.body)}>Edit first</Button>}
       <Button size="lg" onClick={() => act.decide(id, { action: 'reject' })}>{v.no}</Button>
     </>

@@ -6,7 +6,7 @@ import { moment, runWords } from '../../model/format'
 import { outcomeLine, planChanges } from '../../model/plan'
 import { appOf, connOf, isAdmin, needs, sourceOf, toText } from '../../model/rules'
 import { ZONE, runDates } from '../../model/schedule'
-import { act, agentOf, canAdvance, go, useStore } from '../../model/store'
+import { act, agentOf, canAdvance, go, noAdmin, useStore } from '../../model/store'
 import { cardFor, useConnector } from '../../parts/Connector'
 import { MessagePreview } from '../../parts/Message'
 import { Page } from '../../parts/Page'
@@ -39,7 +39,7 @@ export function Agent({ id }: { id: string }) {
     <div role="region" aria-label="Steps of this agent" tabIndex={0} className="min-h-0 flex-1 fades overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <div className="grid max-w-xl gap-8">
         {justOn && <div role="status" className="rise"><p className="text-hero font-semibold tracking-[-0.022em]">Turned on</p><p className="mt-1 text-muted">{first}{asks && ' It will ask you before it sends anything.'}</p></div>}
-        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : ruled ? 'It starts again by itself when an admin allows them.' : overLimit ? 'It starts again by itself once you raise the limit.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
+        {a.stopped && <div className="grid gap-2"><Notice tone="stop" icon={CircleAlert} title={a.stopped.message}>Nothing was sent. {a.stopped.connection_id ? 'It starts again by itself once the account is back.' : ruled ? noAdmin(s) ?? 'It starts again by itself when an admin allows them.' : overLimit ? 'It starts again by itself once you raise the limit.' : 'The schedule is still on.'}</Notice><Fold title="Details for your admin"><p className="text-sm text-muted">{attemptsWords(a.stopped.attempts)}</p><code className="font-mono text-sm break-words">{a.stopped.detail}</code></Fold></div>}
         <h2 className={justOn ? 'text-read' : 'text-title'}>{outcomeLine(s, p, asks) || p.name}</h2>
         <PlanList w={s} plan={p} gate={gateOf(s, a)} play={justOn} gateAside={a.waiting_approval_id && <Button size="sm" onClick={() => { act.select('a:' + a.waiting_approval_id); go('approvals') }}>Open the question</Button>} />
         {status !== 'paused' && (a.next_run_at || p.sends) && <p className="border-t border-line pt-4 text-sm text-muted">{a.next_run_at && `Next runs: ${runDates(p.schedule, 3, 1).join(', ')}, at ${p.schedule.time}${p.schedule.timezone !== ZONE ? ` in ${p.schedule.timezone.replaceAll('_', ' ')}` : ''}. `}{p.sends && `${[a.owner, ...a.shares.filter((x) => x.role === 'approver').map((x) => x.person)].map((x) => x.name).join(' or ')} can say yes.`}</p>}

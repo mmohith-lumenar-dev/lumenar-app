@@ -1,10 +1,10 @@
 import { Lock } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { isSettings, pageOf } from '../../model/settings'
-import { isAdmin, isAlone, isOff, mayOpen, useStore } from '../../model/store'
+import { go, isAdmin, isAlone, isOff, mayOpen, noAdmin, useStore } from '../../model/store'
 import { Page, PageHead } from '../../parts/Page'
 import { NotBuilt } from '../../shell/Boot'
-import { Empty } from '../../ui'
+import { Button, Empty } from '../../ui'
 import { Audit } from './Activity'
 import { Policies, Rules } from './Safety'
 import { Connections, MyConnections } from './Connections'
@@ -38,11 +38,12 @@ const PAGES: Record<string, [body: ComponentType, hint: string]> = {
   keys: [Keys, 'For your own software that calls the models. Agents in Lumenar never need one.'],
 }
 export function Settings({ page }: { page: string }) {
-  const s = useStore(), info = pageOf(page)!, [Body, hint] = PAGES[page]
+  const s = useStore(), info = pageOf(page)!, [Body, hint] = PAGES[page], none = noAdmin(s)
   return (
     <Page wide={!isSettings(page)}>
-      <PageHead title={info.label} hint={hint} />
+      <PageHead title={info.label} hint={none && page === 'my-connections' ? 'Accounts only you use.' : hint} />
       {info.company && isAlone(s) ? <Empty icon={Lock} title="You work on your own">This page is for companies, where several people use Lumenar.</Empty>
+        : info.admin && !isAdmin(s) && none ? <Empty icon={Lock} title="This page needs an admin" action={<Button onClick={() => go('my-rules')}>Open My rules</Button>}>{none} Until then the usual safety rules apply, and you can set your own.</Empty>
         : info.admin && !isAdmin(s) ? <Empty icon={Lock} title="Only admins can see this">Ask an admin if you need something changed here.</Empty>
         : !mayOpen(s, info) ? <Empty icon={Lock} title="Only whoever runs this server can see this">It is about the models that everyone here shares.</Empty> : isOff(s, page) ? <NotBuilt /> : <Body />}
     </Page>

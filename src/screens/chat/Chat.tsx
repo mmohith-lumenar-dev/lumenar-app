@@ -6,7 +6,7 @@ import { Q } from '../../api/queries'
 import { type Message, askedBefore, isWorking } from '../../model/chat'
 import { markdown, plain } from '../../model/markdown'
 import { link } from '../../model/nav'
-import { act, go, isAdmin, useStore } from '../../model/store'
+import { act, go, isAdmin, noAdmin, useStore } from '../../model/store'
 import { Lamp } from '../../parts/AgentMark'
 import { Star3D } from '../../parts/Brand'
 import { useConnector } from '../../parts/Connector'
@@ -118,7 +118,7 @@ export function Chat({ id }: { id: string | null }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <Thread key={thread.current.n} sent={out?.client_id} label="Chat" room={s.talk.asked === key}>
         {turns.map((t, i) => <div key={i} className="grid grid-cols-[minmax(0,1fr)] content-start gap-6">{t.map((m) => m.role === 'person' ? <Said key={m.id} text={m.text} /> : <Reply key={m.id} m={m} last={m === last && !out} onAgain={m === last ? () => { const was = askedBefore({ messages }, m.id); if (was) tell(was) } : undefined} />)}</div>)}
-        {out && <div key={turns.length} className="grid grid-cols-[minmax(0,1fr)] content-start gap-6"><Said text={out.text} waiting={!out.no} no={paused && !isAdmin(s) ? `${out.no!.text} Ask an admin to resume it.` : out.no?.text} fix={out.no?.code === 'consent_required' ? 'Read and allow' : paused && isAdmin(s) ? 'Resume and send' : undefined} onAgain={async () => { if (paused && isAdmin(s)) await act.resumeAll(); void act.tellAgain(key) }} onBack={() => { act.takeBack(key); setBack(back + 1) }} /></div>}
+        {out && <div key={turns.length} className="grid grid-cols-[minmax(0,1fr)] content-start gap-6"><Said text={out.text} waiting={!out.no} no={paused && !isAdmin(s) ? `${out.no!.text} ${noAdmin(s) ?? 'Ask an admin to resume it.'}` : out.no?.text} fix={out.no?.code === 'consent_required' ? 'Read and allow' : paused && isAdmin(s) ? 'Resume and send' : undefined} onAgain={async () => { if (paused && isAdmin(s)) await act.resumeAll(); void act.tellAgain(key) }} onBack={() => { act.takeBack(key); setBack(back + 1) }} /></div>}
       </Thread>
       <Spoken m={end} />
       <Column className="pb-[max(8px,env(safe-area-inset-bottom))]">{ask}</Column>

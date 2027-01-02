@@ -10,7 +10,7 @@ import { open, useRoute } from './model/nav'
 import { appOf } from './model/rules'
 import { ZONE } from './model/schedule'
 import { isConsole, isSettings, pageOf } from './model/settings'
-import { type State, Store, act, agentOf, draftOf, go, hasChats, hasTour, isAdmin, isAlone, isOff, mayJoin, useBoot, useStore, useUi } from './model/store'
+import { type State, Store, act, agentOf, draftOf, go, hasChats, hasTour, isAdmin, isAlone, isOff, mayJoin, noAdmin, useBoot, useStore, useUi } from './model/store'
 import { AgentMark } from './parts/AgentMark'
 import { Consent } from './parts/Consent'
 import { Page, PageHead } from './parts/Page'
@@ -153,7 +153,7 @@ function Shell({ r, partly, retry, isNew }: { r: string; partly: string[]; retry
           <aside inert={!s.side} data-open={s.side || undefined} className="side shrink-0 overflow-hidden max-md:hidden"><div>{side}</div></aside>
           <main className={`flex min-w-0 flex-1 flex-col overflow-hidden border-line bg-canvas transition-[border-color] duration-320 ease-glide md:border-l ${s.side ? '' : 'md:border-l-transparent'}`}>
             <TopBar back={backOf(r)} chat={chats && r.startsWith('chat-') ? <OpenChat id={r.slice(5)} /> : undefined} side={s.side} home={r === 'home'} label={chats ? 'New chat' : 'New agent'} onSide={act.toggleSide} onDrawer={() => setDrawer(true)} onNew={act.newChat} />
-            {paused && <div className="p-3 pb-0"><Notice tone="wait" icon={PauseCircle} title="All agents are paused" action={admin && <Button size="sm" onClick={act.resumeAll}>Resume all</Button>}>{paused.by.name}, {moment(paused.at)}: "{paused.reason}"</Notice></div>}
+            {paused && <div className="p-3 pb-0"><Notice tone="wait" icon={PauseCircle} title="All agents are paused" action={admin && <Button size="sm" onClick={act.resumeAll}>Resume all</Button>}>{paused.by.name}, {moment(paused.at)}: "{paused.reason}"{!admin && noAdmin(s) && ` ${noAdmin(s)}`}</Notice></div>}
             {asleep && <div className="p-3 pb-0"><Notice icon={Hourglass} title="No model is answering right now">A machine may still be starting, which takes a few minutes. Your agents and drafts are safe.</Notice></div>}
             {partly.length > 0 && <div className="p-3 pb-0"><Notice tone="stop" icon={CircleAlert} title="Some of this didn't load" action={<Button size="sm" onClick={retry}>Try again</Button>}>Missing: {partly.map((p) => (p === 'decided' ? 'earlier answers' : p)).join(', ')}.</Notice></div>}
             {/* Every page settles in. Chats share one key, so a new one grows out of Home without a flash. */}

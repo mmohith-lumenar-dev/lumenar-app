@@ -10,6 +10,8 @@ export const UnusualFacts = ({ facts }: { facts: string[] }) =>
     </div>
   ) : null
 
+/** A whole address on a button may need two lines. It is never cut short, because who gets it is the point. */
+export const fits = 'h-auto! min-h-10 max-w-full shrink! py-2 whitespace-normal! wrap-anywhere'
 /** Fixed at the bottom of a pane: where things stand on the left, what you can do on the right. */
 export const DecisionBar = ({ status, children, above, className = '' }: { status?: ReactNode; children: ReactNode; above?: ReactNode; className?: string }) => (
   <div data-tour="decision" className={`shrink-0 border-t border-line bg-canvas px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))] in-[.card-frame]:overflow-hidden in-[.card-frame]:[scrollbar-gutter:stable] md:px-8 ${className}`}>

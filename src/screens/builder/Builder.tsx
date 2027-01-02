@@ -7,7 +7,7 @@ import { count } from '../../model/format'
 import { heldText, outcomeLine } from '../../model/plan'
 import { type Need, appOf, connOf, isAdmin, missing, needs, sourceOf, teamOf } from '../../model/rules'
 import { ZONE, runDates } from '../../model/schedule'
-import { type Question, type State, act, agentOf, benchOf, canAdvance, draftOf, go, useWorld } from '../../model/store'
+import { type Question, type State, act, agentOf, benchOf, canAdvance, draftOf, go, noAdmin, useWorld } from '../../model/store'
 import { cardFor, useConnector } from '../../parts/Connector'
 import { DataSeen } from '../../parts/DataSeen'
 import { DecisionBar } from '../../parts/Decide'
@@ -73,7 +73,7 @@ export function Builder({ id }: { id: string }) {
   const connect = (
     <div role="region" aria-label="Connect" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-4 py-8 -outline-offset-2 md:px-8">
       <ConnectStep
-        request={d.request ?? ''} onAdd={__LATER__ ? () => link.add() : undefined} admin={isAdmin(s)} said={s.connected} needs={want.flatMap((n) => card(n.app, n))} extras={extras.flatMap((u) => card(u.app_id))}
+        request={d.request ?? ''} onAdd={__LATER__ ? () => link.add() : undefined} admin={isAdmin(s)} none={noAdmin(s)} said={s.connected} needs={want.flatMap((n) => card(n.app, n))} extras={extras.flatMap((u) => card(u.app_id))}
         where={source ? undefined : { value: b.app ?? null, options: s.apps.filter((a) => s.sources.some((x) => x.app_id === a.id)), onPick: (a) => void act.pickApp(id, a) }}
       />
     </div>
@@ -96,7 +96,7 @@ export function Builder({ id }: { id: string }) {
                 sourceNote={lost.length > 0 && <Notice tone="wait" icon={Plug} title={`${lost.join(' and ')} ${isNot} connected yet`} action={<Button size="sm" onClick={() => act.stage(id, 'connect')}>Go to Connect</Button>}>You can keep building. The test waits for it.</Notice>}
               />
               {p.schedule.days.length > 0 && <p className="text-muted">Next runs: {runDates(p.schedule, 3, 1).join(', ')}, at {p.schedule.time}{p.schedule.timezone !== ZONE && ` in ${p.schedule.timezone.replaceAll('_', ' ')}`}.</p>}
-              {blocked && <Notice tone="stop" icon={ShieldAlert} title="This can't be sent" action={isAdmin(s) && <Button size="sm" onClick={() => go('policies')}>See the rule</Button>}>{blocked} {!isAdmin(s) && 'Your admin can change the rule.'}</Notice>}
+              {blocked && <Notice tone="stop" icon={ShieldAlert} title="This can't be sent" action={isAdmin(s) && <Button size="sm" onClick={() => go('policies')}>See the rule</Button>}>{blocked} {!isAdmin(s) && (noAdmin(s) ?? 'Your admin can change the rule.')}</Notice>}
             </>}
         </div>
       </div>
