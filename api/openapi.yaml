@@ -25,6 +25,7 @@ servers: [{ url: /api/app }]
 security: [{ session: [] }]
 tags:
   - { name: account, description: Signing in and the person who is signed in }
+  - { name: chats, description: Talking with Lumenar }
   - { name: workspace, description: Company rules and people }
   - { name: agents, description: Agents that are turned on }
   - { name: drafts, description: 'Building, changing and fixing an agent' }
@@ -202,6 +203,67 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: ['on'], properties: { 'on': { type: boolean } } } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
+  # ---------- chats ----------
+  /chats:
+    get:
+      tags: [chats]
+      operationId: listChats
+      summary: This person's own chats, the newest first
+      description: Until this route exists it answers 404, and the app opens on the page that describes a job instead.
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ChatInfo' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    post:
+      tags: [chats]
+      operationId: createChat
+      summary: An empty chat. The server gives it a title once it knows what it is about
+      responses: { '201': { description: Made, content: { application/json: { schema: { $ref: '#/components/schemas/ChatInfo' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /chats/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [chats]
+      operationId: getChat
+      summary: One chat with all its messages, the oldest first
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Chat' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    patch:
+      tags: [chats]
+      operationId: renameChat
+      summary: Change the title
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string, minLength: 1, maxLength: 200 } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ChatInfo' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [chats]
+      operationId: deleteChat
+      summary: Delete the chat. What was made in it, such as an email that was sent or an agent, stays
+      responses: { '204': { description: Gone }, '4XX': { $ref: '#/components/responses/Error' } }
+  /chats/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [chats]
+      operationId: sendMessage
+      summary: Say something. The answer starts at once and is filled in while it is made
+      description: |
+        `client_id` is made by the app, one per message. The same one again is the same message, so trying again after a lost
+        answer never asks twice. The work goes on when the page is closed. 409 `busy` while the last answer is still being made,
+        409 `consent_required` or `paused`, 429 `budget` when the limit of the day is reached.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text, client_id], properties: { text: { type: string, minLength: 1, maxLength: 20000 }, client_id: { type: string, format: uuid } } } } } }
+      responses: { '202': { description: Started, content: { application/json: { schema: { type: object, required: [message, reply], properties: { message: { $ref: '#/components/schemas/Message' }, reply: { $ref: '#/components/schemas/Message' } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /chats/{id}/stop:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [chats]
+      operationId: stopChat
+      summary: Stop the answer that is being made. What is already there stays. Nothing happens when there is none
+      responses: { '204': { description: Stopped }, '4XX': { $ref: '#/components/responses/Error' } }
+  /chats/{id}/events:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [chats]
+      operationId: streamChat
+      summary: Server-sent events. Each one is `event message` with one whole Message as its data
+      description: |
+        Always the whole message and never a piece of one, so a dropped connection costs nothing. After connecting, the app also asks
+        for the chat once, to see what it missed. It lets go of the stream when no message is `working`.
+      responses: { '200': { description: OK, content: { text/event-stream: { schema: { $ref: '#/components/schemas/Message' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+
   # ---------- workspace ----------
   /workspace:
     get:
@@ -215,6 +277,16 @@ paths:
       summary: Change company rules. Admins only
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WorkspacePatch' } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Workspace' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /workspace/join:
+    post:
+      tags: [workspace]
+      operationId: joinWorkspace
+      summary: Work with everyone who signs in from the same company address, instead of alone
+      description: |
+        Only the domain in `may_join` of `/me`. The answer is the new `/me`. 409 `not_empty` once this person has made something,
+        because moving would leave it behind.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [domain], properties: { domain: { type: string } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /workspace/pause:
     put:
       tags: [workspace]
@@ -991,7 +1063,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, account_signed_out, too_late, not_supported, invalid] }
+            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, not_empty, account_signed_out, too_late, not_supported, invalid] }
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }
@@ -1053,9 +1125,53 @@ components:
             onboarded: { type: boolean }
             notifications: { $ref: '#/components/schemas/Notifications' }
             company: { type: object, required: [name, domain], properties: { name: { type: string }, domain: { type: string } } }
+            workspace:
+              type: object
+              description: Where this person works. Left out by a server that has only one
+              required: [id, name, kind, domain]
+              properties:
+                id: { type: string }
+                name: { type: string }
+                kind: { type: string, enum: [personal, company], description: 'personal: nobody else is in it' }
+                domain: { type: [string, 'null'], description: The email domain of a company }
+            may_join:
+              description: The company this person could still join, by the domain of their confirmed address. Null or left out when there is none
+              oneOf: [{ type: 'null' }, { type: object, required: [domain], properties: { domain: { type: string } } }]
     MePatch:
       type: object
       properties: { name: { type: string, minLength: 1, maxLength: 120 }, job: { type: [string, 'null'] }, onboarded: { type: boolean }, notifications: { $ref: '#/components/schemas/Notifications' }, timezone: { type: string, description: 'The zone this person lives by. 422 on `fields.timezone` for an unknown one, and then nothing of the call is saved', examples: [Asia/Kolkata] } }
+
+    ChatInfo:
+      type: object
+      required: [id, title, updated_at]
+      properties:
+        id: { type: string }
+        title: { type: string, description: Empty until the server has one }
+        updated_at: { type: string, format: date-time }
+    Chat:
+      allOf:
+        - { $ref: '#/components/schemas/ChatInfo' }
+        - { type: object, required: [messages], properties: { messages: { type: array, items: { $ref: '#/components/schemas/Message' } } } }
+    Message:
+      type: object
+      required: [id, role, text, status, steps, approval_ids, draft_id, error, created_at]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [person, lumenar] }
+        text: { type: string, description: 'From Lumenar this is Markdown. The app shows no HTML and no images from it, and says where each link goes' }
+        status: { type: string, enum: [working, done, stopped, failed], description: A message from a person is always done }
+        steps: { type: array, items: { $ref: '#/components/schemas/Step' }, description: 'What was done for the answer, in order' }
+        approval_ids: { type: array, items: { type: string }, description: Questions asked in this answer. They are in `GET /approvals` before they are here }
+        draft_id: { type: [string, 'null'], description: An agent that was drafted in this answer. It is in `GET /drafts` before it is here. Nothing runs until the person turns it on }
+        error: { type: [string, 'null'], description: 'With failed, one plain sentence that can be shown as it is' }
+        created_at: { type: string, format: date-time }
+    Step:
+      type: object
+      required: [id, label, status]
+      properties:
+        id: { type: string }
+        label: { type: string, description: 'In plain words, such as "Searched your email". Never a tool name' }
+        status: { type: string, enum: [running, done, failed] }
 
     Consent:
       type: object

@@ -302,6 +302,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This person's own chats, the newest first
+         * @description Until this route exists it answers 404, and the app opens on the page that describes a job instead.
+         */
+        get: operations["listChats"];
+        put?: never;
+        /** An empty chat. The server gives it a title once it knows what it is about */
+        post: operations["createChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One chat with all its messages, the oldest first */
+        get: operations["getChat"];
+        put?: never;
+        post?: never;
+        /** Delete the chat. What was made in it, such as an email that was sent or an agent, stays */
+        delete: operations["deleteChat"];
+        options?: never;
+        head?: never;
+        /** Change the title */
+        patch: operations["renameChat"];
+        trace?: never;
+    };
+    "/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say something. The answer starts at once and is filled in while it is made
+         * @description `client_id` is made by the app, one per message. The same one again is the same message, so trying again after a lost
+         *     answer never asks twice. The work goes on when the page is closed. 409 `busy` while the last answer is still being made,
+         *     409 `consent_required` or `paused`, 429 `budget` when the limit of the day is reached.
+         */
+        post: operations["sendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop the answer that is being made. What is already there stays. Nothing happens when there is none */
+        post: operations["stopChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Server-sent events. Each one is `event message` with one whole Message as its data
+         * @description Always the whole message and never a piece of one, so a dropped connection costs nothing. After connecting, the app also asks
+         *     for the chat once, to see what it missed. It lets go of the stream when no message is `working`.
+         */
+        get: operations["streamChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -318,6 +426,27 @@ export interface paths {
         head?: never;
         /** Change company rules. Admins only */
         patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/workspace/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Work with everyone who signs in from the same company address, instead of alone
+         * @description Only the domain in `may_join` of `/me`. The answer is the new `/me`. 409 `not_empty` once this person has made something,
+         *     because moving would leave it behind.
+         */
+        post: operations["joinWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/workspace/pause": {
@@ -1571,6 +1700,7 @@ export interface components {
                  * @example budget_reached
                  * @example engine_unavailable
                  * @example writing_style_off
+                 * @example not_empty
                  * @example account_signed_out
                  * @example too_late
                  * @example not_supported
@@ -1650,6 +1780,22 @@ export interface components {
                 name: string;
                 domain: string;
             };
+            /** @description Where this person works. Left out by a server that has only one */
+            workspace?: {
+                id: string;
+                name: string;
+                /**
+                 * @description personal: nobody else is in it
+                 * @enum {string}
+                 */
+                kind: "personal" | "company";
+                /** @description The email domain of a company */
+                domain: string | null;
+            };
+            /** @description The company this person could still join, by the domain of their confirmed address. Null or left out when there is none */
+            may_join?: null | {
+                domain: string;
+            };
         };
         MePatch: {
             name?: string;
@@ -1661,6 +1807,45 @@ export interface components {
              * @example Asia/Kolkata
              */
             timezone?: string;
+        };
+        ChatInfo: {
+            id: string;
+            /** @description Empty until the server has one */
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Chat: components["schemas"]["ChatInfo"] & {
+            messages: components["schemas"]["Message"][];
+        };
+        Message: {
+            id: string;
+            /** @enum {string} */
+            role: "person" | "lumenar";
+            /** @description From Lumenar this is Markdown. The app shows no HTML and no images from it, and says where each link goes */
+            text: string;
+            /**
+             * @description A message from a person is always done
+             * @enum {string}
+             */
+            status: "working" | "done" | "stopped" | "failed";
+            /** @description What was done for the answer, in order */
+            steps: components["schemas"]["Step"][];
+            /** @description Questions asked in this answer. They are in `GET /approvals` before they are here */
+            approval_ids: string[];
+            /** @description An agent that was drafted in this answer. It is in `GET /drafts` before it is here. Nothing runs until the person turns it on */
+            draft_id: string | null;
+            /** @description With failed, one plain sentence that can be shown as it is */
+            error: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Step: {
+            id: string;
+            /** @description In plain words, such as "Searched your email". Never a tool name */
+            label: string;
+            /** @enum {string} */
+            status: "running" | "done" | "failed";
         };
         Consent: {
             /** @description Nothing was agreed to yet, or the notice changed in a way that needs a new yes */
@@ -3162,6 +3347,201 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
+    listChats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChatInfo"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    createChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInfo"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    deleteChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    renameChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInfo"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    sendMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** Format: uuid */
+                    client_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: components["schemas"]["Message"];
+                        reply: components["schemas"]["Message"];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    stopChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    streamChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["Message"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
     getWorkspace: {
         parameters: {
             query?: never;
@@ -3203,6 +3583,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    joinWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    domain: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             "4XX": components["responses"]["Error"];
