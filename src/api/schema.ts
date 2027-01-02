@@ -443,6 +443,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave a company that formed by its domain (`workspace.kind` is `company` and `workspace.domain` is set) for a workspace of one's own, with everything one made. The company's rules and pause stop applying. There is no way back once something was made, so ask first. 409 `last_admin` when others would be left without an admin, `personal_workspace` when there is nothing to leave, `not_supported` in the workspace of the company that runs the server */
+        post: operations["leaveWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace/pause": {
         parameters: {
             query?: never;
@@ -491,7 +508,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Take an invite back. 409 for someone who is already here. Admins only */
+        /** Take an invite back, or remove a person from a company that formed by its domain. They keep their account and everything they made, in a workspace of their own, and need an invite to come back. 409 `yourself` for oneself, `not_supported` for a person in the workspace of the company that runs the server. Admins only */
         delete: operations["removeInvite"];
         options?: never;
         head?: never;
@@ -1700,6 +1717,7 @@ export interface components {
                  * @example invalid
                  * @example not_empty
                  * @example personal_workspace
+                 * @example yourself
                  */
                 code: string;
                 /** @description One plain sentence that can be shown as it is. No keys and no held-back values */
@@ -3613,6 +3631,27 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
+    leaveWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
     pauseAll: {
         parameters: {
             query?: never;
@@ -3724,7 +3763,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Taken back */
+            /** @description Taken back or removed */
             204: {
                 headers: {
                     [name: string]: unknown;

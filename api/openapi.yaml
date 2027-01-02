@@ -284,6 +284,12 @@ paths:
       summary: Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. Always as a member, also the first one there, so a company can be without an admin. 409 `not_empty` when something was already made, 403 for any other domain
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [domain], properties: { domain: { type: string, maxLength: 253, examples: [acme.com] } } } } } }
       responses: { '200': { description: The person as they are now, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+  /workspace/leave:
+    post:
+      tags: [workspace]
+      operationId: leaveWorkspace
+      summary: Leave a company that formed by its domain (`workspace.kind` is `company` and `workspace.domain` is set) for a workspace of one's own, with everything one made. The company's rules and pause stop applying. There is no way back once something was made, so ask first. 409 `last_admin` when others would be left without an admin, `personal_workspace` when there is nothing to leave, `not_supported` in the workspace of the company that runs the server
+      responses: { '200': { description: The person as they are now, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /workspace/pause:
     put:
       tags: [workspace]
@@ -319,8 +325,8 @@ paths:
     delete:
       tags: [workspace]
       operationId: removeInvite
-      summary: Take an invite back. 409 for someone who is already here. Admins only
-      responses: { '204': { description: Taken back }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: Take an invite back, or remove a person from a company that formed by its domain. They keep their account and everything they made, in a workspace of their own, and need an invite to come back. 409 `yourself` for oneself, `not_supported` for a person in the workspace of the company that runs the server. Admins only
+      responses: { '204': { description: Taken back or removed }, '4XX': { $ref: '#/components/responses/Error' } }
   /teams:
     get:
       tags: [workspace]
@@ -1060,7 +1066,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, account_signed_out, too_late, not_supported, invalid, not_empty, personal_workspace] }
+            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, account_signed_out, too_late, not_supported, invalid, not_empty, personal_workspace, yourself] }
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }

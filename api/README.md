@@ -64,6 +64,11 @@ asked whether to join that domain or work alone, before the privacy notice, beca
 `role` is the role in the person's own workspace. With `kind: personal` the app hides people, invites and company accounts. Pages about the
 models are only for an `operator`. The app asks everyone's server whether the models answer, to explain a wait, and takes a 403 there calmly. The server still has to refuse all of it.
 
+**Leaving and removing** are offered only when `workspace.kind` is `company` and `workspace.domain` is set. `POST /workspace/leave` answers the new
+`/me`, and the app asks for everything again. `personal_workspace` there counts as done, because the answer to an earlier try may have got lost. The
+app has its own words for `last_admin`, `not_supported` and `yourself`. In such a company with nobody in `GET /people` as an active admin, pages that
+need one say that Lumenar's team sets up the first. Members need that list too, without the invites.
+
 ## A person's own assistant
 
 The brief, meetings, follow-ups, documents, writing style, personal rules and important people. Each is a page of its own, so any
