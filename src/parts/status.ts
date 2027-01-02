@@ -1,7 +1,7 @@
 import type { Schemas } from '../api/client'
 import { date, moment, since } from '../model/format'
 import { type Plan, appOf, isAdmin, needs, verbs } from '../model/rules'
-import type { State } from '../model/store'
+import { type State, notSentWords } from '../model/store'
 
 type Agent = Schemas['Agent']
 type Approval = Schemas['Approval']
@@ -31,6 +31,17 @@ export function inboxItems(s: State): InboxItem[] {
 }
 /** True when a yes is needed before anything leaves. */
 export const asksFirst = (a: Pick<Agent, 'check' | 'plan'>) => a.plan.sends && a.check.result === 'ask'
+
+/** What became of a question, in one sentence. */
+export function outcome(p: Approval): string {
+  const by = `${p.decided_by?.name ?? 'Someone'}${p.decided_at ? `, ${moment(p.decided_at)}` : ''}`, sent = p.items?.filter((i) => i.status === 'sent').length, v = verbs(p.recipients)
+  if (p.send_at) return `${v.soon} in a moment. You can still undo it.`
+  if (p.status === 'sending') return `${v.soon} now. This page says when it's ${v.sent}.`
+  if (p.status === 'expired') return `Nobody answered in time. Nothing was ${v.sent}.`
+  if (p.status === 'not_sent') return notSentWords(p)
+  if (p.items) return `${sent} sent, ${p.items.length - sent!} not sent. ${by}.`
+  return p.status === 'rejected' ? `${v.not}. ${by}.${p.reason ? ` Reason: ${p.reason}` : ''}` : `${p.edited ? 'Edited and sent' : v.did} by ${by}.`
+}
 
 /* ---------- the gate ---------- */
 /** Where the agent is on its way out. `none` means the result never leaves Lumenar, so there is no gate to draw. */

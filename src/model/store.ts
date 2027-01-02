@@ -5,12 +5,14 @@ import { ApiError, BASE, PREFIX, type Schemas, api, notBuilt, ok, onSignedOut, r
 import { demo } from '../api/demo'
 import type { Engines } from '../api/inferstack'
 import { Q, type Topic, client, drop, put, refresh } from '../api/queries'
-import { runEvents } from '../api/stream'
+import { chatEvents, runEvents } from '../api/stream'
 import { type Building, type No, type Started, limitsOf } from './assistant'
+import { type Chat, type Message, isWorking, putMessages, titleOf } from './chat'
 import { moving, runWords } from './format'
 import { GUIDE, type Place, TOUR } from './guide'
 import { go, open, pathOf, route, search } from './nav'
 import { PRACTICE, practiceDraft, practiceWorld } from './practice'
+import { type SettingsPage } from './settings'
 import { type Use, accountsFor, appOf, connOf, isAdmin, isMessage, mayConnect, mayManage, needs, toText, verbs } from './rules'
 import { ZONE } from './schedule'
 
@@ -21,7 +23,7 @@ export type Provider = 'microsoft' | 'google' | 'mock'
 export type Question = 'schedule' | 'source_id' | 'recipients' | 'write'
 type Bench = { stage: 'connect' | 'plan' | 'test'; open: Question | null; advanced: boolean; app?: string; /** Why the server said no to the last thing asked of it. Gone with the next change. */ problem?: string | null }
 export type Ui = {
-  theme: Theme; side: boolean; tabs: string[]; agentTab: Record<string, string>
+  theme: Theme; side: boolean; agentTab: Record<string, string>
   sel: string | null; decided: boolean; justOn: string | null; bench: Record<string, Bench>
   tour: { at: number | null; tip: string | null; done: string[] }; practice: { kind: NonNullable<Place['practice']>; draft: S['Draft'] } | null
   /** What came back from a sign-in with another service, when it didn't work. */
@@ -30,7 +32,12 @@ export type Ui = {
   live: Record<string, { agent: string; status: S['RunStatus']; text: string }>
   /** A message someone is rewriting before they send it, by approval. Kept while the page is open, so looking at another row loses nothing. */
   edits: Record<string, string>
-  /** The job someone is describing on Home. Reading it can take a minute, so it is kept here while they look at other pages, and when it fails. */
+  /** Chats, as far as the server doesn't know about it yet. Kept here only while the page is open. */
+  talk: {
+    /** What was said and isn't with the server yet, by chat. A chat that doesn't exist yet is `new`. */ sending: Record<string, { text: string; client_id: string; /** Why it didn't go. */ no: No | null }>
+    /** The chat someone last said something in. */ asked: string | null; /** The live connection is away. It is being tried again. */ lost: boolean
+  }
+  /** The job someone is describing on the New agent page. Reading it can take a minute, so it is kept here while they look at other pages, and when it fails. */
   job: { text: string; busy: boolean; problem: { text: string; /** What the button beside it says. None when asking again changes nothing. */ again: string | null } | null }
   /** What the assistant was asked to do from this browser, newest first, until the person clears it away. */
   tasks: Started[]
@@ -48,7 +55,7 @@ export type Ui = {
   gone: string | null
 }
 export type Data = {
-  me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
+  me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; chats: S['ChatInfo'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
   templates: S['Template'][]; sources: S['Source'][]; apps: S['App'][]; connections: S['Connection'][]; requests: S['AdminRequest'][]; engines: Engines
   /** Parts the server doesn't have yet. Their lists are empty here, which is not the same as having nothing in them. */
   off: Name[]
@@ -56,8 +63,8 @@ export type Data = {
 export type State = Data & Ui
 
 /* ---------- how this page looks: kept on this device ---------- */
-const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'tabs', 'agentTab', 'tour', 'welcomed', 'tasks'] as const
-const blank: Ui = { theme: 'System', side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, tasks: [], building: null, preparing: [], learning: false, say: { text: '', busy: false, no: null, found: null }, consent: false, welcomed: false, gone: null }
+const KEY = 'lumenar-ui-1', LASTS = ['theme', 'side', 'agentTab', 'tour', 'welcomed', 'tasks'] as const
+const blank: Ui = { theme: 'System', side: true, agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, talk: { sending: {}, asked: null, lost: false }, job: { text: '', busy: false, problem: null }, tasks: [], building: null, preparing: [], learning: false, say: { text: '', busy: false, no: null, found: null }, consent: false, welcomed: false, gone: null }
 let ui: Ui = (() => { try { const t = localStorage.getItem(KEY); return t ? { ...blank, ...JSON.parse(t) } : blank } catch { return blank } })()
 const subs = new Set<() => void>()
 function setUi(fn: (u: Ui) => void) {
@@ -70,7 +77,7 @@ function setUi(fn: (u: Ui) => void) {
 export const useUi = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => ui)
 
 /* ---------- everything the shell needs, loaded once and kept fresh ---------- */
-const ALL = ['workspace', 'agents', 'drafts', 'approvals', 'decided', 'people', 'teams', 'templates', 'sources', 'apps', 'connections', 'requests', 'engines'] as const
+const ALL = ['workspace', 'agents', 'chats', 'drafts', 'approvals', 'decided', 'people', 'teams', 'templates', 'sources', 'apps', 'connections', 'requests', 'engines'] as const
 type Name = (typeof ALL)[number]
 /** The first version has no templates, so it doesn't ask for them. */
 const NAMES = ALL.filter((n) => __LATER__ || n !== 'templates')
@@ -81,22 +88,38 @@ const NO_RULES: S['Workspace'] = {
   policies: { send: 'ask', share_outside: 'ask', delete: 'ask', spend: 'ask', standing_yes: false, members_advanced: false, personal_accounts: false, remind_after_hours: 1, cancel_after_hours: 1, backup_approver_id: null },
   max_people_per_message: 1, block_unknown_addresses: true, allowed_addresses: [], join_by_domain: false, rules: [], protected_columns: [], routing: ['balanced'], setup: [], paused: null,
 }
+/** A server from before workspaces leaves these out. Everyone is then in the one company, and its admins run the server. */
+const lately = (me: S['Me']) => me as Partial<Pick<S['Me'], 'operator' | 'workspace' | 'may_join'>> & S['Me']
+const operates = (me: S['Me']) => lately(me).operator ?? me.role === 'admin'
+/** Whether the models answer explains a wait to everyone. Where only whoever runs the server may know, a no is the normal answer and not a fault. */
+const notMine = (n: Name, e: unknown) => { const me = client.getQueryData(Q.me.queryKey); return n === 'engines' && e instanceof ApiError && e.status === 403 && !!me && lately(me).operator === false }
 type Boots = { queryKey: readonly unknown[]; queryFn: (c: unknown) => Promise<unknown>; refetchInterval?: number | ((q: unknown) => number | false) }
 /** Here a missing route answers null instead of failing, so the rest of the app opens. It isn't asked again on a timer, only when the page is opened or looked at again. */
 const BOOT = NAMES.map((n) => {
   const { queryFn, refetchInterval: every, ...q } = Q[n] as unknown as Boots
   return {
-    ...q, queryFn: (c: unknown) => queryFn(c).catch((e) => { if (notBuilt(e)) return null; throw e }),
+    ...q, queryFn: (c: unknown) => queryFn(c).catch((e) => { if (notBuilt(e) || notMine(n, e)) return null; throw e }),
     refetchInterval: (x: { state: { data?: unknown } }) => (x.state.data === null ? false : typeof every === 'function' ? every(x) : (every ?? false)),
   } as unknown as typeof Q.me
 })
 /** What a page can't do without. Pages that ask for their own data say it themselves. */
 const NEEDS: Record<string, Name[]> = {
-  approvals: ['approvals'], agents: ['agents'], agent: ['agents', 'workspace', 'apps', 'connections'], draft: ['drafts', 'workspace', 'sources', 'apps', 'connections'], templates: ['templates', 'drafts'],
+  'new-agent': ['drafts'], approvals: ['approvals'], agents: ['agents'], agent: ['agents', 'workspace', 'apps', 'connections'], draft: ['drafts', 'workspace', 'sources', 'apps', 'connections'], templates: ['templates', 'drafts'],
   connections: ['apps', 'connections', 'workspace'], 'my-connections': ['apps', 'connections', 'workspace'], people: ['people'], setup: ['workspace'], policies: ['workspace'], rules: ['workspace'], engines: ['engines'],
 }
 export const isOff = (s: Pick<State, 'off'>, r: string) => r !== 'draft-' + PRACTICE && (NEEDS[/^(agent|draft)-/.exec(r)?.[1] ?? r] ?? []).some((n) => s.off.includes(n))
-/** The tour builds an agent and then goes to Approvals, so it waits until both are there. */
+/** Nobody else works here, so there is no company to speak of. */
+export const isAlone = (s: Pick<State, 'me'>) => lately(s.me).workspace?.kind === 'personal'
+/** Runs the server, and not only a workspace on it. */
+export const isOperator = (s: Pick<State, 'me'>) => operates(s.me)
+export const workspaceOf = (me: S['Me']) => lately(me).workspace
+/** The company someone could still join. */
+export const mayJoin = (me: S['Me']) => lately(me).may_join?.domain
+/** Whether this person may open a page under Settings. */
+export const mayOpen = (s: Pick<State, 'me'>, p: SettingsPage) => (!p.admin || isAdmin(s)) && (!p.operator || isOperator(s)) && !(p.company && isAlone(s))
+/** Chats are the front of the app. Until a server has them, Home is the page that describes a job. */
+export const hasChats = (s: Pick<State, 'off'>) => !s.off.includes('chats')
+/** The tour builds an agent and then gives a yes, so it waits until both are there. */
 export const hasTour = (s: Pick<State, 'off'>) => !isOff(s, 'draft') && !isOff(s, 'approvals')
 /** A company rule stopped it, not a lost sign-in. Said here once, so no page asks anyone to reconnect an account that isn't allowed. */
 const byRule = (d: Data): Data => d.off.includes('workspace') || d.workspace.policies.personal_accounts || !d.agents.some((a) => a.stopped?.connection_id) ? d : {
@@ -155,10 +178,6 @@ export const draftOf = (s: Pick<State, 'drafts'>, id: string) => s.drafts.find((
 export const approvalOf = (s: Pick<State, 'approvals' | 'decided_list'>, id: string) => s.approvals.find((p) => p.id === id) ?? s.decided_list.find((p) => p.id === id)
 export const canAdvance = (s: State) => isAdmin(s) || s.workspace.policies.members_advanced
 export const benchOf = (s: Pick<Ui, 'bench'>, d: S['Draft']): Bench => s.bench[d.id] ?? { stage: d.test ? 'test' : 'plan', open: d.questions[0] ?? null, advanced: false }
-/** Only agents and drafts open tabs. Pages live in the sidebar. */
-export const tabOf = (r: string) => (/^(agent|draft)-/.test(r) ? r : null)
-export function openTab(r: string) { const t = tabOf(r); if (t && !ui.tabs.includes(t)) setUi((u) => { u.tabs.push(t) }) }
-
 /** Whoever waits for the person to answer the privacy notice. */
 const waiting: ((yes: boolean) => void)[] = []
 const answered = (yes: boolean) => { if (ui.consent) setUi((u) => { u.consent = false }); waiting.splice(0).forEach((f) => f(yes)) }
@@ -277,8 +296,7 @@ async function follow(run: S['Run'], agent: string) {
 }
 
 /* ---------- the tour and the Guide ---------- */
-const closeIn = (u: Ui, t: string) => { u.tabs = u.tabs.filter((x) => x !== t) }
-const leave = () => setUi((u) => { u.tour.at = null; u.tour.tip = null; u.practice = null; delete u.bench[PRACTICE]; closeIn(u, 'draft-' + PRACTICE) })
+const leave = () => setUi((u) => { u.tour.at = null; u.tour.tip = null; u.practice = null; delete u.bench[PRACTICE] })
 /** Opens the real page a stop talks about, with something real on it when there is something. */
 function visit(p: Place) {
   const s = get(), waiting = s.approvals.filter((x) => x.status === 'waiting')
@@ -289,13 +307,75 @@ function visit(p: Place) {
     if (p.practice) {
       u.practice = { kind: p.practice, draft: practiceDraft(p.practice) }
       u.bench[PRACTICE] = { stage: p.practice === 'connect' ? 'connect' : u.practice.draft.test ? 'test' : 'plan', open: null, advanced: p.practice === 'advanced' }
-    } else { u.practice = null; closeIn(u, 'draft-' + PRACTICE) }
+    } else u.practice = null
     if (p.tab && agent) u.agentTab[agent.id] = p.tab
     if (p.sel) { u.decided = false; u.sel = pick ? 'a:' + pick.id : null }
   })
   if ((p.sel && !pick) || (p.to.startsWith('agent-') && !agent)) notice("You don't have one of these yet. This is where it will be.")
   go(to)
 }
+
+/* ---------- chats ---------- */
+/** What is typed in each chat and not said yet. Looking at another page loses nothing. */
+const typed = new Map<string, string>()
+export const typedIn = (chat: string) => typed.get(chat) ?? ''
+const chatOf = (id: string) => client.getQueryData<Chat>(Q.chat(id).queryKey)
+const keepMessages = (id: string, ...got: Message[]) => client.setQueryData<Chat>(Q.chat(id).queryKey, (c) => c && putMessages(c, ...got))
+/** Chats being listened to. Leaving the page doesn't end it, so whoever left hears when the answer is there. */
+const heard = new Map<string, AbortController>()
+async function hear(id: string) {
+  if (heard.has(id)) return
+  const stop = new AbortController()
+  heard.set(id, stop)
+  try {
+    for await (const e of chatEvents(id, stop.signal, (lost) => { if (ui.talk.lost !== lost) setUi((u) => { u.talk.lost = lost }) })) {
+      if (e === 'open') await client.fetchQuery({ ...Q.chat(id), staleTime: 0 }).catch(() => {})
+      else keepMessages(id, e)
+      if (!chatOf(id)?.messages.some(isWorking)) break
+    }
+  } catch (e) { if (!notBuilt(e)) notice(words(e)) }
+  stop.abort()
+  // Let go of by someone who signed out or deleted the chat.
+  if (heard.get(id) !== stop) return
+  heard.delete(id)
+  if (ui.talk.lost) setUi((u) => { u.talk.lost = false })
+  await refresh('chats', 'approvals', 'drafts')
+  const c = chatOf(id)
+  if (c && route() !== 'chat-' + id) notice(c.messages.at(-1)?.approval_ids.length ? `Lumenar has a question for you in "${titleOf(c)}".` : `Lumenar answered in "${titleOf(c)}".`)
+}
+function unhear(id: string) { const x = heard.get(id); heard.delete(id); x?.abort() }
+/** Hands over what was said, and makes the chat first when there is none. Trying again sends the same message, never a second one. */
+async function deliver(key: string) {
+  let at = key
+  setUi((u) => { if (u.talk.sending[at]) u.talk.sending[at].no = null; u.talk.asked = at })
+  const x = ui.talk.sending[at]
+  if (!x) return
+  try {
+    const out = await allowed(async () => {
+      if (at === 'new') {
+        const c = await ok(api.POST('/chats'))
+        client.setQueryData<Chat>(Q.chat(c.id).queryKey, { ...c, messages: [] })
+        put(Q.chats.queryKey, c, true)
+        setUi((u) => { if (u.talk.sending.new) u.talk.sending[c.id] = u.talk.sending.new; delete u.talk.sending.new; if (u.talk.asked === 'new') u.talk.asked = c.id })
+        at = c.id
+        if (route() === 'home') go('chat-' + c.id)
+      }
+      return ok(api.POST('/chats/{id}/messages', { ...byId(at), body: { text: x.text, client_id: x.client_id } }))
+    })
+    // Signed out in the meantime: nothing of it belongs on this page any more.
+    if (!ui.talk.sending[at]) return
+    keepMessages(at, out.message, out.reply)
+    setUi((u) => { delete u.talk.sending[at] })
+    void refresh('chats')
+    void hear(at)
+  } catch (e) {
+    if (!ui.talk.sending[at]) return
+    setUi((u) => { u.talk.sending[at].no = no(e) })
+    if (route() !== (at === 'new' ? 'home' : 'chat-' + at)) notice(`${words(e)} Your message is kept in the chat.`)
+  }
+}
+/** Puts the cursor in the box of the page that just opened. */
+const inBox = () => void setTimeout(() => document.querySelector<HTMLElement>('[data-tour~=composer] textarea')?.focus(), 60)
 
 /* ---------- everything a person can do ---------- */
 export const act = {
@@ -304,15 +384,36 @@ export const act = {
   look: setUi,
   refreshAll: () => client.invalidateQueries(),
 
-  /* tabs */
-  closeTab(t: string) {
-    const at = ui.tabs.indexOf(t), here = route() === t
-    if (t === 'draft-' + PRACTICE) leave(); else setUi((u) => closeIn(u, t))
-    if (here) go(ui.tabs[Math.min(at, ui.tabs.length - 1)] ?? 'home')
-  },
-  /** Home, with the job box ready to type in. */
-  newAgent() { go('home'); setTimeout(() => document.querySelector<HTMLElement>('[data-tour=composer] textarea')?.focus(), 60) },
+  /** Goes back to the list, if the thing that is gone was on the page. */
+  leave(r: string) { const here = route() === r; if (r === 'draft-' + PRACTICE) leave(); if (here) go('agents') },
+  newAgent() { go('new-agent'); inBox() },
+  newChat() { go('home'); inBox() },
   toggleSide: () => setUi((u) => { u.side = !u.side }),
+
+  /* chats */
+  keepTyped: (chat: string, text: string) => void (text ? typed.set(chat, text) : typed.delete(chat)),
+  /** `chat` is null for a new one. */
+  async tell(chat: string | null, text: string) {
+    const key = chat ?? 'new', had = ui.talk.sending[key]
+    if (!text.trim() || (had && !had.no)) return
+    setUi((u) => { u.talk.sending[key] = { text: text.trim(), client_id: crypto.randomUUID(), no: null } })
+    await deliver(key)
+  },
+  tellAgain: (key: string) => deliver(key),
+  /** Takes back what didn't go, to change the words. */
+  takeBack(key: string) { const x = ui.talk.sending[key]; if (!x) return; typed.set(key, x.text); setUi((u) => { delete u.talk.sending[key] }); inBox() },
+  /** The chat on the page: listened to while an answer is being made, and let go of when the list already has the end of it. */
+  sawChat(c: Chat) { if (c.messages.some(isWorking)) void hear(c.id); else if (heard.has(c.id)) { unhear(c.id); if (ui.talk.lost) setUi((u) => { u.talk.lost = false }); void refresh('chats') } },
+  async stopChat(id: string) { await call(() => ok(api.POST('/chats/{id}/stop', byId(id))).then(() => true)); await client.fetchQuery({ ...Q.chat(id), staleTime: 0 }).catch(() => {}) },
+  async renameChat(id: string, title: string) { const c = await call(() => ok(api.PATCH('/chats/{id}', { ...byId(id), body: { title } })), 'chats'); if (c) { put(Q.chats.queryKey, c); client.setQueryData<Chat>(Q.chat(id).queryKey, (x) => x && { ...x, ...c }) } return !!c },
+  async deleteChat(id: string) {
+    if ((await call(() => ok(api.DELETE('/chats/{id}', byId(id))).then(() => true))) === null) return false
+    unhear(id); typed.delete(id); drop(Q.chats.queryKey, id)
+    if (route() === 'chat-' + id) go('home', true)
+    client.removeQueries({ queryKey: ['chat', id] })
+    notice('The chat is deleted.')
+    return true
+  },
 
   /* drafts */
   typeJob: (text: string) => setUi((u) => { u.job.text = text; u.job.problem = null }),
@@ -334,7 +435,7 @@ export const act = {
       if (!ui.job.busy) return
       const again = needsConsent(e) ? (client.getQueryData(Q.consent.queryKey)?.needs_agreement ? 'Read and allow' : null) : e instanceof ApiError && (!e.status || e.status >= 500) ? 'Try again' : null
       setUi((u) => { u.job.busy = false; u.job.problem = { text: words(e), again } })
-      if (route() !== 'home') notice(`${words(e)} Your words are still on the New agent page.`)
+      if (route() !== from) notice(`${words(e)} Your words are still on the New agent page.`)
     }
   },
   change: (agent: string, advanced = false, stage: 'connect' | 'plan' = 'plan') => openDraft({ agent_id: agent, reason: 'change' }, { stage, advanced }),
@@ -382,15 +483,15 @@ export const act = {
     const was = draftOf(get(), id), a = await onDraft(id, () => ok(api.POST('/drafts/{id}/publish', byId(id))), 'versions', 'runs', 'approvals')
     if (!a) return
     put(Q.agents.queryKey, a)
-    setUi((u) => { u.justOn = a.id; u.agentTab[a.id] = 'runs'; delete u.bench[id]; u.tabs = [...new Set(u.tabs.map((t) => (t === 'draft-' + id ? 'agent-' + a.id : t)))] })
+    setUi((u) => { u.justOn = a.id; u.agentTab[a.id] = 'runs'; delete u.bench[id] })
     go('agent-' + a.id, true)
     drop(Q.drafts.queryKey, id)
     notice(was?.reason === 'fix' ? `${a.plan.name} is back on.` : was?.reason === 'change' ? `Version ${a.version} is on.` : `${a.plan.name} is on.`)
   },
   async discard(id: string) {
-    if (id === PRACTICE) return act.closeTab('draft-' + id)
+    if (id === PRACTICE) return act.leave('draft-' + id)
     if ((await call(() => ok(api.DELETE('/drafts/{id}', byId(id))).then(() => true))) === null) return
-    act.closeTab('draft-' + id)
+    act.leave('draft-' + id)
     drop(Q.drafts.queryKey, id)
   },
   compare: (id: string) => ok(api.POST('/drafts/{id}/compare', byId(id))).then((r) => r.data),
@@ -423,7 +524,7 @@ export const act = {
   async deleteAgent(id: string) {
     const name = agentOf(get(), id)?.plan.name
     if ((await call(() => ok(api.DELETE('/agents/{id}', byId(id))).then(() => true), 'approvals')) === null) return
-    act.closeTab('agent-' + id)
+    act.leave('agent-' + id)
     drop(Q.agents.queryKey, id)
     notice(`${name} is deleted.`)
   },
@@ -452,7 +553,7 @@ export const act = {
   async settled(id: string, label: string) {
     await refresh('approvals', 'agents', 'runs')
     const p = approvalOf(get(), id)
-    notice(p?.status === 'sent' ? `${verbs(p.recipients).did}: ${label}.` : p?.status === 'not_sent' ? notSentWords(p) : 'That question is no longer waiting. Look under Decided in Approvals to see what happened to it.')
+    notice(p?.status === 'sent' ? `${verbs(p.recipients).did}: ${label}.` : p?.status === 'not_sent' ? notSentWords(p) : 'That question is no longer waiting. Look under Decided in Needs you to see what happened to it.')
   },
   async sendNow(id: string) { await onApproval(() => ok(api.POST('/approvals/{id}/send', byId(id)))) },
 
@@ -470,6 +571,12 @@ export const act = {
     notice(`${kind === 'slack' ? 'Slack' : 'Teams'} is connected. Now tick what should go there.`)
   },
   async disconnectChannel(kind: 'slack' | 'teams') { await call(() => ok(kind === 'slack' ? api.DELETE('/me/notification-channels/slack') : api.DELETE('/me/notification-channels/teams')), 'channels', 'me') },
+  /** Moves to the company's workspace. Null when it worked, or else why not. Everything else on the page belonged to the old one. */
+  async join(domain: string): Promise<string | null> {
+    try { client.setQueryData(Q.me.queryKey, await ok(api.POST('/workspace/join', { body: { domain } }))) } catch (e) { return notBuilt(e) ? "That isn't possible here yet. Nothing changed." : words(e) }
+    await client.resetQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+    return null
+  },
   async updateMe(body: S['MePatch']): Promise<void> {
     const was = client.getQueryData(Q.me.queryKey)
     client.setQueryData(Q.me.queryKey, (m) => m && ({ ...m, ...body } as S['Me']))
@@ -487,7 +594,7 @@ export const act = {
   openConsent: () => void askConsent(),
   closeConsent: () => answered(false),
   /** Throws, so the notice can show what is wrong. */
-  async agree(body: S['Agreement']) { client.setQueryData(Q.consent.queryKey, await ok(api.POST('/consent', { body }))); void refresh('drafts', 'agents'); answered(true) },
+  async agree(body: S['Agreement']) { client.setQueryData(Q.consent.queryKey, await ok(api.POST('/consent', { body }))); void refresh('me', 'drafts', 'agents'); answered(true) },
   async allow(purpose: string, on: boolean) { const c = await call(() => ok(api.PUT('/consent/{purpose}', { params: { path: { purpose } }, body: { on } }))); if (c) client.setQueryData(Q.consent.queryKey, c) },
 
   /* connections */
@@ -572,7 +679,7 @@ export const act = {
   /** A task went on, so what it is about may look different now. */
   taskMoved: () => void refresh('approvals', 'meetings', 'documents'),
   clearTask: (id: string) => setUi((u) => { u.tasks = u.tasks.filter((t) => t.id !== id) }),
-  /** Opens one question in Approvals. It may be newer than the list this page has. */
+  /** Opens one question on its own page. It may be newer than the list this page has. */
   async openQuestion(id: string) { await refresh('approvals'); setUi((u) => { u.decided = false; u.sel = 'a:' + id }); go('approvals') },
   learnStyle: (on: boolean) => attempt(async () => client.setQueryData(Q.consent.queryKey, await ok(api.PUT('/consent/{purpose}', { params: { path: { purpose: 'voice' } }, body: { on } }))), 'writing-style'),
   async learnNow() {
@@ -695,6 +802,8 @@ export const act = {
 function leftThisPage() {
   answered(false)
   presses.clear()
+  typed.clear();
+  [...heard.keys()].forEach(unhear)
   setUi((u) => { Object.assign(u, structuredClone({ ...blank, theme: u.theme, side: u.side, gone: u.gone })) })
   client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
   void client.resetQueries({ queryKey: ['me'] })

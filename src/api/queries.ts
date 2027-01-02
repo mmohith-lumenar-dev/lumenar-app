@@ -1,6 +1,7 @@
 import { QueryClient, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { ApiError, type Schemas, api, ok } from './client'
 import { askAgain } from '../model/assistant'
+import { type Chat, isWorking, mergeChat } from '../model/chat'
 import { moving } from '../model/format'
 import { callFrom, enginesFrom, totalsFrom } from './inferstack'
 
@@ -20,6 +21,12 @@ const pages = <T, P extends Page<T> = Page<T>>(key: readonly unknown[], get: (cu
 
 export const Q = {
   me: queryOptions({ queryKey: ['me'], queryFn: ({ signal }) => ok(api.GET('/me', { signal })), /* An ended session is noticed even when nothing else asks. */ refetchInterval: 60_000 }),
+  chats: queryOptions({ queryKey: ['chats'], queryFn: ({ signal }) => list(api.GET('/chats', { signal })), refetchInterval: 60_000 }),
+  /** Live events fill it in. Asking now and then as well finds out when something on the way holds those back. */
+  chat: (id: string) => queryOptions<Chat>({
+    queryKey: ['chat', id], staleTime: 5_000, refetchInterval: (q) => (q.state.data?.messages.some(isWorking) ? 5_000 : false),
+    queryFn: async ({ signal }) => { const got = await ok(api.GET('/chats/{id}', { signal, params: { path: { id } } })); return mergeChat(client.getQueryData<Chat>(['chat', id]), got) },
+  }),
   consent: queryOptions({ queryKey: ['consent'], queryFn: ({ signal }) => ok(api.GET('/consent', { signal })) }),
   notice: (region: string, lang: string) => queryOptions({ queryKey: ['notice', region, lang], queryFn: ({ signal }) => ok(api.GET('/consent/notice', { signal, params: { query: { region, lang } } })) }),
   workspace: queryOptions({ queryKey: ['workspace'], queryFn: ({ signal }) => ok(api.GET('/workspace', { signal })), refetchInterval: 60_000 }),
@@ -57,7 +64,7 @@ export const Q = {
   task: (id: string, at: number) => queryOptions({ queryKey: ['task', id], queryFn: ({ signal }) => ok(api.GET('/tasks/{id}', { signal, params: { path: { id } } })), staleTime: 0, refetchInterval: (q) => askAgain(q.state.data, q.state.error, Date.now() - at) }),
 }
 
-export type Topic = 'me' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'channels' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger' | 'brief' | 'meetings' | 'follow-ups' | 'documents' | 'writing-style' | 'my-rules' | 'important-people' | 'task'
+export type Topic = 'me' | 'chats' | 'chat' | 'consent' | 'notice' | 'workspace' | 'agents' | 'drafts' | 'approvals' | 'channels' | 'people' | 'teams' | 'templates' | 'sources' | 'apps' | 'connections' | 'requests' | 'engines' | 'runs' | 'versions' | 'audit' | 'keys' | 'stats' | 'ledger' | 'brief' | 'meetings' | 'follow-ups' | 'documents' | 'writing-style' | 'my-rules' | 'important-people' | 'task'
 /** Marks these as old. The ones on screen are fetched again now, the rest when someone opens them. */
 export const refresh = (...topics: Topic[]) => Promise.all(topics.map((t) => client.invalidateQueries({ queryKey: [t] })))
 

@@ -4,13 +4,13 @@ import { isConsole, isSettings } from './settings'
 
 /** The one-file demo opens from disk or inside a frame, where only the part after # may change. */
 const HASH = import.meta.env.MODE === 'demo'
-const PATHS: Record<string, string> = { home: '/', approvals: '/approvals', agents: '/agents', brief: '/brief', meetings: '/meetings', 'follow-ups': '/follow-ups', documents: '/documents', ...(__LATER__ ? { templates: '/templates' } : {}), guide: '/docs', components: '/components' }
+const PATHS: Record<string, string> = { home: '/', 'new-agent': '/agents/new', settings: '/settings', approvals: '/approvals', agents: '/agents', brief: '/brief', meetings: '/meetings', 'follow-ups': '/follow-ups', documents: '/documents', ...(__LATER__ ? { templates: '/templates' } : {}), guide: '/docs', components: '/components' }
 /** Addresses from before the pages were renamed. */
 const OLD: Record<string, string> = { '/inbox': 'approvals', ...(__LATER__ ? { '/library': 'templates' } : {}), '/guide': 'guide' }
-const KINDS: Record<string, string> = { agent: '/agents/', draft: '/drafts/', connect: '/connect/' }
+const KINDS: Record<string, string> = { chat: '/chats/', agent: '/agents/', draft: '/drafts/', connect: '/connect/' }
 
 export function pathOf(r: string): string {
-  const [, kind, id] = /^(agent|draft|connect)-(.+)$/.exec(r) ?? []
+  const [, kind, id] = /^(chat|agent|draft|connect)-(.+)$/.exec(r) ?? []
   return kind ? KINDS[kind] + encodeURIComponent(id) : isSettings(r) ? `/settings/${r}` : isConsole(r) ? `/${r}` : (PATHS[r] ?? '/')
 }
 export function keyOf(path: string): string {
@@ -18,10 +18,10 @@ export function keyOf(path: string): string {
   if (fixed) return fixed[0]
   if (OLD[p]) return OLD[p]
   if (isConsole(p.slice(1))) return p.slice(1)
-  const [, kind, id] = /^\/(agents|drafts|connect)\/([^/]+)$/.exec(p) ?? []
-  try { if (kind) return `${{ agents: 'agent', drafts: 'draft', connect: 'connect' }[kind]}-${decodeURIComponent(id)}` } catch { return 'lost' }
-  const page = /^\/settings(?:\/([\w-]+))?$/.exec(p)
-  return page ? (!page[1] ? 'preferences' : isSettings(page[1]) || isConsole(page[1]) ? page[1] : 'lost') : 'lost'
+  const [, kind, id] = /^\/(chats|agents|drafts|connect)\/([^/]+)$/.exec(p) ?? []
+  try { if (kind) return `${{ chats: 'chat', agents: 'agent', drafts: 'draft', connect: 'connect' }[kind]}-${decodeURIComponent(id)}` } catch { return 'lost' }
+  const page = /^\/settings\/([\w-]+)$/.exec(p)?.[1]
+  return page && (isSettings(page) || isConsole(page)) ? page : 'lost'
 }
 
 const inPage = typeof location !== 'undefined', subs = new Set<() => void>()

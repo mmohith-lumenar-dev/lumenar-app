@@ -55,8 +55,8 @@ test('past runs never look sent when they were not', () => {
   expect(runWords(run('pending', 'not_needed', { status: 'queued' }))).toBe('Waiting for a model')
 })
 test('addresses and pages match both ways, and odd ones are not found', () => {
-  for (const r of ['home', 'approvals', 'agents', 'guide', 'agent-a b/c', 'draft-d1', 'keys', 'policies', 'connections', 'preferences']) expect(keyOf(pathOf(r))).toBe(r)
-  expect(['/settings', '/settings/nope', '/agents', '/x', '/agents/%', '/inbox/?a=1', '/library', '/settings/keys', '/settings/pause'].map(keyOf)).toEqual(['preferences', 'lost', 'agents', 'lost', 'lost', 'approvals', 'lost', 'keys', 'lost'])
+  for (const r of ['home', 'settings', 'new-agent', 'chat-c1', 'approvals', 'agents', 'guide', 'agent-a b/c', 'draft-d1', 'keys', 'policies', 'connections', 'preferences']) expect(keyOf(pathOf(r))).toBe(r)
+  expect(['/settings', '/settings/nope', '/agents', '/x', '/agents/%', '/inbox/?a=1', '/library', '/settings/keys', '/settings/pause'].map(keyOf)).toEqual(['settings', 'lost', 'agents', 'lost', 'lost', 'approvals', 'lost', 'keys', 'lost'])
 })
 test('tiny amounts keep the digits that matter', () => {
   expect([0, 0.000086, 0.0123, 0.5, 12.3, 1234.5].map(usd)).toEqual(['$0', '$0.000086', '$0.012', '$0.50', '$12.30', '$1,234.50'])
