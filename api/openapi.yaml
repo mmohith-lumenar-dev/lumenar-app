@@ -281,12 +281,9 @@ paths:
     post:
       tags: [workspace]
       operationId: joinWorkspace
-      summary: Work with everyone who signs in from the same company address, instead of alone
-      description: |
-        Only the domain in `may_join` of `/me`. The answer is the new `/me`. 409 `not_empty` once this person has made something,
-        because moving would leave it behind.
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [domain], properties: { domain: { type: string } } } } } }
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. 409 `not_empty` when something was already made, 403 for any other domain
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [domain], properties: { domain: { type: string, maxLength: 253, examples: [acme.com] } } } } } }
+      responses: { '200': { description: The person as they are now, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /workspace/pause:
     put:
       tags: [workspace]
@@ -1063,7 +1060,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, not_empty, account_signed_out, too_late, not_supported, invalid] }
+            code: { type: string, examples: [signed_out, forbidden, not_found, already_decided, blocked_by_rule, last_admin, needs_test, needs_answer, not_ready, too_many, changed, not_understood, consent_required, notice_changed, needs_agreement, not_set_up, paused, busy, budget, unavailable, rate_limited, budget_reached, engine_unavailable, writing_style_off, account_signed_out, too_late, not_supported, invalid, not_empty, personal_workspace] }
             message: { type: string, description: One plain sentence that can be shown as it is. No keys and no held-back values }
             fields: { type: object, additionalProperties: { type: string }, description: A message per form field }
     Role: { type: string, enum: [admin, member] }
@@ -1117,26 +1114,28 @@ components:
       allOf:
         - { $ref: '#/components/schemas/PersonRef' }
         - type: object
-          required: [email, role, job, onboarded, notifications, company]
+          required: [email, role, operator, job, onboarded, notifications, company, workspace, may_join]
           properties:
             email: { type: string, format: email }
-            role: { $ref: '#/components/schemas/Role' }
+            role: { $ref: '#/components/schemas/Role', description: In their own workspace }
+            operator: { type: boolean, description: 'May see and change what the whole server shares, such as the AI engines. An admin of a workspace is not always one' }
             job: { type: [string, 'null'], description: 'Kind of work, to order the examples' }
             onboarded: { type: boolean }
             notifications: { $ref: '#/components/schemas/Notifications' }
             company: { type: object, required: [name, domain], properties: { name: { type: string }, domain: { type: string } } }
             workspace:
               type: object
-              description: Where this person works. Left out by a server that has only one
               required: [id, name, kind, domain]
               properties:
                 id: { type: string }
                 name: { type: string }
-                kind: { type: string, enum: [personal, company], description: 'personal: nobody else is in it' }
-                domain: { type: [string, 'null'], description: The email domain of a company }
+                kind: { type: string, enum: [personal, company], description: 'personal: only this person is in it, and nobody can be invited' }
+                domain: { type: [string, 'null'], description: The domain whose people may join. Null when it is not joined that way }
             may_join:
-              description: The company this person could still join, by the domain of their confirmed address. Null or left out when there is none
-              oneOf: [{ type: 'null' }, { type: object, required: [domain], properties: { domain: { type: string } } }]
+              type: [object, 'null']
+              required: [domain]
+              properties: { domain: { type: string, examples: [acme.com] } }
+              description: 'The company this person can still join with `POST /workspace/join`. Null when there is none, or once they have made or agreed to anything, so ask before the privacy notice'
     MePatch:
       type: object
       properties: { name: { type: string, minLength: 1, maxLength: 120 }, job: { type: [string, 'null'] }, onboarded: { type: boolean }, notifications: { $ref: '#/components/schemas/Notifications' }, timezone: { type: string, description: 'The zone this person lives by. 422 on `fields.timezone` for an unknown one, and then nothing of the call is saved', examples: [Asia/Kolkata] } }

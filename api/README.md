@@ -39,6 +39,29 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
 - **An assistant's approval** has no `agent_id`, and its `run_id` is the id of the task that asks. Its `agent_name` is "Your
   assistant" and `subject` is the subject of the email.
 
+## Chats
+
+The front of the app. Until `GET /chats` exists and answers 404, the app opens on the page that describes a job, so the rest can be
+released first. Any other error there stops the app from opening.
+
+- **Every event is the whole message.** The app keeps whichever version is further along, so a repeated or late event does no harm. After each
+  new connection it also asks for the chat once, and every 5 seconds while an answer is being made.
+- **`client_id`** stays the same when the app tries again. Return the same `message` and `reply` then, also while the answer is being made.
+- **The answer goes on without the page.** The app says so. `stop` keeps what is there.
+- **Questions and drafts** are in `GET /approvals` and `GET /drafts` before their ids are on the message. The app shows them as cards in the chat.
+  A chat never says yes by itself.
+- **`label` of a step** and **`error`** are shown as they are. Say what was done in plain words, never the name of a tool.
+- **`text` is Markdown.** HTML in it is shown as text, images become links, and only web and email addresses can be opened.
+- **Refusing:** 409 `consent_required` shows the privacy notice and then sends the message again. For `busy`, `paused` and `budget` the app shows your
+  `message` next to what the person wrote, and keeps it.
+
+## Who someone works with
+
+`operator`, `workspace` and `may_join` on `/me` may be missing on an older server, and the app then works as before. With `may_join`, someone new is
+asked whether to join that domain or work alone, before the privacy notice, because agreeing to it counts as having made something. `POST /workspace/join` answers the new `/me`, and the app then asks for everything again. After something was made, answer 409 `not_empty`.
+`role` is the role in the person's own workspace. With `kind: personal` the app hides people, invites and company accounts. Pages about the
+models are only for an `operator`. The app asks everyone's server whether the models answer, to explain a wait, and takes a 403 there calmly. The server still has to refuse all of it.
+
 ## A person's own assistant
 
 The brief, meetings, follow-ups, documents, writing style, personal rules and important people. Each is a page of its own, so any

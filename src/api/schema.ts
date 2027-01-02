@@ -437,11 +437,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Work with everyone who signs in from the same company address, instead of alone
-         * @description Only the domain in `may_join` of `/me`. The answer is the new `/me`. 409 `not_empty` once this person has made something,
-         *     because moving would leave it behind.
-         */
+        /** Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. 409 `not_empty` when something was already made, 403 for any other domain */
         post: operations["joinWorkspace"];
         delete?: never;
         options?: never;
@@ -1700,11 +1696,12 @@ export interface components {
                  * @example budget_reached
                  * @example engine_unavailable
                  * @example writing_style_off
-                 * @example not_empty
                  * @example account_signed_out
                  * @example too_late
                  * @example not_supported
                  * @example invalid
+                 * @example not_empty
+                 * @example personal_workspace
                  */
                 code: string;
                 /** @description One plain sentence that can be shown as it is. No keys and no held-back values */
@@ -1771,7 +1768,10 @@ export interface components {
         Me: components["schemas"]["PersonRef"] & {
             /** Format: email */
             email: string;
+            /** @description In their own workspace */
             role: components["schemas"]["Role"];
+            /** @description May see and change what the whole server shares, such as the AI engines. An admin of a workspace is not always one */
+            operator: boolean;
             /** @description Kind of work, to order the examples */
             job: string | null;
             onboarded: boolean;
@@ -1780,22 +1780,22 @@ export interface components {
                 name: string;
                 domain: string;
             };
-            /** @description Where this person works. Left out by a server that has only one */
-            workspace?: {
+            workspace: {
                 id: string;
                 name: string;
                 /**
-                 * @description personal: nobody else is in it
+                 * @description personal: only this person is in it, and nobody can be invited
                  * @enum {string}
                  */
                 kind: "personal" | "company";
-                /** @description The email domain of a company */
+                /** @description The domain whose people may join. Null when it is not joined that way */
                 domain: string | null;
             };
-            /** @description The company this person could still join, by the domain of their confirmed address. Null or left out when there is none */
-            may_join?: null | {
+            /** @description The company this person can still join with `POST /workspace/join`. Null when there is none, or once they have made or agreed to anything, so ask before the privacy notice */
+            may_join: {
+                /** @example acme.com */
                 domain: string;
-            };
+            } | null;
         };
         MePatch: {
             name?: string;
@@ -3598,12 +3598,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @example acme.com */
                     domain: string;
                 };
             };
         };
         responses: {
-            /** @description OK */
+            /** @description The person as they are now */
             200: {
                 headers: {
                     [name: string]: unknown;
