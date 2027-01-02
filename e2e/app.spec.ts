@@ -282,3 +282,40 @@ test('an account for the whole company starts with the least it may do', async (
   await expect(d.getByRole('radio', { name: /Look things up.*can never change anything/ })).toBeChecked()
   await expect(d.getByRole('radio', { name: /make changes/ })).not.toBeChecked()
 })
+
+for (const [look, width, height, colorScheme] of [['desktop', 1280, 860, 'light'], ['phone', 375, 812, 'dark']] as const)
+  test(`leaving, removing and having no admin can be read and used: ${look}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 })
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const wrong = await start(page), bad: string[] = []
+    await page.setViewportSize({ width, height })
+    await page.evaluate(axe.source)
+    const check = async (at: string) => {
+      await page.waitForTimeout(250)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      if (wide > 1) bad.push(`${at}: ${wide}px too wide`)
+      bad.push(...(await page.evaluate(async () => (await (globalThis as unknown as { axe: typeof axe }).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v) => `${v.id}: ${v.nodes[0].target.join(' ')}`))).map((x) => `${at}: ${x}`))
+    }
+    // The sample is asked again when a page is shown anew.
+    const now = async (t: string) => { await cause(page, t); await page.reload(); await expect(page.getByRole('main')).toBeVisible(); await page.evaluate(axe.source) }
+    await now('in_company')
+    await visit(page, '/settings/people')
+    await button(page, 'Remove Sam Patel').click()
+    await expect(page.getByRole('dialog', { name: 'Remove Sam Patel from Sample company?' })).toBeVisible()
+    await check('remove')
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect(page.getByRole('row', { name: /Sam Patel/ })).toHaveCount(0)
+    await check('people')
+    await now('no_admin')
+    await visit(page, '/policies')
+    await expect(page.getByText('This page needs an admin')).toBeVisible()
+    await check('no admin')
+    await visit(page, '/settings')
+    await button(page, 'Leave').click()
+    await check('leave')
+    await button(page, 'Leave Sample company').click()
+    await expect(page.getByText('You work on your own.', { exact: false })).toBeVisible()
+    await check('alone')
+    expect(bad).toEqual([])
+    expect(wrong).toEqual([])
+  })

@@ -60,11 +60,11 @@ test('an email is shown in the chat and only leaves after a yes, which can be ta
   await expect(button(page, 'Ask again')).toHaveCount(0)
   await card.getByRole('button', { name: 'Edit first' }).click()
   await card.getByLabel('Edit the message').fill('Hello Noor, Friday at 10 works for us.')
-  await card.getByRole('button', { name: 'Send my version to 1 person' }).click()
+  await card.getByRole('button', { name: 'Send my version to noor@brightpaper.example' }).click()
   await expect(card.getByText('Not sent yet:')).toBeVisible()
   await expect(page.getByText('Not sent yet:')).toHaveCount(1)
   await card.getByRole('button', { name: 'Undo' }).click()
-  await card.getByRole('button', { name: 'Send to 1 person' }).click()
+  await card.getByRole('button', { name: 'Send to noor@brightpaper.example' }).click()
   // The bar follows to other pages, where the card isn't.
   await visit(page, '/agents')
   await expect(page.getByText('Not sent yet:')).toBeVisible()
