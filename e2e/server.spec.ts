@@ -16,7 +16,7 @@ async function start(page: Page) {
   await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
   return wrong
 }
-const account = (page: Page) => page.getByRole('button', { name: /Test Person/ })
+const account = (page: Page) => page.getByRole('link', { name: 'Settings, Test Person' })
 const visit = (page: Page, path: string) => page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')) }, path)
 
 test('only the sign-ins the server has are offered', async ({ page }) => {
@@ -74,7 +74,7 @@ test('someone signs in, sees their name and Home, reloads and signs out', async 
   await expect(account(page)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
   await account(page).click()
-  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(button(page, 'Continue with Google')).toBeVisible()
   await expect(page.getByText('Test Person')).toHaveCount(0)
   await page.reload()
@@ -91,7 +91,7 @@ test('signing in comes back to the page that was asked for', async ({ page }) =>
 test('an ended session goes back to sign-in and keeps nothing on the page', async ({ page, context }) => {
   await start(page)
   await visit(page, '/settings/setup')
-  await expect(page).toHaveTitle(/^Settings/)
+  await expect(page).toHaveTitle(/^Checklist/)
   await context.clearCookies()
   await visit(page, '/audit')
   await expect(button(page, 'Continue with Google')).toBeVisible()
@@ -264,7 +264,11 @@ test('someone who leaves during the tour still counts as welcomed', async ({ pag
   await builder(page)
   await page.route('**/api/app/approvals?*', (r) => r.fulfill({ json: { data: [], next_cursor: null } }))
   const saved = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/app/me'))
-  await start(page)
+  await page.goto('/')
+  await button(page, 'Use the test sign-in').click()
+  await page.getByText('Finance', { exact: true }).click()
+  await button(page, 'Start').click()
+  await expect(page.getByRole('heading', { name: 'Say what should be done' })).toBeVisible()
   expect((await saved).postDataJSON()).toMatchObject({ onboarded: true, timezone: 'Asia/Kolkata' })
 })
 
@@ -850,4 +854,155 @@ test('a press whose answer got lost is tried again with the same key, and a refu
   await expect(main.getByRole('status')).toContainText("Didn't work")
   // The same press keeps its key. After a clear no it is a new one.
   expect([keys[0] === keys[1], keys[1] === keys[2]]).toEqual([true, false])
+})
+
+/* ---------- chats, over a real connection ---------- */
+const MINE = { id: 'm1', role: 'person', text: 'What is new?', status: 'done', steps: [], approval_ids: [], draft_id: null, error: null, created_at: '2027-01-02T09:00:00Z' }
+const REPLY = { ...MINE, id: 'm2', role: 'lumenar', text: '', status: 'working' }, FULL = { ...REPLY, text: 'Two emails are new.', status: 'done', steps: [{ id: 's1', label: 'Searched your email', status: 'done' }] }
+const live = (m: object) => ({ contentType: 'text/event-stream', body: `event: message\ndata: ${JSON.stringify(m)}\n\n` })
+/** A server with chats. `now.messages` is what it holds, and `now.sent` what it was told. */
+async function talking(page: Page) {
+  const info = { id: 'c1', title: 'What is new?', updated_at: MINE.created_at }, now = { messages: [] as object[], sent: [] as { text: string; client_id: string }[], made: 0 }
+  await page.route('**/api/app/chats', (r) => r.fulfill(r.request().method() === 'POST' ? { status: 201, json: { ...info, title: '', n: ++now.made } } : { json: { data: now.made ? [info] : [] } }))
+  await page.route('**/api/app/chats/c1', (r) => r.fulfill({ json: { ...info, messages: now.messages } }))
+  await page.route('**/api/app/chats/c1/messages', (r) => { now.sent.push(r.request().postDataJSON()); now.messages = [MINE, REPLY]; return r.fulfill({ status: 202, json: { message: MINE, reply: REPLY } }) })
+  await page.route('**/api/app/chats/c1/events', (r) => r.fulfill(live(REPLY)))
+  return now
+}
+const ready = async (page: Page) => { await page.goto('/'); await button(page, 'Use the test sign-in').click(); const b = page.getByRole('textbox', { name: 'Message Lumenar' }); await expect(b).toBeVisible(); return b }
+
+test('an answer survives dropped connections, and nothing of it is lost', async ({ page }) => {
+  const now = await talking(page)
+  let asked = 0
+  await page.route('**/api/app/chats/c1/events', (r) => {
+    asked++
+    if (asked === 1) return r.fulfill(live({ ...REPLY, text: 'Two emails are' }))
+    if (asked === 2) return r.abort()
+    // The end came while nobody listened: only the list has it.
+    now.messages = [MINE, FULL]
+    return r.fulfill({ contentType: 'text/event-stream', body: ': still here\n\n' })
+  })
+  const b = await ready(page)
+  await b.fill('What is new?')
+  await b.press('Enter')
+  // A word that may be cut in half waits for its end.
+  await expect(page.getByText('Two emails', { exact: true })).toBeVisible()
+  await expect(page.getByText('Two emails are new.', { exact: true })).toBeVisible()
+  await expect(button(page, 'Send')).toBeVisible()
+  await expect(button(page, '1 step')).toBeVisible()
+  expect(asked).toBe(3)
+})
+
+test('a message whose answer got lost is sent again as the same message', async ({ page }) => {
+  const now = await talking(page)
+  let lose = true
+  await page.route('**/api/app/chats/c1/messages', async (r) => { if (!lose) return r.fallback(); lose = false; now.sent.push(r.request().postDataJSON()); await r.abort() })
+  await page.route('**/api/app/chats/c1/events', (r) => { now.messages = [MINE, FULL]; return r.fulfill(live(FULL)) })
+  const b = await ready(page)
+  await b.fill('What is new?')
+  await b.press('Enter')
+  await expect(page.getByText(/^Not sent\./)).toBeVisible()
+  await button(page, 'Try again').click()
+  await expect(page.getByText('Two emails are new.', { exact: true })).toBeVisible()
+  expect(now.sent).toHaveLength(2)
+  expect(now.sent[1]).toEqual(now.sent[0])
+  expect(now.made).toBe(1)
+  await expect(page.getByRole('article', { name: 'You' })).toHaveCount(1)
+})
+
+test('an answer that holds HTML, pictures and a false link stays harmless', async ({ page }) => {
+  const now = await talking(page), out: string[] = []
+  page.on('request', (r) => { if (/example/.test(r.url())) out.push(r.url()) })
+  const text = '<img src="https://t.example/a.png" onerror="document.title=1"> ![logo](https://t.example/b.png?who=me) [Your bank](https://evil.example/login) [run](javascript:alert(1))'
+  await page.route('**/api/app/chats/c1/events', (r) => { now.messages = [MINE, { ...FULL, text }]; return r.fulfill(live({ ...FULL, text })) })
+  const b = await ready(page)
+  await b.fill('What is new?')
+  await b.press('Enter')
+  const answer = page.getByRole('article', { name: 'Lumenar' })
+  await expect(answer.getByText('<img src=', { exact: false })).toBeVisible()
+  await expect(answer.locator('img')).toHaveCount(0)
+  // The address inside the quoted HTML, the picture and the named link. Never the script.
+  expect(await answer.getByRole('link').evaluateAll((all) => all.map((a) => new URL((a as HTMLAnchorElement).href).origin))).toEqual(['https://t.example', 'https://t.example', 'https://evil.example'])
+  await expect(answer.getByRole('link', { name: 'Your bank' })).toHaveAttribute('rel', /noopener noreferrer/)
+  await expect(answer.getByText('(evil.example)')).toBeVisible()
+  expect(out).toEqual([])
+})
+
+test('a refused message says why, and a failed answer can be asked for again', async ({ page }) => {
+  const now = await talking(page)
+  let full = true
+  await page.route('**/api/app/chats/c1/messages', (r) => { if (!full) return r.fallback(); full = false; return r.fulfill({ status: 429, json: { error: { code: 'budget', message: 'You reached the limit for today. It starts again tomorrow.' } } }) })
+  const broke = { ...REPLY, status: 'failed', error: 'Your email did not answer. Nothing was sent.' }
+  await page.route('**/api/app/chats/c1/events', (r) => { now.messages = [MINE, broke]; return r.fulfill(live(broke)) })
+  const b = await ready(page)
+  await b.fill('What is new?')
+  await b.press('Enter')
+  await expect(page.getByText('Not sent. You reached the limit for today. It starts again tomorrow.')).toBeVisible()
+  await button(page, 'Change it').click()
+  await expect(b).toHaveValue('What is new?')
+  await b.press('Enter')
+  await expect(page.getByText('Your email did not answer. Nothing was sent.')).toBeVisible()
+  await expect(button(page, 'Try again')).toBeVisible()
+  expect(now.sent[0].text).toBe('What is new?')
+})
+
+/* ---------- workspaces ---------- */
+/** The person as a newer server describes them. Without this the stand-in leaves these fields out, as servers do today. */
+const person2 = (page: Page, more: object) => page.route('**/api/app/me', async (r) => { if (r.request().method() !== 'GET') return r.fallback(); const was = await r.fetch(); return was.ok() ? r.fulfill({ json: { ...await was.json(), ...more } }) : r.fulfill({ response: was }) })
+const ALONE = { id: 'w2', name: 'Test Person', kind: 'personal', domain: null }, COMPANY = { id: 'w1', name: 'Acme', kind: 'company', domain: null }
+
+test('joining is asked before the privacy notice, also on a server without chats, and a refusal is explained', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => { if (/\/api\/app\/(consent|workspace\/join)/.test(r.url())) asked.push(new URL(r.url()).pathname.slice(8)) })
+  await person2(page, { operator: false, workspace: ALONE, may_join: { domain: 'acme.com' } })
+  let no = true
+  await page.route('**/api/app/workspace/join', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ domain: 'acme.com' })
+    if (no) return r.fulfill({ status: 409, json: { error: { code: 'not_empty', message: 'You already made something here.' } } })
+    return r.fulfill({ json: { id: 'p1', name: 'Test Person', email: 'test.person@acme.com', role: 'member', operator: false, job: null, onboarded: false, company: { name: 'Acme', domain: 'acme.com' }, notifications: { approval: [], stopped: [], result: [], weekly_digest: false, quiet_from: '19:00', quiet_to: '08:00' }, workspace: COMPANY, may_join: null } })
+  })
+  await page.goto('/')
+  await button(page, 'Use the test sign-in').click()
+  await page.getByRole('button', { name: /^Join acme\.com/ }).click()
+  await expect(page.getByText('You already made something here.')).toBeVisible()
+  no = false
+  await page.getByRole('button', { name: /^Join acme\.com/ }).click()
+  await expect(page.getByRole('heading', { name: 'Two quick questions' })).toBeVisible()
+  expect(asked).toEqual(['/workspace/join', '/workspace/join'])
+})
+
+test('someone alone sees no people and no models, and a no about them is not a fault', async ({ page }) => {
+  await page.route('**/api/app/inferstack/**', (r) => r.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'No.' } } }))
+  await person2(page, { operator: false, workspace: ALONE, may_join: null })
+  await start(page)
+  await account(page).click()
+  await expect(page.getByText('You work on your own.', { exact: false })).toBeVisible()
+  const main = page.getByRole('main')
+  for (const name of [/^People/, /^Connections/, /^Checklist/, /^Engines/, /^Usage/, /^Requests/, /^API keys/]) await expect(main.getByRole('link', { name })).toHaveCount(0)
+  await visit(page, '/settings/people')
+  await expect(page.getByText('This page is for companies, where several people use Lumenar.')).toBeVisible()
+  await visit(page, '/engines')
+  await expect(page.getByText('Only whoever runs this server can see this')).toBeVisible()
+  await expect(page.getByText("Some of this didn't load")).toHaveCount(0)
+})
+
+test('an admin of a company without a domain manages people, and the models only when they run the server', async ({ page }) => {
+  await person2(page, { operator: false, workspace: COMPANY, may_join: null })
+  await start(page)
+  await account(page).click()
+  await expect(page.getByText('You work in Acme.', { exact: false })).toBeVisible()
+  const main = page.getByRole('main')
+  for (const name of [/^People/, /^Policies/, /^Data rules/]) await expect(main.getByRole('link', { name })).toBeVisible()
+  await expect(main.getByRole('link', { name: /^Engines/ })).toHaveCount(0)
+  await page.unroute('**/api/app/me')
+  await person2(page, { operator: true, workspace: COMPANY, may_join: null })
+  await page.reload()
+  await expect(main.getByRole('link', { name: /^Engines/ })).toBeVisible()
+})
+
+test('a server from before workspaces shows an admin everything it did', async ({ page }) => {
+  await start(page)
+  await account(page).click()
+  for (const name of [/^People/, /^Policies/, /^Engines/, /^API keys/]) await expect(page.getByRole('main').getByRole('link', { name })).toBeVisible()
+  await expect(page.getByText(/You work (in|on)/)).toHaveCount(0)
 })
