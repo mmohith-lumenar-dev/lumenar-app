@@ -26,6 +26,20 @@ test('only the sign-ins the server has are offered', async ({ page }) => {
   await expect(page.getByText(/sample data/i)).toHaveCount(0)
 })
 
+test('someone who is not invited is told what to do, and other reasons get the usual words', async ({ page }) => {
+  await page.goto('/?signin=failed&why=not_invited')
+  await expect(page.getByRole('alert')).toContainText('This address has no access to Lumenar')
+  await expect(page.getByRole('alert')).toContainText('Ask an admin to invite you')
+  await expect(button(page, 'Continue with Google')).toBeVisible()
+  for (const q of ['signin=failed', 'signin=failed&why=something_new']) {
+    await page.goto(`/?${q}`)
+    await expect(page.getByRole('alert')).toContainText("That sign-in didn't work")
+  }
+  await page.goto('/?why=not_invited')
+  await expect(button(page, 'Continue with Google')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('someone signs in with a code by email', async ({ page, context }) => {
   await context.addCookies([{ name: 'codes', value: 'on', url: 'http://localhost:5293' }])
   await page.goto('/settings/setup?signin=failed')

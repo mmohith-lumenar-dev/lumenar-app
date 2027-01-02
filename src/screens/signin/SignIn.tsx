@@ -18,10 +18,13 @@ const providers = (w: Ways): [id: Provider, label: string][] => [
   ...(w.google ? [['google', 'Continue with Google'] as [Provider, string]] : []), ...(w.microsoft ? [['microsoft', 'Continue with Microsoft'] as [Provider, string]] : []),
   ...(__DEV_SERVER__ ? [['mock', 'Use the test sign-in'] as [Provider, string]] : []),
 ]
-/** What the server puts in the address when a sign-in comes back without a session: `?signin=failed`. */
+/** What the server puts in the address when a sign-in comes back without a session: `?signin=failed`, and `&why=` when it can say more. */
 const WHY: Record<string, [title: string, text: string]> = {
   failed: ["That sign-in didn't work", 'Nothing changed. Try again, or use the way you signed in with the first time.'],
+  'failed not_invited': ['This address has no access to Lumenar', 'Ask an admin to invite you, or use your work account.'],
 }
+/** A `why` this page doesn't know gets the usual words. */
+const whyNot = () => { const q = search(), is = q.get('signin') ?? ''; return [`${is} ${q.get('why')}`, is].filter((k) => Object.hasOwn(WHY, k)).map((k) => WHY[k])[0] }
 /** The address a code went to, for as long as the code works. Reading the email can make a phone load this page again, and the code has to fit somewhere then. */
 const ASKED = 'lumenar-code'
 const asked = (): string | null => { try { const x = JSON.parse(sessionStorage.getItem(ASKED) ?? 'null'); return x && x.until > Date.now() ? String(x.email) : null } catch { return null } }
@@ -80,7 +83,7 @@ const Panel = () => (
     </h2>
   </section>
 )
-export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) => { const { gone } = useUi(), key = search().get('signin') ?? '', why = Object.hasOwn(WHY, key) ? WHY[key] : undefined; return (
+export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) => { const { gone } = useUi(), why = whyNot(); return (
   <div className="flex h-dvh flex-col overflow-y-auto bg-canvas md:flex-row">
     <Panel />
     <main className="flex flex-1 flex-col items-center px-6 py-8 md:overflow-y-auto md:py-12"><div className="m-auto grid w-full max-w-88 gap-8 md:gap-12">

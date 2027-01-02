@@ -54,6 +54,9 @@ paths:
 
         When the person comes back without a session, send them to `/?signin=failed`. The sign-in page says that
         nothing changed, and to try again or use the other account.
+
+        When the address may not join, send them to `/?signin=failed&why=not_invited`. The page then says to ask an admin
+        for an invite. `why` is left out for everything else, and the page treats one it doesn't know as if it were left out.
       security: []
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string, enum: [microsoft, google, mock] } }
