@@ -55,7 +55,7 @@ export type Ui = {
   gone: string | null
 }
 export type Data = {
-  me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; chats: S['ChatInfo'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
+  me: S['Me']; workspace: S['Workspace']; agents: S['Agent'][]; chats: S['Chat'][]; drafts: S['Draft'][]; approvals: S['Approval'][]; decided_list: S['Approval'][]; people: S['Person'][]; teams: S['Team'][]
   templates: S['Template'][]; sources: S['Source'][]; apps: S['App'][]; connections: S['Connection'][]; requests: S['AdminRequest'][]; engines: Engines
   /** Parts the server doesn't have yet. Their lists are empty here, which is not the same as having nothing in them. */
   off: Name[]
@@ -367,10 +367,13 @@ async function deliver(key: string) {
     keepMessages(at, out.message, out.reply)
     setUi((u) => { delete u.talk.sending[at] })
     void refresh('chats')
-    void hear(at)
+    // A turn that couldn't start is over already, and says why itself.
+    if (isWorking(out.reply)) void hear(at)
   } catch (e) {
     if (!ui.talk.sending[at]) return
     setUi((u) => { u.talk.sending[at].no = no(e) })
+    // So the page knows about the pause too, and who can end it.
+    if (e instanceof ApiError && e.code === 'paused') void refresh('workspace')
     if (route() !== (at === 'new' ? 'home' : 'chat-' + at)) notice(`${words(e)} Your message is kept in the chat.`)
   }
 }

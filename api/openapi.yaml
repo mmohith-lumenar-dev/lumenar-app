@@ -25,7 +25,7 @@ servers: [{ url: /api/app }]
 security: [{ session: [] }]
 tags:
   - { name: account, description: Signing in and the person who is signed in }
-  - { name: chats, description: Talking with Lumenar }
+  - { name: chats, description: Talking to Lumenar }
   - { name: workspace, description: Company rules and people }
   - { name: agents, description: Agents that are turned on }
   - { name: drafts, description: 'Building, changing and fixing an agent' }
@@ -208,60 +208,60 @@ paths:
     get:
       tags: [chats]
       operationId: listChats
-      summary: This person's own chats, the newest first
-      description: Until this route exists it answers 404, and the app opens on the page that describes a job instead.
-      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ChatInfo' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: The person's chats, the last used first. At most 200
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Chat' } } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     post:
       tags: [chats]
       operationId: createChat
-      summary: An empty chat. The server gives it a title once it knows what it is about
-      responses: { '201': { description: Made, content: { application/json: { schema: { $ref: '#/components/schemas/ChatInfo' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: An empty chat. It is named after its first message
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Chat' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /chats/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [chats]
       operationId: getChat
-      summary: One chat with all its messages, the oldest first
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Chat' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: A chat with its newest 200 messages, the oldest first
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ChatWithMessages' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     patch:
       tags: [chats]
       operationId: renameChat
-      summary: Change the title
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string, minLength: 1, maxLength: 200 } } } } } }
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ChatInfo' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: Give a chat another name
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string, minLength: 1, maxLength: 120 } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Chat' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
     delete:
       tags: [chats]
       operationId: deleteChat
-      summary: Delete the chat. What was made in it, such as an email that was sent or an agent, stays
-      responses: { '204': { description: Gone }, '4XX': { $ref: '#/components/responses/Error' } }
+      summary: Delete a chat and its messages. What it asked the person to approve stays in Approvals
+      responses: { '204': { description: Deleted }, '4XX': { $ref: '#/components/responses/Error' } }
   /chats/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
       tags: [chats]
       operationId: sendMessage
-      summary: Say something. The answer starts at once and is filled in while it is made
+      summary: Say something. The reply comes back empty and `working`, and fills in on /events
       description: |
-        `client_id` is made by the app, one per message. The same one again is the same message, so trying again after a lost
-        answer never asks twice. The work goes on when the page is closed. 409 `busy` while the last answer is still being made,
-        409 `consent_required` or `paused`, 429 `budget` when the limit of the day is reached.
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text, client_id], properties: { text: { type: string, minLength: 1, maxLength: 20000 }, client_id: { type: string, format: uuid } } } } } }
-      responses: { '202': { description: Started, content: { application/json: { schema: { type: object, required: [message, reply], properties: { message: { $ref: '#/components/schemas/Message' }, reply: { $ref: '#/components/schemas/Message' } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
+        The same client_id again gives the same two messages, as they are now, and starts nothing. So after a lost
+        connection the app sends the message again with the same client_id. 409 `busy` while Lumenar still answers in
+        this chat, 409 `consent_required` or `paused` when it may not start, 429 `rate_limited` after many messages in an hour.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: false, required: [text, client_id], properties: { text: { type: string, minLength: 1, maxLength: 20000 }, client_id: { type: string, minLength: 1, maxLength: 100, description: 'Made by the app, a new one for each message' } } } } } }
+      responses: { '202': { description: Accepted, content: { application/json: { schema: { type: object, required: [message, reply], properties: { message: { $ref: '#/components/schemas/Message' }, reply: { $ref: '#/components/schemas/Message' } } } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /chats/{id}/stop:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
       tags: [chats]
-      operationId: stopChat
-      summary: Stop the answer that is being made. What is already there stays. Nothing happens when there is none
+      operationId: stopReply
+      summary: Stop the reply that is being worked on. Also fine when there is none
       responses: { '204': { description: Stopped }, '4XX': { $ref: '#/components/responses/Error' } }
   /chats/{id}/events:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [chats]
-      operationId: streamChat
-      summary: Server-sent events. Each one is `event message` with one whole Message as its data
+      operationId: followChat
+      summary: 'Server-sent events. Each is `event: message` with a whole Message as its data'
       description: |
-        Always the whole message and never a piece of one, so a dropped connection costs nothing. After connecting, the app also asks
-        for the chat once, to see what it missed. It lets go of the stream when no message is `working`.
+        First the newest messages (up to 20), then a message again each time it changes. Replace the one with the same id.
+        The stream stays open between replies and ends after about half an hour; EventSource connects again by itself and
+        gets the newest messages once more. 429 `too_many` when too many pages follow something at once.
       responses: { '200': { description: OK, content: { text/event-stream: { schema: { $ref: '#/components/schemas/Message' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
 
   # ---------- workspace ----------
@@ -281,7 +281,7 @@ paths:
     post:
       tags: [workspace]
       operationId: joinWorkspace
-      summary: Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. 409 `not_empty` when something was already made, 403 for any other domain
+      summary: Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. Always as a member, also the first one there, so a company can be without an admin. 409 `not_empty` when something was already made, 403 for any other domain
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [domain], properties: { domain: { type: string, maxLength: 253, examples: [acme.com] } } } } } }
       responses: { '200': { description: The person as they are now, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /workspace/pause:
@@ -1140,36 +1140,40 @@ components:
       type: object
       properties: { name: { type: string, minLength: 1, maxLength: 120 }, job: { type: [string, 'null'] }, onboarded: { type: boolean }, notifications: { $ref: '#/components/schemas/Notifications' }, timezone: { type: string, description: 'The zone this person lives by. 422 on `fields.timezone` for an unknown one, and then nothing of the call is saved', examples: [Asia/Kolkata] } }
 
-    ChatInfo:
+    Chat:
       type: object
       required: [id, title, updated_at]
       properties:
         id: { type: string }
-        title: { type: string, description: Empty until the server has one }
+        title: { type: string }
         updated_at: { type: string, format: date-time }
-    Chat:
-      allOf:
-        - { $ref: '#/components/schemas/ChatInfo' }
-        - { type: object, required: [messages], properties: { messages: { type: array, items: { $ref: '#/components/schemas/Message' } } } }
+    ChatWithMessages:
+      type: object
+      required: [id, title, updated_at, messages]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        updated_at: { type: string, format: date-time }
+        messages: { type: array, items: { $ref: '#/components/schemas/Message' } }
     Message:
       type: object
       required: [id, role, text, status, steps, approval_ids, draft_id, error, created_at]
       properties:
         id: { type: string }
         role: { type: string, enum: [person, lumenar] }
-        text: { type: string, description: 'From Lumenar this is Markdown. The app shows no HTML and no images from it, and says where each link goes' }
-        status: { type: string, enum: [working, done, stopped, failed], description: A message from a person is always done }
-        steps: { type: array, items: { $ref: '#/components/schemas/Step' }, description: 'What was done for the answer, in order' }
-        approval_ids: { type: array, items: { type: string }, description: Questions asked in this answer. They are in `GET /approvals` before they are here }
-        draft_id: { type: [string, 'null'], description: An agent that was drafted in this answer. It is in `GET /drafts` before it is here. Nothing runs until the person turns it on }
-        error: { type: [string, 'null'], description: 'With failed, one plain sentence that can be shown as it is' }
+        text: { type: string, description: 'Markdown from Lumenar, plain text from the person. Empty until there is an answer' }
+        status: { type: string, enum: [working, done, stopped, failed] }
+        steps: { type: array, items: { $ref: '#/components/schemas/Step' } }
+        approval_ids: { type: array, items: { type: string }, description: 'What waits for a yes, as in GET /approvals. The chat never says yes itself' }
+        draft_id: { type: [string, 'null'], description: 'An agent draft this made, for GET /drafts/{id}' }
+        error: { type: [string, 'null'], description: One plain sentence that can be shown as it is. Only when failed }
         created_at: { type: string, format: date-time }
     Step:
       type: object
       required: [id, label, status]
       properties:
         id: { type: string }
-        label: { type: string, description: 'In plain words, such as "Searched your email". Never a tool name' }
+        label: { type: string, examples: [Searched your email] }
         status: { type: string, enum: [running, done, failed] }
 
     Consent:

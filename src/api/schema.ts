@@ -309,13 +309,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * This person's own chats, the newest first
-         * @description Until this route exists it answers 404, and the app opens on the page that describes a job instead.
-         */
+        /** The person's chats, the last used first. At most 200 */
         get: operations["listChats"];
         put?: never;
-        /** An empty chat. The server gives it a title once it knows what it is about */
+        /** An empty chat. It is named after its first message */
         post: operations["createChat"];
         delete?: never;
         options?: never;
@@ -332,15 +329,15 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** One chat with all its messages, the oldest first */
+        /** A chat with its newest 200 messages, the oldest first */
         get: operations["getChat"];
         put?: never;
         post?: never;
-        /** Delete the chat. What was made in it, such as an email that was sent or an agent, stays */
+        /** Delete a chat and its messages. What it asked the person to approve stays in Approvals */
         delete: operations["deleteChat"];
         options?: never;
         head?: never;
-        /** Change the title */
+        /** Give a chat another name */
         patch: operations["renameChat"];
         trace?: never;
     };
@@ -356,10 +353,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Say something. The answer starts at once and is filled in while it is made
-         * @description `client_id` is made by the app, one per message. The same one again is the same message, so trying again after a lost
-         *     answer never asks twice. The work goes on when the page is closed. 409 `busy` while the last answer is still being made,
-         *     409 `consent_required` or `paused`, 429 `budget` when the limit of the day is reached.
+         * Say something. The reply comes back empty and `working`, and fills in on /events
+         * @description The same client_id again gives the same two messages, as they are now, and starts nothing. So after a lost
+         *     connection the app sends the message again with the same client_id. 409 `busy` while Lumenar still answers in
+         *     this chat, 409 `consent_required` or `paused` when it may not start, 429 `rate_limited` after many messages in an hour.
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -379,8 +376,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop the answer that is being made. What is already there stays. Nothing happens when there is none */
-        post: operations["stopChat"];
+        /** Stop the reply that is being worked on. Also fine when there is none */
+        post: operations["stopReply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -397,11 +394,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Server-sent events. Each one is `event message` with one whole Message as its data
-         * @description Always the whole message and never a piece of one, so a dropped connection costs nothing. After connecting, the app also asks
-         *     for the chat once, to see what it missed. It lets go of the stream when no message is `working`.
+         * Server-sent events. Each is `event: message` with a whole Message as its data
+         * @description First the newest messages (up to 20), then a message again each time it changes. Replace the one with the same id.
+         *     The stream stays open between replies and ends after about half an hour; EventSource connects again by itself and
+         *     gets the newest messages once more. 429 `too_many` when too many pages follow something at once.
          */
-        get: operations["streamChat"];
+        get: operations["followChat"];
         put?: never;
         post?: never;
         delete?: never;
@@ -437,7 +435,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. 409 `not_empty` when something was already made, 403 for any other domain */
+        /** Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. Always as a member, also the first one there, so a company can be without an admin. 409 `not_empty` when something was already made, 403 for any other domain */
         post: operations["joinWorkspace"];
         delete?: never;
         options?: never;
@@ -1808,41 +1806,40 @@ export interface components {
              */
             timezone?: string;
         };
-        ChatInfo: {
+        Chat: {
             id: string;
-            /** @description Empty until the server has one */
             title: string;
             /** Format: date-time */
             updated_at: string;
         };
-        Chat: components["schemas"]["ChatInfo"] & {
+        ChatWithMessages: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
             messages: components["schemas"]["Message"][];
         };
         Message: {
             id: string;
             /** @enum {string} */
             role: "person" | "lumenar";
-            /** @description From Lumenar this is Markdown. The app shows no HTML and no images from it, and says where each link goes */
+            /** @description Markdown from Lumenar, plain text from the person. Empty until there is an answer */
             text: string;
-            /**
-             * @description A message from a person is always done
-             * @enum {string}
-             */
+            /** @enum {string} */
             status: "working" | "done" | "stopped" | "failed";
-            /** @description What was done for the answer, in order */
             steps: components["schemas"]["Step"][];
-            /** @description Questions asked in this answer. They are in `GET /approvals` before they are here */
+            /** @description What waits for a yes, as in GET /approvals. The chat never says yes itself */
             approval_ids: string[];
-            /** @description An agent that was drafted in this answer. It is in `GET /drafts` before it is here. Nothing runs until the person turns it on */
+            /** @description An agent draft this made, for GET /drafts/{id} */
             draft_id: string | null;
-            /** @description With failed, one plain sentence that can be shown as it is */
+            /** @description One plain sentence that can be shown as it is. Only when failed */
             error: string | null;
             /** Format: date-time */
             created_at: string;
         };
         Step: {
             id: string;
-            /** @description In plain words, such as "Searched your email". Never a tool name */
+            /** @example Searched your email */
             label: string;
             /** @enum {string} */
             status: "running" | "done" | "failed";
@@ -3363,7 +3360,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["ChatInfo"][];
+                        data: components["schemas"]["Chat"][];
                     };
                 };
             };
@@ -3379,13 +3376,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Made */
+            /** @description Created */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatInfo"];
+                    "application/json": components["schemas"]["Chat"];
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -3408,7 +3405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Chat"];
+                    "application/json": components["schemas"]["ChatWithMessages"];
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -3425,7 +3422,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Gone */
+            /** @description Deleted */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -3458,7 +3455,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatInfo"];
+                    "application/json": components["schemas"]["Chat"];
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -3477,13 +3474,13 @@ export interface operations {
             content: {
                 "application/json": {
                     text: string;
-                    /** Format: uuid */
+                    /** @description Made by the app, a new one for each message */
                     client_id: string;
                 };
             };
         };
         responses: {
-            /** @description Started */
+            /** @description Accepted */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3498,7 +3495,7 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
-    stopChat: {
+    stopReply: {
         parameters: {
             query?: never;
             header?: never;
@@ -3519,7 +3516,7 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
-    streamChat: {
+    followChat: {
         parameters: {
             query?: never;
             header?: never;

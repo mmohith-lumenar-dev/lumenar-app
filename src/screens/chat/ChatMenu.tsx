@@ -13,7 +13,7 @@ export function ChatMenu({ id, title }: { id: string; title: string }) {
     </Menu>
     <Dialog open={ask === 'name'} onClose={shut} title="Rename this chat">
       <form className="grid gap-4" onSubmit={async (e) => { e.preventDefault(); if (name.trim() && await act.renameChat(id, name.trim())) shut() }}>
-        <Field label="Name">{(p) => <Input {...p} autoFocus maxLength={200} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} />}</Field>
+        <Field label="Name">{(p) => <Input {...p} autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} />}</Field>
         <div className="flex justify-end gap-2"><Button size="lg" look="quiet" onClick={shut}>Cancel</Button><Button size="lg" look="main" type="submit" disabled={!name.trim()}>Rename</Button></div>
       </form>
     </Dialog>

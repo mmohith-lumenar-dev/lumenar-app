@@ -8,7 +8,7 @@ type ScriptStep = { label: string; ms: number; fails?: boolean }
 type After = { do: 'ask'; to: string; name: string; subject: string; body: string } | { do: 'draft'; request: string } | null
 type Script = { steps: ScriptStep[]; text: string; after: After }
 export type StoredMessage = S['Message'] & { client_id?: string; /** Still being made. */ plays?: Script & { from: number } }
-export type StoredChat = S['ChatInfo'] & { messages: StoredMessage[] }
+export type StoredChat = S['Chat'] & { messages: StoredMessage[] }
 
 const THINK = 500, LETTERS = 0.32, MIN = 6e4, DAY = 864e5
 const step = (label: string, ms = 1100, fails = false): ScriptStep => ({ label, ms, fails })
@@ -89,9 +89,9 @@ type Env = {
   db: () => Db; clock: () => number; iso: (t?: number) => string; uid: (p: string) => string; save: () => void; wake: () => void
   refuse: (status: number, code: string, message: string) => never; found: <T>(x: T | undefined | null) => T; needConsent: () => void; draft: (request: string) => string
 }
-type Ops = 'listChats' | 'createChat' | 'getChat' | 'renameChat' | 'deleteChat' | 'sendMessage' | 'stopChat' | 'streamChat'
+type Ops = 'listChats' | 'createChat' | 'getChat' | 'renameChat' | 'deleteChat' | 'sendMessage' | 'stopReply' | 'followChat'
 export function chats({ db, clock, iso, uid, save, wake, refuse, found, needConsent, draft }: Env) {
-  const byId = (id: string) => found(db().chats.find((c) => c.id === id)), info = ({ id, title, updated_at }: StoredChat): S['ChatInfo'] => ({ id, title, updated_at })
+  const byId = (id: string) => found(db().chats.find((c) => c.id === id)), info = ({ id, title, updated_at }: StoredChat): S['Chat'] => ({ id, title, updated_at })
   const view = ({ client_id: _, plays: __, ...m }: StoredMessage): S['Message'] => m
   const people = () => [...db().people.filter((p) => p.id !== db().me.id && p.status === 'active'), ...db().assistant.people].flatMap(({ name, email }) => (name ? [{ name, email }] : []))
   /** Why it can't look at email now. */
@@ -127,7 +127,7 @@ export function chats({ db, clock, iso, uid, save, wake, refuse, found, needCons
     listChats: () => ({ data: [...db().chats].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(info) }),
     createChat() { const c: StoredChat = { id: uid('ch'), title: '', updated_at: iso(), messages: [] }; db().chats.unshift(c); return info(c) },
     getChat: ({ p }) => { const c = byId(p.id); return { ...info(c), messages: c.messages.map(view) } },
-    renameChat({ p, body }) { const c = byId(p.id), title = body.title.trim(); if (!title || title.length > 200) refuse(422, 'invalid', 'Give the chat a name of at most 200 letters.'); c.title = title; return info(c) },
+    renameChat({ p, body }) { const c = byId(p.id), title = body.title.trim(); if (!title || title.length > 120) refuse(422, 'invalid', 'Give the chat a name of at most 120 letters.'); c.title = title; return info(c) },
     deleteChat({ p }) { const c = byId(p.id); db().chats = db().chats.filter((x) => x !== c); return null },
     sendMessage({ p, body }) {
       const c = byId(p.id), i = c.messages.findIndex((m) => m.client_id === body.client_id)
@@ -143,19 +143,21 @@ export function chats({ db, clock, iso, uid, save, wake, refuse, found, needCons
       c.title ||= body.text.trim().replace(/\s+/g, ' ').slice(0, 60)
       return { message: view(message), reply: view(reply) }
     },
-    stopChat({ p }) { byId(p.id).messages.forEach(halt); return null },
-    streamChat({ p, signal }) {
+    stopReply({ p }) { byId(p.id).messages.forEach(halt); return null },
+    followChat({ p, signal }) {
       byId(p.id)
       const enc = new TextEncoder(), wait = (ms: number) => new Promise((f) => setTimeout(f, ms))
       return new Response(new ReadableStream<Uint8Array>({
         async start(out) {
-          // Sends the newest message whenever it changed, and closes some time after nothing is being made any more.
+          const say = (m: StoredMessage) => out.enqueue(enc.encode(`event: message\ndata: ${JSON.stringify(view(m))}\n\n`))
+          wake(); byId(p.id).messages.slice(-20, -1).forEach(say)
+          // Then the newest message whenever it changed, and closes some time after nothing is being made any more.
           for (let was = '', quiet = 0; !signal.aborted && quiet < 20; quiet++) {
             wake(); save()
             const m = db().chats.find((c) => c.id === p.id)?.messages.at(-1)
             if (!m) break
             const now = JSON.stringify(view(m))
-            if (now !== was) { out.enqueue(enc.encode(`event: message\ndata: ${now}\n\n`)); was = now }
+            if (now !== was) { say(m); was = now }
             if (m.plays) quiet = 0
             await wait(120)
           }

@@ -81,7 +81,9 @@ export async function* chatEvents(id: string, signal: AbortSignal, lost: (is: bo
       for await (const text of sse(res.body)) { const m = aMessage(text); if (m) { misses = 0; yield m } }
     } catch (e) {
       if (signal.aborted) return
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) throw e
+      // Too many pages follow something at once: the connection is fine, and asking now and then goes on.
+      if (e instanceof ApiError && e.status === 429) continue
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) throw e
       lost(true)
     }
   }

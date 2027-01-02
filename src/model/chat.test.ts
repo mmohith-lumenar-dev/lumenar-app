@@ -20,6 +20,9 @@ test('a list asked for too early loses nothing', () => {
   expect(got.messages.map((m) => m.id)).toEqual(['m1', 'm2'])
   expect(putMessages(got, msg({ text: 'Hello', status: 'done' })).messages[1].text).toBe('Hello')
   expect(putMessages(got, msg({ id: 'm3' })).messages).toHaveLength(3)
+  // A long chat comes with its newest messages only. What is already on the page stays above them.
+  const old = msg({ id: 'm0', role: 'person', status: 'done', created_at: '2027-01-02T08:00:00Z' }), late = msg({ id: 'm4', created_at: '2027-01-02T10:00:00Z' })
+  expect(mergeChat(chat(old, said), chat(said, late)).messages.map((m) => m.id)).toEqual(['m0', 'm1', 'm4'])
 })
 test('steps in a few words', () => {
   expect(stepWords([step('done')])).toBe('1 step')

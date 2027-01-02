@@ -42,7 +42,7 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
 ## Chats
 
 The front of the app. Until `GET /chats` exists and answers 404, the app opens on the page that describes a job, so the rest can be
-released first. Any other error there stops the app from opening.
+released first. With any other error there the app opens, and says that some of it didn't load.
 
 - **Every event is the whole message.** The app keeps whichever version is further along, so a repeated or late event does no harm. After each
   new connection it also asks for the chat once, and every 5 seconds while an answer is being made.
@@ -52,13 +52,15 @@ released first. Any other error there stops the app from opening.
   A chat never says yes by itself.
 - **`label` of a step** and **`error`** are shown as they are. Say what was done in plain words, never the name of a tool.
 - **`text` is Markdown.** HTML in it is shown as text, images become links, and only web and email addresses can be opened.
-- **Refusing:** 409 `consent_required` shows the privacy notice and then sends the message again. For `busy`, `paused` and `budget` the app shows your
-  `message` next to what the person wrote, and keeps it.
+- **Refusing:** 409 `consent_required` shows the privacy notice and then sends the message again. For `busy`, `paused`, `rate_limited` and `too_many` the app
+  shows your `message` next to what the person wrote, and keeps it. An admin can end a pause right there. A turn that can't start may also answer 202
+  with a `failed` reply that says why.
 
 ## Who someone works with
 
 `operator`, `workspace` and `may_join` on `/me` may be missing on an older server, and the app then works as before. With `may_join`, someone new is
-asked whether to join that domain or work alone, before the privacy notice, because agreeing to it counts as having made something. `POST /workspace/join` answers the new `/me`, and the app then asks for everything again. After something was made, answer 409 `not_empty`.
+asked whether to join that domain or work alone, before the privacy notice, because agreeing to it counts as having made something.
+`POST /workspace/join` answers the new `/me`, and the app then asks for everything again. After something was made, answer 409 `not_empty`.
 `role` is the role in the person's own workspace. With `kind: personal` the app hides people, invites and company accounts. Pages about the
 models are only for an `operator`. The app asks everyone's server whether the models answer, to explain a wait, and takes a 403 there calmly. The server still has to refuse all of it.
 

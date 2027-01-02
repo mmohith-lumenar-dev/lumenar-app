@@ -1,7 +1,7 @@
 /* What is known about a chat, put together from three places that can be out of step: the answer to a send, the live events and the list asked for again. */
 import type { Schemas } from '../api/client'
 
-export type Chat = Schemas['Chat']
+export type Chat = Schemas['ChatWithMessages']
 export type Message = Schemas['Message']
 export type Step = Schemas['Step']
 
@@ -14,12 +14,13 @@ export function newer(was: Message, got: Message): Message {
   const a = far(was), b = far(got), i = a.findIndex((x, n) => x !== b[n])
   return i < 0 || b[i] > a[i] ? got : was
 }
-/** Messages are never taken out of a chat, so one the server's list doesn't have yet is simply newer than that list. */
-export const mergeChat = (was: Chat | undefined, got: Chat): Chat =>
-  !was ? got : { ...got, messages: [...got.messages.map((m) => { const had = was.messages.find((x) => x.id === m.id); return had ? newer(had, m) : m }), ...was.messages.filter((m) => !got.messages.some((x) => x.id === m.id))] }
+/** Where a message goes by its time. Two of the same moment keep the order they came in. */
+const place = (to: Message[], m: Message) => { const t = Date.parse(m.created_at); let i = to.length; while (i && Date.parse(to[i - 1].created_at) > t) i--; to.splice(i, 0, m) }
+/** Messages are never taken out of a chat, so one the server's list doesn't have is newer than that list, or older than the part it sends. */
+export const mergeChat = (was: Chat | undefined, got: Chat): Chat => (was ? { ...got, messages: putMessages(was, ...got.messages).messages } : got)
 export const putMessages = (chat: Chat, ...got: Message[]): Chat => {
   const messages = [...chat.messages]
-  for (const m of got) { const i = messages.findIndex((x) => x.id === m.id); if (i < 0) messages.push(m); else messages[i] = newer(messages[i], m) }
+  for (const m of got) { const i = messages.findIndex((x) => x.id === m.id); if (i < 0) place(messages, m); else messages[i] = newer(messages[i], m) }
   return { ...chat, messages }
 }
 
