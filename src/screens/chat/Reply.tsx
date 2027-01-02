@@ -69,9 +69,9 @@ export const Reply = memo(({ m, last, onAgain }: { m: Message; last: boolean; on
     </article>
   )
 })
-export const Said = memo(({ text, no, waiting, onAgain, onBack }: { text: string; no?: string | null; waiting?: boolean; onAgain?: () => void; onBack?: () => void }) => (
+export const Said = memo(({ text, no, waiting, fix = 'Try again', onAgain, onBack }: { text: string; no?: string | null; waiting?: boolean; /** What the button that fixes it says. */ fix?: string; onAgain?: () => void; onBack?: () => void }) => (
   <article aria-label="You" aria-busy={waiting || undefined} className="grid justify-items-end gap-2">
     <p className="max-w-[85%] rounded-panel rounded-br-in bg-layer px-4 py-2.5 text-read break-words whitespace-pre-wrap">{text}</p>
-    {no && <div role="alert" className="flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2"><p className="text-sm text-stop">Not sent. {no}</p><Button size="sm" look="quiet" onClick={onBack}>Change it</Button><Button size="sm" onClick={onAgain}>Try again</Button></div>}
+    {no && <div role="alert" className="flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2"><p className="text-sm text-stop">Not sent. {no}</p><Button size="sm" look="quiet" onClick={onBack}>Change it</Button><Button size="sm" onClick={onAgain}>{fix}</Button></div>}
   </article>
 ))
