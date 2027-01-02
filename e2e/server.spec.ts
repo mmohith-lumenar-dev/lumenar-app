@@ -41,10 +41,15 @@ test('someone signs in with a code by email', async ({ page, context }) => {
   await button(page, 'Use another address').click()
   await expect(page.getByLabel('Work email')).toHaveValue('sam@company.com')
   await button(page, 'Email me a code').click()
+  // A phone may load the page again after a look in the mail app. The code that came still has a place.
+  await expect(page.getByLabel('6-digit code')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('status')).toContainText('If sam@company.com can use Lumenar')
   await page.getByLabel('6-digit code').fill('123 456')
   await button(page, 'Sign in').click()
   await expect(page.getByLabel('Your name')).toHaveValue('Test Person')
   await expect(page).toHaveURL(/\/settings\/setup$/)
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain('sam@company.com')
 })
 
 test('someone signs in, sees their name and Home, reloads and signs out', async ({ page }) => {
