@@ -8,15 +8,12 @@ async function start(page: Page) {
   page.on('pageerror', (e) => wrong.push(String(e)))
   await page.goto('/')
   await button(page, 'Continue with Google').click()
-  await page.getByText('Finance', { exact: true }).click()
-  await button(page, 'Start').click()
-  await button(page, 'Skip the tour').click()
   await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
   return wrong
 }
 const cause = (page: Page, trouble: string) => page.evaluate((t) => (globalThis as unknown as { lumenar: { cause: (t: string) => void } }).lumenar.cause(t), trouble)
 const visit = async (page: Page, path: string) => { await page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')) }, path) }
-const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+const menu = async (page: Page, name: string) => { await page.getByRole('link', { name: 'Settings, Jordan Lee' }).click(); await page.getByRole('main').getByRole('link', { name: new RegExp('^' + name) }).click() }
 const main = (page: Page) => page.getByRole('main')
 
 test('the morning brief is read, and a new one only shows once it is there', async ({ page }) => {
@@ -33,7 +30,7 @@ test('the morning brief is read, and a new one only shows once it is there', asy
   expect(wrong).toEqual([])
 })
 
-test('an invitation is accepted only after the yes in Approvals', async ({ page }) => {
+test('an invitation is accepted only after the yes in Needs you', async ({ page }) => {
   const wrong = await start(page)
   await menu(page, 'Meetings')
   const card = page.getByRole('article', { name: 'Onboarding call' }), started = main(page).getByRole('status').filter({ hasText: 'Accept "Onboarding call"' })
@@ -183,6 +180,7 @@ test('important people are added, suggested and removed', async ({ page }) => {
 test('without consent the notice comes first, and then what was asked for goes on', async ({ page }) => {
   await start(page)
   await cause(page, 'no_consent')
+  await page.reload()
   await visit(page, '/meetings')
   await expect(page.getByText('Lumenar needs your yes first')).toBeVisible()
   await button(page, 'Accept: Onboarding call').click()
@@ -217,7 +215,7 @@ test('no account and a signed out account each say so, and nothing new starts', 
 })
 test('a paused company can read, but starts nothing', async ({ page }) => {
   await start(page)
-  await button(page, /engines|models/i).first().click()
+  await page.getByRole('link', { name: 'Settings, Jordan Lee' }).click()
   await button(page, 'Pause all').click()
   await page.getByRole('dialog').getByRole('textbox').fill('Checking something')
   await page.getByRole('dialog').getByRole('button', { name: /^Pause/ }).click()

@@ -29,7 +29,7 @@ export function MeetingCard({ m, stuck }: { m: Meeting; stuck: boolean }) {
         <Badge>{RESPONSE[m.my_response]}</Badge>
       </div>
       {m.clash_with && <p className="flex items-start gap-2 text-sm"><CircleAlert size={14} className="mt-0.5 shrink-0 text-muted" aria-hidden />At the same time as "{m.clash_with}", which you accepted.</p>}
-      {m.question ? <Notice tone="wait" icon={CalendarClock} title={ASKS[m.question.asks]} action={<Button size="sm" aria-label={`Open the question: ${m.title}`} onClick={() => act.openQuestion(m.question!.approval_id)}>Open the question</Button>}>This waits for your yes in Approvals.</Notice>
+      {m.question ? <Notice tone="wait" icon={CalendarClock} title={ASKS[m.question.asks]} action={<Button size="sm" aria-label={`Open the question: ${m.title}`} onClick={() => act.openQuestion(m.question!.approval_id)}>Open the question</Button>}>This waits for your yes in Needs you.</Notice>
         : moving ? <p className="text-sm text-muted">You asked for something here. See "Started here" above.</p>
         : <div className="flex flex-wrap gap-2">
           {!mine && m.my_response !== 'accepted' && <Button size="sm" icon={Check} aria-label={`Accept: ${m.title}`} disabled={stuck} onClick={() => answer('accept')}>Accept</Button>}

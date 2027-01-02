@@ -39,7 +39,17 @@ const SEND = { did: 'Sent', not: 'Not sent', sent: 'sent', soon: 'Sending', fail
 const DO: typeof SEND = { did: 'Done', not: 'Not done', sent: 'done', soon: 'Happening', failed: "It didn't work.", no: "Don't do it", now: 'Do it now' }
 /** A message is sent. Anything else is done, and must never read as sent. */
 export const verbs = (to: Recipients) => (isMessage(to) ? SEND : DO)
-export const sendLabel = (w: Pick<World, 'teams'>, to: Recipients) => (!isMessage(to) ? 'Approve' : audience(w, to) === 'only me' ? 'Send to me' : `Send to ${audience(w, to)}`)
+type Known = { people?: { name: string; email: string }[] }
+/** The one person a message goes to: the first name of someone we know, the whole name when two share it, or else the address. Never a name guessed from an address. */
+export function onlyOne(w: Pick<World, 'teams'> & Known, to: Recipients): string | null {
+  if (headcount(w, to) !== 1) return null
+  const m = teamOf(w, to.team_id)?.members[0], email = (m?.email ?? to.extra[0]).toLowerCase(), people = w.people ?? []
+  const name = (m?.name ?? people.find((p) => p.email.toLowerCase() === email)?.name)?.trim()
+  if (!name || name.includes('@')) return m?.email ?? to.extra[0]
+  const first = name.split(/\s+/)[0]
+  return people.some((p) => p.email.toLowerCase() !== email && p.name.trim().split(/\s+/)[0].toLowerCase() === first.toLowerCase()) ? name : first
+}
+export const sendLabel = (w: Pick<World, 'teams'> & Known, to: Recipients) => (!isMessage(to) ? 'Approve' : audience(w, to) === 'only me' ? 'Send to me' : `Send to ${onlyOne(w, to) ?? audience(w, to)}`)
 
 const inside = (w: Pick<World, 'me'>, x: string) => x.toLowerCase().endsWith('@' + w.me.company.domain)
 const andList = (x: string[]) => x.join(' and ')

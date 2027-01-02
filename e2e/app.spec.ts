@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 import axe from 'axe-core'
 
 const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name, exact: typeof name === 'string' })
-/** Signs in, answers the two questions and skips the tour. Fails the test on any error in the console and on any call to another site. */
+/** Signs in. Nothing is asked and nothing is in the way. Fails the test on any error in the console and on any call to another site. */
 async function start(page: Page) {
   const wrong: string[] = []
   page.on('console', (m) => m.type() === 'error' && wrong.push(m.text()))
@@ -10,9 +10,6 @@ async function start(page: Page) {
   page.on('request', (r) => { if (!/^(http:\/\/localhost:519\d|data:|blob:)/.test(r.url())) wrong.push('outside request: ' + r.url()) })
   await page.goto('/')
   await button(page, 'Continue with Google').click()
-  await page.getByText('Finance', { exact: true }).click()
-  await button(page, 'Start').click()
-  await button(page, 'Skip the tour').click()
   await expect(page.getByRole('heading', { name: 'What should be done?' })).toBeVisible()
   await expect(page.getByText('Demo with sample data.')).toBeVisible()
   return wrong
@@ -23,6 +20,7 @@ const visit = async (page: Page, path: string) => { await page.evaluate((p) => {
 
 test('from a sentence to a running agent', async ({ page }) => {
   const wrong = await start(page)
+  await visit(page, '/agents/new')
   await page.getByRole('textbox', { name: 'What should be done?' }).fill("Every Monday at 9, pull last week's sales, write a short summary and email it to the sales team.")
   await button(page, 'Show me the steps').click()
   await expect(page).toHaveURL(/\/drafts\//)
@@ -100,6 +98,7 @@ test('a meeting is answered, not sent', async ({ page }) => {
 
 test('what comes later is not offered yet', async ({ page }) => {
   await start(page)
+  await visit(page, '/agents/new')
   await expect(page.getByRole('button', { name: 'Meetings of the week' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Templates' })).toHaveCount(0)
   await visit(page, '/connections')
@@ -153,6 +152,7 @@ test('a key is shown once, and can be revoked', async ({ page }) => {
 
 test('connecting an account comes back to the same place', async ({ page }) => {
   await start(page)
+  await visit(page, '/agents/new')
   await page.getByRole('textbox', { name: 'What should be done?' }).fill('Every weekday at 8, list new leads from HubSpot and send them to me.')
   await button(page, 'Show me the steps').click()
   await page.waitForURL(/\/drafts\//)
@@ -171,6 +171,7 @@ test('a failed sign-in is explained, pages are real links and a rewrite is kept'
   await page.goto('/?signin=failed')
   await expect(page.getByText("That sign-in didn't work")).toBeVisible()
   await start(page)
+  await page.getByRole('link', { name: 'Settings, Jordan Lee' }).click()
   await expect(page.getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/audit')
   await visit(page, '/inbox')
   await page.getByRole('button', { name: /Email this summary to 8 people/ }).click()
@@ -209,6 +210,7 @@ test.describe('when things go wrong', () => {
   })
   test('a busy server keeps the work and says when to try again', async ({ page }) => {
     await start(page)
+    await visit(page, '/agents/new')
     await cause(page, 'rate_limited')
     const box = page.getByRole('textbox', { name: 'What should be done?' })
     await box.fill('Every Friday, check the stock sheet and send it to me')
@@ -225,15 +227,17 @@ test.describe('when things go wrong', () => {
   })
   test('signing in changes the card and leaves the panel beside it alone', async ({ page }) => {
     await page.goto('/')
+    await expect(button(page, 'Continue with Google')).toBeVisible()
+    await cause(page, 'may_join')
     const panel = await page.getByRole('region', { name: 'What Lumenar does' }).elementHandle()
     await button(page, 'Continue with Google').click()
-    await expect(page.getByRole('heading', { name: 'Two quick questions' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Who will you work with?' })).toBeVisible()
     expect(await panel!.evaluate((el) => el.isConnected)).toBe(true)
   })
   test('an ended session returns to sign-in and leaves nothing behind', async ({ page }) => {
     await start(page)
-    await button(page, /Jordan Lee/).click()
-    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await page.getByRole('link', { name: 'Settings, Jordan Lee' }).click()
+    await button(page, 'Sign out').click()
     await expect(button(page, 'Continue with Google')).toBeVisible()
     await expect(page.getByText('Monday sales brief')).toHaveCount(0)
   })
@@ -246,7 +250,7 @@ test.describe('when things go wrong', () => {
   })
 })
 
-const PAGES = ['/', '/approvals', '/agents', '/brief', '/meetings', '/follow-ups', '/documents', '/settings/my-rules', '/settings/writing-style', '/settings/important-people', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
+const PAGES = ['/', '/chats/ch-week', '/chats/nobody', '/agents/new', '/settings', '/approvals', '/agents', '/brief', '/meetings', '/follow-ups', '/documents', '/settings/my-rules', '/settings/writing-style', '/settings/important-people', '/docs', '/inbox', '/agents/sales', '/agents/sup', '/settings/preferences', '/settings/my-connections', '/settings/privacy', '/settings/setup', '/settings/people', '/connections', '/policies', '/rules', '/audit', '/engines', '/usage', '/requests', '/keys', '/settings/keys', '/components']
 for (const [look, width, height, scheme] of [['light', 1280, 860, 'light'], ['dark', 1280, 860, 'dark'], ['phone', 375, 812, 'light']] as const)
   test(`every page works and can be read: ${look}`, async ({ page }) => {
     test.setTimeout(90_000)
@@ -278,3 +282,40 @@ test('an account for the whole company starts with the least it may do', async (
   await expect(d.getByRole('radio', { name: /Look things up.*can never change anything/ })).toBeChecked()
   await expect(d.getByRole('radio', { name: /make changes/ })).not.toBeChecked()
 })
+
+for (const [look, width, height, colorScheme] of [['desktop', 1280, 860, 'light'], ['phone', 375, 812, 'dark']] as const)
+  test(`leaving, removing and having no admin can be read and used: ${look}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 })
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const wrong = await start(page), bad: string[] = []
+    await page.setViewportSize({ width, height })
+    await page.evaluate(axe.source)
+    const check = async (at: string) => {
+      await page.waitForTimeout(250)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      if (wide > 1) bad.push(`${at}: ${wide}px too wide`)
+      bad.push(...(await page.evaluate(async () => (await (globalThis as unknown as { axe: typeof axe }).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v) => `${v.id}: ${v.nodes[0].target.join(' ')}`))).map((x) => `${at}: ${x}`))
+    }
+    // The sample is asked again when a page is shown anew.
+    const now = async (t: string) => { await cause(page, t); await page.reload(); await expect(page.getByRole('main')).toBeVisible(); await page.evaluate(axe.source) }
+    await now('in_company')
+    await visit(page, '/settings/people')
+    await button(page, 'Remove Sam Patel').click()
+    await expect(page.getByRole('dialog', { name: 'Remove Sam Patel from Sample company?' })).toBeVisible()
+    await check('remove')
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect(page.getByRole('row', { name: /Sam Patel/ })).toHaveCount(0)
+    await check('people')
+    await now('no_admin')
+    await visit(page, '/policies')
+    await expect(page.getByText('This page needs an admin')).toBeVisible()
+    await check('no admin')
+    await visit(page, '/settings')
+    await button(page, 'Leave').click()
+    await check('leave')
+    await button(page, 'Leave Sample company').click()
+    await expect(page.getByText('You work on your own.', { exact: false })).toBeVisible()
+    await check('alone')
+    expect(bad).toEqual([])
+    expect(wrong).toEqual([])
+  })

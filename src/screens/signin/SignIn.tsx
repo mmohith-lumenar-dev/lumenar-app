@@ -54,7 +54,7 @@ export const SignInCard = ({ onIn }: { onIn: (p: Provider) => void }) => {
   const [ways, setWays] = useState(USUAL)
   useEffect(() => { let here = true; if (!demo) ok(api.GET('/auth/ways')).then((w) => { if (here) setWays(w) }, () => {}); return () => { here = false } }, [])
   return <div className="grid w-full max-w-88 gap-8">
-    <Head title="Sign in to Lumenar" text="Use your work account. If you're new and your company has Lumenar, you join it by signing in." />
+    <Head title="Sign in to Lumenar" text="Use the account whose email and calendar Lumenar should help with." />
     <div className="grid gap-2">{providers(ways).map(([id, label], i) => <Button key={id} size="lg" look={i ? 'plain' : 'main'} onClick={() => onIn(id)}>{label}</Button>)}</div>
     {ways.email_code && <div className="grid gap-6"><p className="text-center text-sm text-muted">or</p><EmailCode /></div>}
   </div>
@@ -71,6 +71,22 @@ export function WelcomeCard({ name: known, onDone }: { name: string; onDone: (na
     </form>
   )
 }
+/** The one question worth asking first, because it can't be changed once something was made or agreed to. No answer is the better one, so neither stands out. */
+export function JoinCard({ domain, onJoin, onAlone }: { domain: string; onJoin: () => Promise<string | null>; onAlone: () => void }) {
+  const [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null)
+  const run = async (f: () => Promise<string | null | unknown>) => { if (busy) return; setBusy(true); setNo(null); const x = await f(); setBusy(false); if (typeof x === 'string') setNo(x) }
+  const way = (title: string, text: string, f: () => Promise<unknown>) => <button type="button" aria-disabled={busy || undefined} onClick={() => void run(f)} className="press grid gap-1 rounded-card border border-line2 bg-canvas px-4 py-4 text-left hover:border-control"><span className="font-medium">{title}</span><span className="text-sm text-muted">{text}</span></button>
+  return (
+    <div className="rise grid w-full max-w-88 gap-8">
+      <Head title="Who will you work with?" text="You can still join later, until you have made something here." />
+      <div className="grid gap-3">
+        {way(`Join ${domain}`, 'You join as a member, with the same company rules as everyone who signs in from there. Your chats and your email stay yours.', onJoin)}
+        {way('Use it on my own', 'Only you, with your own rules.', async () => onAlone())}
+      </div>
+      {no && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={no} /></div>}
+    </div>
+  )
+}
 /** Always graphite, in both themes. The wordmark, the star and the promise in words. Each line of the promise rises from behind its own edge; the padding keeps the tails of p and y inside the clip. */
 const Panel = () => (
   <section data-theme="dark" aria-label="What Lumenar does" className="relative flex shrink-0 flex-col justify-between gap-6 overflow-hidden bg-chrome p-6 text-ink md:w-[54%] md:gap-12 md:p-12">
@@ -83,7 +99,8 @@ const Panel = () => (
     </h2>
   </section>
 )
-export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) => { const { gone } = useUi(), why = whyNot(); return (
+type Welcome = { is: 'questions'; name: string; tour: boolean } | { is: 'join'; domain: string; onAlone: () => void }
+export const SignIn = ({ welcome }: { welcome?: Welcome }) => { const { gone } = useUi(), why = whyNot(); return (
   <div className="flex h-dvh flex-col overflow-y-auto bg-canvas md:flex-row">
     <Panel />
     <main className="flex flex-1 flex-col items-center px-6 py-8 md:overflow-y-auto md:py-12"><div className="m-auto grid w-full max-w-88 gap-8 md:gap-12">
@@ -92,7 +109,9 @@ export const SignIn = ({ welcome, tour }: { welcome?: string; tour?: boolean }) 
       {welcome === undefined && !gone && why && <div role="alert"><Notice tone="stop" icon={CircleAlert} title={why[0]}>{why[1]}</Notice></div>}
       {welcome === undefined
         ? <SignInCard onIn={act.signIn} />
-        : <WelcomeCard name={welcome} onDone={async (name, job) => { /* Welcomed from here on, also for someone who leaves during the tour: the daily brief waits for it. */ await act.updateMe({ name, job, onboarded: true, timezone: ZONE }); if (tour) act.tour(0) }} />}
+        : welcome.is === 'join'
+        ? <JoinCard domain={welcome.domain} onJoin={() => act.join(welcome.domain)} onAlone={welcome.onAlone} />
+        : <WelcomeCard name={welcome.name} onDone={async (name, job) => { /* Welcomed from here on, also for someone who leaves during the tour: the daily brief waits for it. */ await act.updateMe({ name, job, onboarded: true, timezone: ZONE }); if (welcome.tour) act.tour(0) }} />}
     </div></main>
   </div>
 ) }

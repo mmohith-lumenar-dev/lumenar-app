@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { type App, type Need, type Use, accessState, accountsFor, blockedTools, connOf, granted, isAdmin, isApproved, mayConnect, mayManage, offered, ownerWords } from '../model/rules'
-import { type State, act } from '../model/store'
+import { type State, act, noAdmin } from '../model/store'
 import { AddDialog, type Offer } from './AddDialog'
 import { ConnectDialog } from './ConnectDialog'
 import type { ConnectionCardProps } from './ConnectionCard'
@@ -26,7 +26,7 @@ export function useConnector(s: State, on: For = {}): { ui: ReactNode; connect: 
   const ui = <>
     {add && (
       <AddDialog
-        offers={s.apps.map((app) => ({ app, state: state(app) }))} admin={isAdmin(s)} blocked={blockedTools} start={add.kind} review={add.review} onClose={() => setAdd(null)} onInspect={act.inspect}
+        offers={s.apps.map((app) => ({ app, state: state(app) }))} admin={isAdmin(s)} none={noAdmin(s)} blocked={blockedTools} start={add.kind} review={add.review} onClose={() => setAdd(null)} onInspect={act.inspect}
         onPick={(app) => { setAdd(null); const c = accountsFor(s, app.id).find((x) => x.status === 'on'); if (on.draft && c) void act.useAccount(on.draft, c.id); else connect(app.id) }}
         onAsk={async (app) => { await act.askFor({ app_id: app.id }, why); setAdd(null) }}
         onApprove={async (app, tools) => { await act.approveApp(app, tools); setAdd(null); if (app.auth !== 'none') setAsk({ app: { ...app, approved_tools: tools }, need: [] }) }}
@@ -34,7 +34,7 @@ export function useConnector(s: State, on: For = {}): { ui: ReactNode; connect: 
     )}
     {ask && (
       <ConnectDialog
-        key={ask.app.id} app={ask.app} owners={ownersOf(s, ask.app, __LATER__ || ask.company).filter((o) => !ask.company || o === 'company')} need={ask.need} max={offered(ask.app).filter((t) => !blockedTools(ask.app).includes(t))} canAsk={__LATER__ && !isAdmin(s) && !askedFor(s, ask.app.id)}
+        key={ask.app.id} app={ask.app} owners={ownersOf(s, ask.app, __LATER__ || ask.company).filter((o) => !ask.company || o === 'company')} need={ask.need} max={offered(ask.app).filter((t) => !blockedTools(ask.app).includes(t))} none={noAdmin(s)} canAsk={__LATER__ && !noAdmin(s) && !isAdmin(s) && !askedFor(s, ask.app.id)}
         onClose={() => setAsk(null)} onAsk={async () => { await act.askFor({ app_id: ask.app.id }, why); setAsk(null) }}
         onGo={async (owner, tools) => { await act.signInTo({ app: ask.app.id, owner, tools, draft: on.draft }); setAsk(null) }}
       />

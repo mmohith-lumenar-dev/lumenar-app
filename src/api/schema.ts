@@ -302,6 +302,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's chats, the last used first. At most 200 */
+        get: operations["listChats"];
+        put?: never;
+        /** An empty chat. It is named after its first message */
+        post: operations["createChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** A chat with its newest 200 messages, the oldest first */
+        get: operations["getChat"];
+        put?: never;
+        post?: never;
+        /** Delete a chat and its messages. What it asked the person to approve stays in Approvals */
+        delete: operations["deleteChat"];
+        options?: never;
+        head?: never;
+        /** Give a chat another name */
+        patch: operations["renameChat"];
+        trace?: never;
+    };
+    "/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say something. The reply comes back empty and `working`, and fills in on /events
+         * @description The same client_id again gives the same two messages, as they are now, and starts nothing. So after a lost
+         *     connection the app sends the message again with the same client_id. 409 `busy` while Lumenar still answers in
+         *     this chat, 409 `consent_required` or `paused` when it may not start, 429 `rate_limited` after many messages in an hour.
+         */
+        post: operations["sendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop the reply that is being worked on. Also fine when there is none */
+        post: operations["stopReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Server-sent events. Each is `event: message` with a whole Message as its data
+         * @description First the newest messages (up to 20), then a message again each time it changes. Replace the one with the same id.
+         *     The stream stays open between replies and ends after about half an hour; EventSource connects again by itself and
+         *     gets the newest messages once more. 429 `too_many` when too many pages follow something at once.
+         */
+        get: operations["followChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace": {
         parameters: {
             query?: never;
@@ -318,6 +424,40 @@ export interface paths {
         head?: never;
         /** Change company rules. Admins only */
         patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/workspace/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move from a workspace of one's own to the company of one's email address, `may_join` in `GET /me`. Always as a member, also the first one there, so a company can be without an admin. 409 `not_empty` when something was already made, 403 for any other domain */
+        post: operations["joinWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave a company that formed by its domain (`workspace.kind` is `company` and `workspace.domain` is set) for a workspace of one's own, with everything one made. The company's rules and pause stop applying. There is no way back once something was made, so ask first. 409 `last_admin` when others would be left without an admin, `personal_workspace` when there is nothing to leave, `not_supported` in the workspace of the company that runs the server */
+        post: operations["leaveWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/workspace/pause": {
@@ -368,7 +508,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Take an invite back. 409 for someone who is already here. Admins only */
+        /** Take an invite back, or remove a person from a company that formed by its domain. They keep their account and everything they made, in a workspace of their own, and need an invite to come back. 409 `yourself` for oneself, `not_supported` for a person in the workspace of the company that runs the server. Admins only */
         delete: operations["removeInvite"];
         options?: never;
         head?: never;
@@ -1575,6 +1715,9 @@ export interface components {
                  * @example too_late
                  * @example not_supported
                  * @example invalid
+                 * @example not_empty
+                 * @example personal_workspace
+                 * @example yourself
                  */
                 code: string;
                 /** @description One plain sentence that can be shown as it is. No keys and no held-back values */
@@ -1641,7 +1784,10 @@ export interface components {
         Me: components["schemas"]["PersonRef"] & {
             /** Format: email */
             email: string;
+            /** @description In their own workspace */
             role: components["schemas"]["Role"];
+            /** @description May see and change what the whole server shares, such as the AI engines. An admin of a workspace is not always one */
+            operator: boolean;
             /** @description Kind of work, to order the examples */
             job: string | null;
             onboarded: boolean;
@@ -1650,6 +1796,22 @@ export interface components {
                 name: string;
                 domain: string;
             };
+            workspace: {
+                id: string;
+                name: string;
+                /**
+                 * @description personal: only this person is in it, and nobody can be invited
+                 * @enum {string}
+                 */
+                kind: "personal" | "company";
+                /** @description The domain whose people may join. Null when it is not joined that way */
+                domain: string | null;
+            };
+            /** @description The company this person can still join with `POST /workspace/join`. Null when there is none, or once they have made or agreed to anything, so ask before the privacy notice */
+            may_join: {
+                /** @example acme.com */
+                domain: string;
+            } | null;
         };
         MePatch: {
             name?: string;
@@ -1661,6 +1823,44 @@ export interface components {
              * @example Asia/Kolkata
              */
             timezone?: string;
+        };
+        Chat: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ChatWithMessages: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            messages: components["schemas"]["Message"][];
+        };
+        Message: {
+            id: string;
+            /** @enum {string} */
+            role: "person" | "lumenar";
+            /** @description Markdown from Lumenar, plain text from the person. Empty until there is an answer */
+            text: string;
+            /** @enum {string} */
+            status: "working" | "done" | "stopped" | "failed";
+            steps: components["schemas"]["Step"][];
+            /** @description What waits for a yes, as in GET /approvals. The chat never says yes itself */
+            approval_ids: string[];
+            /** @description An agent draft this made, for GET /drafts/{id} */
+            draft_id: string | null;
+            /** @description One plain sentence that can be shown as it is. Only when failed */
+            error: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Step: {
+            id: string;
+            /** @example Searched your email */
+            label: string;
+            /** @enum {string} */
+            status: "running" | "done" | "failed";
         };
         Consent: {
             /** @description Nothing was agreed to yet, or the notice changed in a way that needs a new yes */
@@ -3162,6 +3362,201 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
+    listChats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Chat"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    createChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatWithMessages"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    deleteChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    renameChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    sendMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** @description Made by the app, a new one for each message */
+                    client_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: components["schemas"]["Message"];
+                        reply: components["schemas"]["Message"];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    stopReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    followChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["Message"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
     getWorkspace: {
         parameters: {
             query?: never;
@@ -3203,6 +3598,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    joinWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example acme.com */
+                    domain: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The person as they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    leaveWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -3319,7 +3763,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Taken back */
+            /** @description Taken back or removed */
             204: {
                 headers: {
                     [name: string]: unknown;

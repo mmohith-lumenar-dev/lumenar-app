@@ -9,10 +9,10 @@ type P = {
   where?: { value: string | null; options: App[]; onPick: (app: string) => void }
   said: { app: string; how: 'cancelled' | 'failed' } | null; /** Left out when an agent can only use what its job needs. */ onAdd?: () => void
   /** Admins approve plugins and MCP servers, so only they see those words. */
-  admin?: boolean
+  admin?: boolean; /** Why there is no admin to ask. */ none?: string | null
 }
 /** Only what this agent needs, with what it may do. Anything missing is connected from here. */
-export function ConnectStep({ needs, extras, request, where, said, onAdd, admin }: P) {
+export function ConnectStep({ needs, extras, request, where, said, onAdd, admin, none }: P) {
   const open = needs.filter((n) => n.state !== 'ok').length, all = !open && !(where && !where.value), n = needs.length
   return (
     <div className="mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-6">
@@ -21,7 +21,7 @@ export function ConnectStep({ needs, extras, request, where, said, onAdd, admin 
         <p className="text-muted">{all ? 'Everything this agent needs is connected. Check what it may do, then continue.' : 'It only gets what you allow here, and nothing else.'}</p>
         {request && <p className="text-muted">You asked: "{request}"</p>}
       </div>
-      {said && <Notice tone={said.how === 'failed' ? 'stop' : 'plain'} icon={CircleAlert} title={said.how === 'failed' ? `${said.app} didn't connect` : `You cancelled the ${said.app} sign-in`}>{said.how === 'failed' ? "The sign-in didn't go through, so nothing changed. Try again, or ask your admin if it keeps happening." : 'Nothing changed. You can connect it when you are ready.'}</Notice>}
+      {said && <Notice tone={said.how === 'failed' ? 'stop' : 'plain'} icon={CircleAlert} title={said.how === 'failed' ? `${said.app} didn't connect` : `You cancelled the ${said.app} sign-in`}>{said.how === 'failed' ? `The sign-in didn't go through, so nothing changed. Try again${none ? '.' : ', or ask your admin if it keeps happening.'}` : 'Nothing changed. You can connect it when you are ready.'}</Notice>}
       {where && <ChoiceList label="Where is the data?" value={where.value} onChange={where.onPick} options={where.options.map((a) => ({ v: a.id, l: a.name, d: a.description }))} />}
       {n > 0 && <ul data-tour="connect" className="grid gap-3">{needs.map((c) => <ConnectionCard key={c.app.id} {...c} />)}</ul>}
       {(onAdd || extras.length > 0) && <Section title="Anything else it can use" aside={onAdd && <Button size="sm" icon={Plus} onClick={onAdd}>{admin ? 'Add an app, plugin or MCP server' : 'Add an app'}</Button>}>

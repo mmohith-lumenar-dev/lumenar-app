@@ -20,9 +20,8 @@ import { DisconnectDialog } from '../../parts/DisconnectDialog'
 import { MessagePreview, WordDiff } from '../../parts/Message'
 import { PlanChip, PlanList } from '../../parts/PlanList'
 import { type Gate, type Status, statusWord } from '../../parts/status'
-import { PauseAll, ServerStatus } from '../../shell/ServerStatus'
+import { PauseAll } from '../../shell/PauseAll'
 import { Sidebar } from '../../shell/Sidebar'
-import { TabStrip } from '../../shell/TitleBar'
 import { UndoBar } from '../../shell/UndoBar'
 import { Badge, Button, Checkbox, ChoiceList, Dialog, Drawer, Empty, Field, Fold, IconButton, Input, Kbd, List, Menu, MenuItem, Notice, Popover, Segmented, Select, Switch, Tabs, Textarea, Tip } from '../../ui'
 import { GUIDE } from '../../model/guide'
@@ -40,7 +39,9 @@ import { ChangeBox } from '../builder/ChangeBox'
 import { FixCard } from '../builder/FixCard'
 import { QuestionDock, SchedulePicker } from '../builder/QuestionDock'
 import { TestTimeline } from '../builder/TestTimeline'
-import { Composer } from '../home/Composer'
+import { Ask } from '../chat/Ask'
+import { Reply, Said } from '../chat/Reply'
+import { Composer } from '../home/JobComposer'
 import { startsFor } from '../home/Home'
 import { NeedsYou } from '../home/HomeLists'
 import { ApprovalCard } from '../inbox/ApprovalCard'
@@ -58,7 +59,7 @@ import { LimitRow, PolicyRow, RuleRow, RuleTester } from '../settings/Safety'
 import { InviteBar, PeopleTable, SetupList } from '../settings/Setup'
 import { ConnectionRow } from '../settings/Connections'
 import { ChannelRow, NotifyGrid, ThemePicker } from '../settings/You'
-import { SignInCard, WelcomeCard } from '../signin/SignIn'
+import { JoinCard, SignInCard, WelcomeCard } from '../signin/SignIn'
 
 /* Sample data only. Nothing on this page changes the app. */
 const no = () => {}
@@ -69,8 +70,8 @@ const db = seed(), world = practiceWorld('plan'), { apps: APPS, sources: SOURCES
 const agents = db.agents.map(({ was: _, standing: __, edits: ___, ...a }, i): Schemas['Agent'] => ({ ...a, my_role: 'owner', next_run_at: new Date(Date.now() + 864e5).toISOString(), check: checkPeople(W, a.plan.recipients), waiting_approval_id: null, standing_yes: null, spent_usd: [0.021, 0.034, 0.008, 5.02][i], reference_spent_usd: [0.09, 0.12, 0.03, 9.4][i] }))
 const approvals = db.approvals.map(({ pending: _, ...a }): Schemas['Approval'] => ({ ...a, agent_name: agents.find((x) => x.id === a.agent_id)?.plan.name ?? 'Your assistant', check: checkPeople(W, a.recipients) })), [stockAsk, salesAsk, group, meetingAsk] = approvals
 const engines = ENGINES.map((e, i): Engine => ({ ...e, up: !i, copies: i ? null : { up: 1, of: 2 }, error: i ? 'connection refused' : null, context: e.ctx, sha256: null, score: null }))
-const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines }, off: [] }
-function blankUi() { return { theme: 'System' as const, side: true, tabs: [], agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, job: { text: '', busy: false, problem: null }, tasks: [], building: null, preparing: [], learning: false, say: { text: '', busy: false, no: null, found: null }, consent: false, welcomed: false, gone: null } }
+const sample: State = { ...blankUi(), ...W, connections: db.connections, agents, chats: db.chats, approvals, drafts: [], decided_list: [], people: db.people, templates: db.templates, requests: db.requests, engines: { status: 'ok', version: '0.4', uptime_s: 9e4, policy: 'balanced', data: engines }, off: [] }
+function blankUi() { return { theme: 'System' as const, side: true, agentTab: {}, sel: null, decided: false, justOn: null, bench: {}, tour: { at: null, tip: null, done: [] }, practice: null, connected: null, live: {}, edits: {}, talk: { sending: {}, asked: null, lost: false }, job: { text: '', busy: false, problem: null }, tasks: [], building: null, preparing: [], learning: false, say: { text: '', busy: false, no: null, found: null }, consent: false, welcomed: false, gone: null } }
 const sales = agents[0], sup = agents[3], tested = practiceDraft('test'), said = practiceDraft('plan').plan, full = tested.plan, job: Job = jobOf(W, full), test = tested.test!
 const running = { ...test, status: 'running' as const, runs: test.runs.map((r, i) => ({ ...r, status: (['done', 'running', 'queued'] as const)[i], output: i ? null : r.output })) }
 const stopped = { msg: sup.stopped!.message, tries: attemptsWords(sup.stopped!.attempts), tech: sup.stopped!.detail }
@@ -147,13 +148,19 @@ export function Components() {
         <Group title="Shell">
           <Show name="Brand"><Row><Star size={32} /><Wordmark height={14} /><StarShape size={32} className="text-agent" /><DarkBar /></Row></Show>
           <Show name="AgentMark · one shape per status"><Row>{(Object.keys(statusWord) as Status[]).map((x) => <span key={x} className="inline-flex items-center gap-2"><AgentMark status={x} named={false} />{statusWord[x]}</span>)}</Row></Show>
-          <Show name="Sidebar, ServerStatus" tall={640}><Sidebar at="agents" agents={4} inbox={6} me="Jordan Lee" role="admin" onNew={no} onGo={no} onViewAs={no} onSignOut={no} server={<ServerStatus paused={null} engines={engines} next="Weekly stock check, Friday at 15:00." admin onEngines={no} onPause={no} onResume={no} />} /></Show>
-          <div className="grid content-start gap-6"><Show name="TabStrip"><TabStrip at="2" onGo={no} onClose={no} tabs={[{ id: '1', label: 'Daily support digest', status: 'stopped' }, { id: '2', label: 'Monday sales brief', status: 'live' }, { id: 'approvals', label: 'Approvals' }]} /></Show><Show name="UndoBar"><UndoBar label="email to Sales team (8)" words={verbs(full.recipients)} until={until} onUndo={no} onSend={no} /></Show></div>
+          <Show name="Sidebar" tall={640}><Sidebar at="chat-ch-week" chats={db.chats} needs={3} me="Jordan Lee" onNew={no} onGo={no} onSearch={no} onHide={no} /></Show>
+          <div className="grid content-start gap-6"><Show name="UndoBar"><UndoBar label="email to Sales team (8)" words={verbs(full.recipients)} until={until} onUndo={no} onSend={no} /></Show></div>
         </Group>
         <Group title="Gate">
           {GATES.map((g) => <Show key={g.kind} name={`GateLine · ${g.kind}`}><GateLine gate={g} job={{ ...job, sends: g.kind !== 'none' }} /></Show>)}
           <Show name="GateLine · parts still to choose"><GateLine gate={ASKS} job={{ ...job, day: null, when: 'No day chosen yet', to: null, near: null }} /></Show>
           <Show name="GateRow · inside lists" wide><ol className="grid gap-4">{GATES.slice(0, 7).map((g) => <GateRow key={g.kind} gate={g} />)}</ol></Show>
+        </Group>
+        <Group title="Chat">
+          <Show name="Ask · ready, and while it answers" wide><div className="grid gap-4"><Ask chat="sample" label="Sample message" working={false} waits={false} onTell={no} onStop={no} status="Asks before sending, unless your rules allow it." /></div></Show>
+          <Show name="Said, Reply" wide><div className="grid gap-6">{db.chats[1].messages.map((m) => m.role === 'person' ? <Said key={m.id} text={m.text} /> : <Reply key={m.id} m={m} last />)}</div></Show>
+          <Show name="Said · not sent"><Said text="Email Noor that Friday works" no="You seem to be offline." onAgain={no} onBack={no} /></Show>
+          <Show name="Reply · stopped, failed"><div className="grid gap-6">{(['stopped', 'failed'] as const).map((status) => <Reply key={status} last onAgain={no} m={{ id: status, role: 'lumenar', text: '', status, steps: [{ id: '1', label: 'Searched your email', status: 'done' }], approval_ids: [], draft_id: null, error: null, created_at: '' }} />)}</div></Show>
         </Group>
         <Group title="Home">
           <Show name="Composer, StartingPoints" wide><Composer starts={starts.slice(0, 3)} all={starts} onSubmit={soon} /></Show>
@@ -232,7 +239,7 @@ export function Components() {
           <Show name="KeyTable" wide><KeyTable keys={db.keys} onRevoke={no} /></Show>
           <Show name="SecretBox"><SecretBox secret="sk-lmn-sample-0000" /></Show>
         </Group>
-        <Group title="Sign-in"><Show name="SignInCard"><div className="flex justify-center py-4"><SignInCard onIn={no} /></div></Show><Show name="WelcomeCard"><div className="flex justify-center py-4"><WelcomeCard name="Jordan Lee" onDone={no} /></div></Show></Group>
+        <Group title="Sign-in"><Show name="SignInCard"><div className="flex justify-center py-4"><SignInCard onIn={no} /></div></Show><Show name="WelcomeCard"><div className="flex justify-center py-4"><WelcomeCard name="Jordan Lee" onDone={no} /></div></Show><Show name="JoinCard"><div className="flex justify-center py-4"><JoinCard domain="company.com" onJoin={async () => null} onAlone={no} /></div></Show></Group>
       </main>
     </div></Store.Provider>
   )

@@ -31,9 +31,9 @@ export function ApproveTools({ app, blocked, on, onChange }: { app: App; blocked
 }
 export const lookTools = (app: App) => app.tools.filter((t) => t.does === 'look').map((t) => t.name)
 
-type P = { offers: Offer[]; admin: boolean; blocked: (app: App) => string[]; start?: App['kind']; review?: App; onClose: () => void; onPick: (app: App) => void; onAsk: (app: App) => void; /** Reads a server's tools from its link. Throws words that can be shown. */ onInspect: (url: string) => Promise<App>; onApprove: (app: App, tools: string[]) => void }
+type P = { offers: Offer[]; admin: boolean; /** Why there is no admin to ask. */ none?: string | null; blocked: (app: App) => string[]; start?: App['kind']; review?: App; onClose: () => void; onPick: (app: App) => void; onAsk: (app: App) => void; /** Reads a server's tools from its link. Throws words that can be shown. */ onInspect: (url: string) => Promise<App>; onApprove: (app: App, tools: string[]) => void }
 /** Apps, plugins and MCP servers in one place. Admins review; everyone else picks or asks. */
-export function AddDialog({ offers, admin, blocked, start = 'app', review, onClose, onPick, onAsk, onInspect, onApprove }: P) {
+export function AddDialog({ offers, admin, none, blocked, start = 'app', review, onClose, onPick, onAsk, onInspect, onApprove }: P) {
   const [kind, setKind] = useState<App['kind']>(review?.kind ?? start), [q, setQ] = useState(''), [url, setUrl] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const [look, setLook] = useState<App | null>(review ?? null), [on, setOn] = useState<string[]>(review ? lookTools(review) : [])
   const open = (app: App) => { setLook(app); setOn(lookTools(app)) }
@@ -43,9 +43,9 @@ export function AddDialog({ offers, admin, blocked, start = 'app', review, onClo
     return (
       <Dialog open onClose={onClose} title={look.name} hint={look.host ? `${look.description} · ${look.host}` : look.description} foot={<>
         {!review && <Button size="lg" look="quiet" icon={ArrowLeft} onClick={() => setLook(null)}>Back</Button>}<span className="flex-1" />
-        {admin ? <Button size="lg" look="main" disabled={!on.length} onClick={() => onApprove(look, on)}>Approve {on.length} tool{on.length === 1 ? '' : 's'}</Button> : <Button size="lg" look="main" onClick={() => onAsk(look)}>Ask your admin</Button>}
+        {admin ? <Button size="lg" look="main" disabled={!on.length} onClick={() => onApprove(look, on)}>Approve {on.length} tool{on.length === 1 ? '' : 's'}</Button> : !none && <Button size="lg" look="main" onClick={() => onAsk(look)}>Ask your admin</Button>}
       </>}>
-        {admin ? <ApproveTools app={look} blocked={blocked(look)} on={on} onChange={setOn} /> : <div className="grid gap-4"><WhereNotice app={look} /><p>An admin checks its {look.tools.length} tools before anyone can use it. You can keep building while you wait.</p></div>}
+        {admin ? <ApproveTools app={look} blocked={blocked(look)} on={on} onChange={setOn} /> : <div className="grid gap-4"><WhereNotice app={look} /><p>An admin checks its {look.tools.length} tools before anyone can use it. {none ?? 'You can keep building while you wait.'}</p></div>}
       </Dialog>
     )
   return (
@@ -58,12 +58,14 @@ export function AddDialog({ offers, admin, blocked, start = 'app', review, onClo
             <Button type="submit" className="mb-6" aria-busy={busy || undefined}>{busy ? 'Checking' : 'Check it'}</Button>
           </form>
         ) : <label className="relative"><Search size={16} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" aria-hidden /><Input type="search" aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8!" /></label>}
+        {none && rows.some((o) => o.state === 'ask') && <p className="text-muted">Some of these need an admin. {none}</p>}
         {rows.length ? (
           <List>
             {rows.map(({ app, state }) => (
               <li key={app.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
                 <AppIcon app={app} /><div className="min-w-0 flex-1 basis-44"><p className="font-medium">{app.name}</p><p className="text-sm text-muted">{app.description}. <Where app={app} />.</p></div>
                 {state === 'added' ? <Badge icon={Check}>Added</Badge> : state === 'asked' ? <Badge tone="wait" icon={Clock}>Asked your admin</Badge>
+                  : state === 'ask' && none ? <Badge>Needs an admin</Badge>
                   : <Button size="sm" aria-label={`${verbs[state]}: ${app.name}`} onClick={() => (state === 'approve' || (state === 'ask' && app.kind !== 'app') ? open(app) : state === 'ask' ? onAsk(app) : onPick(app))}>{verbs[state]}</Button>}
               </li>
             ))}

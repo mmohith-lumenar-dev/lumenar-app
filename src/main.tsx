@@ -20,7 +20,7 @@ async function start() {
     const { handle, mock } = await import('./mock/server')
     setTransport((r) => (__GATEWAY__ && /\/inferstack\/(stats|ledger|health|models)/.test(r.url) ? fetch(r) : handle(r)))
     setDemo(mock)
-    // In the browser console: lumenar.cause('offline'), 'server_error', 'rate_limited', 'forbidden', 'slow', 'engine_down', 'send_fails', 'not_built' or 'none'.
+    // In the browser console: lumenar.cause('offline'), 'server_error', 'rate_limited', 'forbidden', 'slow', 'engine_down', 'send_fails', 'not_built', 'no_chats', 'may_join', 'on_my_own' or 'none'.
     Object.assign(globalThis, { lumenar: mock })
   }
   createRoot(document.getElementById('app')!).render(<Crash><QueryClientProvider client={client}><App /></QueryClientProvider></Crash>)

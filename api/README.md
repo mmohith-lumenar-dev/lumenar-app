@@ -39,6 +39,36 @@ Useful order: sign-in, `/me`, `/workspace` and `/agents` (an empty list is fine)
 - **An assistant's approval** has no `agent_id`, and its `run_id` is the id of the task that asks. Its `agent_name` is "Your
   assistant" and `subject` is the subject of the email.
 
+## Chats
+
+The front of the app. Until `GET /chats` exists and answers 404, the app opens on the page that describes a job, so the rest can be
+released first. With any other error there the app opens, and says that some of it didn't load.
+
+- **Every event is the whole message.** The app keeps whichever version is further along, so a repeated or late event does no harm. After each
+  new connection it also asks for the chat once, and every 5 seconds while an answer is being made.
+- **`client_id`** stays the same when the app tries again. Return the same `message` and `reply` then, also while the answer is being made.
+- **The answer goes on without the page.** The app says so. `stop` keeps what is there.
+- **Questions and drafts** are in `GET /approvals` and `GET /drafts` before their ids are on the message. The app shows them as cards in the chat.
+  A chat never says yes by itself.
+- **`label` of a step** and **`error`** are shown as they are. Say what was done in plain words, never the name of a tool.
+- **`text` is Markdown.** HTML in it is shown as text, images become links, and only web and email addresses can be opened.
+- **Refusing:** 409 `consent_required` shows the privacy notice and then sends the message again. For `busy`, `paused`, `rate_limited` and `too_many` the app
+  shows your `message` next to what the person wrote, and keeps it. An admin can end a pause right there. A turn that can't start may also answer 202
+  with a `failed` reply that says why.
+
+## Who someone works with
+
+`operator`, `workspace` and `may_join` on `/me` may be missing on an older server, and the app then works as before. With `may_join`, someone new is
+asked whether to join that domain or work alone, before the privacy notice, because agreeing to it counts as having made something.
+`POST /workspace/join` answers the new `/me`, and the app then asks for everything again. After something was made, answer 409 `not_empty`.
+`role` is the role in the person's own workspace. With `kind: personal` the app hides people, invites and company accounts. Pages about the
+models are only for an `operator`. The app asks everyone's server whether the models answer, to explain a wait, and takes a 403 there calmly. The server still has to refuse all of it.
+
+**Leaving and removing** are offered only when `workspace.kind` is `company` and `workspace.domain` is set. `POST /workspace/leave` answers the new
+`/me`, and the app asks for everything again. `personal_workspace` there counts as done, because the answer to an earlier try may have got lost. The
+app has its own words for `last_admin`, `not_supported` and `yourself`. In such a company with nobody in `GET /people` as an active admin, pages that
+need one say that Lumenar's team sets up the first. Members need that list too, without the invites.
+
 ## A person's own assistant
 
 The brief, meetings, follow-ups, documents, writing style, personal rules and important people. Each is a page of its own, so any

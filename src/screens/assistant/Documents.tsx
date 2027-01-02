@@ -48,7 +48,7 @@ function Share({ d, onClose }: { d: Doc; onClose: () => void }) {
     setErr(out.fields.emails ?? ''); setNo(out)
   }
   return (
-    <Dialog open onClose={onClose} title={`Share "${d.title}"`} hint="Lumenar asks you once more in Approvals before anyone gets it." foot={<><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={send}>Ask to share</Button></>}>
+    <Dialog open onClose={onClose} title={`Share "${d.title}"`} hint="Lumenar asks you once more under Needs you before anyone gets it." foot={<><Button size="lg" look="quiet" onClick={onClose}>Cancel</Button><Button size="lg" look="main" onClick={send}>Ask to share</Button></>}>
       <div className="grid gap-4">
         <Field label="Email addresses" error={err} hint="Up to 20, with a comma or a space between them.">{(p) => <Textarea {...p} rows={2} value={text} onChange={(e) => { setText(e.target.value); setErr(''); setNo(null) }} />}</Field>
         <Segmented className="justify-self-start" label="What they may do" value={access} onChange={setAccess} options={[{ v: 'view', l: 'Can view' }, { v: 'edit', l: 'Can edit' }]} />

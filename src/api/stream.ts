@@ -1,3 +1,4 @@
+import type { Message } from '../model/chat'
 import { ApiError, BASE, type Schemas, request, toError } from './client'
 
 export type RunEvent = Schemas['RunEvent']
@@ -31,6 +32,12 @@ function parse(text: string): RunEvent | null {
 }
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((done) => { const t = setTimeout(done, ms); signal.addEventListener('abort', () => { clearTimeout(t); done() }, { once: true }) })
+/** Waits, but no longer than until the network is back. */
+const calm = (ms: number, signal: AbortSignal) => {
+  const back = new AbortController(), on = () => back.abort()
+  globalThis.addEventListener?.('online', on)
+  return sleep(ms, AbortSignal.any([signal, back.signal])).finally(() => globalThis.removeEventListener?.('online', on))
+}
 
 /** Follows one run to its end. A dropped connection is picked up again; the server then starts with a fresh snapshot. */
 export async function* runEvents(id: string, signal: AbortSignal, wait = 500): AsyncGenerator<RunEvent> {
@@ -55,4 +62,29 @@ export async function* runEvents(id: string, signal: AbortSignal, wait = 500): A
     }
   }
   throw new ApiError(0, 'Lost the connection to this run. It carries on without this page.', 'offline')
+}
+
+const aMessage = (text: string): Message | null => {
+  try { const m = JSON.parse(text); return m && typeof m.id === 'string' && typeof m.text === 'string' && Array.isArray(m.steps) && Array.isArray(m.approval_ids) ? m : null } catch { return null }
+}
+/** Follows a chat for as long as someone listens. `open` comes after every new connection: what was missed has to be asked for then.
+    It never gives up by itself, because the answer is made with or without this page. `lost` says whether the connection is away. */
+export async function* chatEvents(id: string, signal: AbortSignal, lost: (is: boolean) => void, wait = 500): AsyncGenerator<Message | 'open'> {
+  for (let misses = 0; !signal.aborted; misses++) {
+    if (misses) await calm(Math.min(wait * 2 ** misses, 15_000), signal)
+    if (signal.aborted) return
+    try {
+      const res = await request(new Request(`${BASE}/chats/${encodeURIComponent(id)}/events`, { headers: { Accept: 'text/event-stream' }, credentials: 'same-origin', signal }))
+      if (!res.ok || !res.body) throw await toError(res)
+      lost(false)
+      yield 'open'
+      for await (const text of sse(res.body)) { const m = aMessage(text); if (m) { misses = 0; yield m } }
+    } catch (e) {
+      if (signal.aborted) return
+      // Too many pages follow something at once: the connection is fine, and asking now and then goes on.
+      if (e instanceof ApiError && e.status === 429) continue
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) throw e
+      lost(true)
+    }
+  }
 }

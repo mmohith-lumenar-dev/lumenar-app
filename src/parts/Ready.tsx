@@ -48,7 +48,7 @@ export function Refused({ no, account = true }: { no: No | null; /** On pages wh
   if (!no) return null
   const action = no.code === 'consent_required' || no.code === 'needs_agreement' ? <Button size="sm" onClick={() => go('privacy')}>Open Privacy</Button>
     : no.code === 'account_signed_out' || (no.code === 'not_ready' && account) ? accounts
-    : no.code === 'busy' && account ? <Button size="sm" onClick={() => go('approvals')}>Open Approvals</Button> : undefined
+    : no.code === 'busy' && account ? <Button size="sm" onClick={() => go('approvals')}>Open Needs you</Button> : undefined
   return <div role="alert"><Notice tone="stop" icon={CircleAlert} title={no.text} action={action} /></div>
 }
 
