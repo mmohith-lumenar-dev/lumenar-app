@@ -3,6 +3,7 @@ import type { Schemas } from '../api/client'
 import { APPS, SOURCES, type SampleApp, TEAMS } from '../model/samples'
 import { WEEKDAYS, ZONE } from '../model/schedule'
 import { type Assistant, seedAssistant } from './assistant'
+import { type StoredChat, seedChats } from './chat'
 
 type S = Schemas
 export type StoredAgent = Pick<S['Agent'], 'id' | 'owner' | 'status' | 'version' | 'plan' | 'style' | 'stopped' | 'shares'> & { was?: 'on' | 'stopped'; standing: { to: string; until: string } | null; edits: number }
@@ -15,7 +16,7 @@ export type Db = {
   signedIn: boolean; me: S['Me']; /** The Slack member ID, and whether a Teams link is kept. */ channels?: { slack: string | null; teams: boolean }; people: S['Person'][]; workspace: S['Workspace']; apps: (SampleApp & { approved: string[] | null })[]
   connections: S['Connection'][]; signIns: Record<string, S['ConnectionStart']>; consent?: { region: string | null; on: string[] }; templates: S['Template'][]; requests: S['AdminRequest'][]
   agents: StoredAgent[]; versions: Record<string, StoredVersion[]>; drafts: StoredDraft[]; runs: S['Run'][]; jobs: Job[]; approvals: StoredApproval[]
-  audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number; assistant: Assistant
+  audit: S['AuditEntry'][]; keys: S['ApiKey'][]; ledger: S['GatewayCall'][]; done: Record<string, unknown>; nextId: number; assistant: Assistant; chats: StoredChat[]
 }
 
 const MIN = 6e4, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -94,8 +95,8 @@ export function seed(now = Date.now()): Db {
   ]
   const log = (ms: number, w: string, type: S['AuditType'], text: string, i: number): S['AuditEntry'] => ({ id: 'l-' + i, at: ago(ms), who: w, type, text })
   return {
-    signedIn: false, nextId: 1, assistant: seedAssistant(now), done: {}, signIns: {}, jobs: [], drafts: [], runs,
-    me: { ...JORDAN, email: 'jordan.lee@company.com', role: 'admin', job: null, onboarded: false, company: { name: 'Sample company', domain: 'company.com' }, notifications: { approval: ['email', 'slack'], stopped: ['email'], result: [], weekly_digest: true, quiet_from: '19:00', quiet_to: '08:00' } },
+    signedIn: false, nextId: 1, assistant: seedAssistant(now), chats: seedChats(now), done: {}, signIns: {}, jobs: [], drafts: [], runs,
+    me: { ...JORDAN, email: 'jordan.lee@company.com', role: 'admin', job: null, onboarded: false, company: { name: 'Sample company', domain: 'company.com' }, workspace: { id: 'w-1', name: 'Sample company', kind: 'company', domain: 'company.com' }, operator: true, may_join: null, notifications: { approval: ['email', 'slack'], stopped: ['email'], result: [], weekly_digest: true, quiet_from: '19:00', quiet_to: '08:00' } },
     people: [[JORDAN, 'admin', 'sso'], [RAVI, 'admin', 'sso'], [PRIYA, 'member', 'domain'], [SAM, 'member', 'domain'], [ANA, 'member', 'invite']].map(([p, role, joined]) => { const x = p as S['PersonRef']; return { ...x, email: x.name.toLowerCase().replace(' ', '.') + '@company.com', role: role as S['Role'], joined_through: joined as S['Person']['joined_through'], status: 'active' as const } }),
     workspace: {
       policies: { send: 'ask', share_outside: 'ask', delete: 'block', spend: 'ask', standing_yes: true, members_advanced: false, personal_accounts: true, remind_after_hours: 2, cancel_after_hours: 8, backup_approver_id: RAVI.id },

@@ -11,10 +11,11 @@ import {
 import { PAST } from '../model/samples'
 import { nextRunAt, readDays, readTime, runDays } from '../model/schedule'
 import { assistant } from './assistant'
+import { chats } from './chat'
 import { type Db, ENGINES, SOURCES, type StoredAgent, type StoredApproval, type StoredDraft, TEAMS, call, seed } from './seed'
 
 export const HOLD = 20_000
-const MONTH = 30 * 864e5, KEY = 'lumenar-mock-2'
+const MONTH = 30 * 864e5, KEY = 'lumenar-mock-3'
 let clock = () => Date.now()
 let db: Db = load()
 
@@ -239,6 +240,7 @@ function advance() {
   }
   for (const a of db.agents) if (a.standing && Date.parse(a.standing.until) <= now) a.standing = null
   own.advance()
+  talk.advance()
 }
 
 /* ---------- agents and drafts as the app sees them ---------- */
@@ -295,8 +297,10 @@ const channelsView = (): Schemas['NotificationChannels'] => ({ data: [{ kind: 'e
 
 export type Handlers = { [K in Op]: (c: Ctx<K>) => Reply<K> | Response }
 const own = assistant({ db: () => db, clock: () => clock(), iso, uid, world, refuse, found, page })
+const talk = chats({ db: () => db, clock: () => clock(), iso, uid, save, wake: () => advance(), refuse, found, needConsent: own.needConsent, draft: (request) => (on.createDraft({ p: {}, q: new URLSearchParams(), body: { request }, signal: new AbortController().signal }) as Schemas['Draft']).id })
 const on: Handlers = {
   ...own.on,
+  ...talk.on,
   startSignIn: () => { db.signedIn = true; return new Response(null, { status: 302, headers: { Location: '/' } }) },
   // The demo shows no email field: nothing can be mailed from it.
   getSignInWays: () => ({ google: true, microsoft: false, email_code: false }),
@@ -342,6 +346,13 @@ const on: Handlers = {
     db.consent = { ...c, on: [...c.on.filter((y) => y !== x.id), ...(body.on ? [x.id] : [])] }; return consentView()
   },
 
+  joinWorkspace({ body }) {
+    const may = db.me.may_join
+    if (!may || may.domain !== body.domain) return refuse(403, 'forbidden', "You can't join this company with your address.")
+    if (db.chats.length || db.drafts.length || db.consent?.region) refuse(409, 'not_empty', 'You have already made something here, and moving would leave it behind.')
+    db.me.workspace = { id: 'w-1', name: db.me.company.name, kind: 'company', domain: may.domain }; db.me.may_join = null
+    return db.me
+  },
   getWorkspace: () => db.workspace,
   updateWorkspace({ body }) {
     adminOnly()
@@ -635,7 +646,8 @@ function follow(id: string, signal: AbortSignal) {
 /* ---------- from a Request to an operation ---------- */
 export const ROUTES: Record<Op, string> = {
   startSignIn: 'GET /auth/:provider/start', getSignInWays: 'GET /auth/ways', askEmailCode: 'POST /auth/email 202', checkEmailCode: 'POST /auth/email/check 204', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me', getChannels: 'GET /me/notification-channels', connectSlack: 'PUT /me/notification-channels/slack', connectTeams: 'PUT /me/notification-channels/teams', disconnectSlack: 'DELETE /me/notification-channels/slack 204', disconnectTeams: 'DELETE /me/notification-channels/teams 204',
-  getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', removeInvite: 'DELETE /people/:id 204', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
+  listChats: 'GET /chats', createChat: 'POST /chats 201', getChat: 'GET /chats/:id', renameChat: 'PATCH /chats/:id', deleteChat: 'DELETE /chats/:id', sendMessage: 'POST /chats/:id/messages 202', stopChat: 'POST /chats/:id/stop 204', streamChat: 'GET /chats/:id/events',
+  joinWorkspace: 'POST /workspace/join', getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', removeInvite: 'DELETE /people/:id 204', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
   listAgents: 'GET /agents', getAgent: 'GET /agents/:id', deleteAgent: 'DELETE /agents/:id', setBudget: 'PUT /agents/:id/budget', listRuns: 'GET /agents/:id/runs', startRun: 'POST /agents/:id/runs 202', listVersions: 'GET /agents/:id/versions', restoreVersion: 'POST /agents/:id/versions/:version/restore',
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',
   listDrafts: 'GET /drafts', createDraft: 'POST /drafts 201', getDraft: 'GET /drafts/:id', updateDraft: 'PATCH /drafts/:id', deleteDraft: 'DELETE /drafts/:id', sayChange: 'POST /drafts/:id/say', testDraft: 'POST /drafts/:id/test 202', compareModels: 'POST /drafts/:id/compare 202', publishDraft: 'POST /drafts/:id/publish',
@@ -654,18 +666,25 @@ const OPEN: Op[] = ['startSignIn', 'getSignInWays', 'askEmailCode', 'checkEmailC
 const ONCE: Op[] = ['decide', 'startRun', 'answerMeeting', 'suggestNewTimes', 'createDocument', 'shareDocument']
 
 /** Makes things go wrong on purpose, to see what the app does. */
-export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails' | 'not_built' | 'no_consent' | 'no_account' | 'account_signed_out'
+export type Trouble = 'none' | 'offline' | 'server_error' | 'rate_limited' | 'forbidden' | 'slow' | 'engine_down' | 'send_fails' | 'not_built' | 'no_chats' | 'may_join' | 'on_my_own' | 'no_consent' | 'no_account' | 'account_signed_out'
 let trouble: Trouble = 'none'
+/** What the models cost and their keys belong to whoever runs the server. */
+const RUNS: Op[] = ['listCalls', 'getStats', 'listKeys', 'createKey', 'revokeKey']
+const COLLEAGUES: Op[] = ['invitePerson', 'setRole', 'removeInvite']
 export const mock = {
   cause: (t: Trouble) => {
     trouble = t
+    // Someone new with a company address, who has made nothing yet.
+    if (t === 'may_join' || t === 'on_my_own') db.me.operator = false
+    if (t === 'may_join') { db.me.workspace = { id: 'w-2', name: 'Jordan Lee', kind: 'personal', domain: null }; db.me.may_join = { domain: db.me.company.domain }; db.chats = []; db.drafts = [] }
+    if (t === 'on_my_own') { db.me.workspace = { id: 'w-2', name: 'Jordan Lee', kind: 'personal', domain: null }; db.me.may_join = null }
     // These change what is stored, so they can be put right from the page.
     if (t === 'no_consent') db.consent = { region: null, on: [] }
     if (t === 'no_account') db.connections = db.connections.filter((c) => c.app_id !== 'mail')
     if (t === 'account_signed_out') db.connections.forEach((c) => { if (c.app_id === 'mail') c.status = 'signed_out' })
     save()
   },
-  viewAs(role: Schemas['Role']) { db.me.role = role; save() },
+  viewAs(role: Schemas['Role']) { db.me.role = role; db.me.operator = role === 'admin'; save() },
   signIn() { db.signedIn = true; save() },
   finishConnection(state: string, how: 'ok' | 'cancelled' | 'failed') { const to = finishConnection(state, how); save(); return to },
   waiting: (state: string) => db.signIns[state],
@@ -684,9 +703,13 @@ export async function handle(req: Request): Promise<Response> {
   if (trouble === 'server_error') return new Response('<html>Bad gateway</html>', { status: 502 })
   // A server that only knows who is signed in, which is where a real one starts.
   if (!hit || (trouble === 'not_built' && !['getMe', 'startSignIn', 'signOut'].includes(hit.op))) return error(404, 'not_found', "This isn't here.")
+  // One that hasn't got the newest part of the contract yet.
+  if (trouble === 'no_chats' && /\/(chats|workspace\/join)\b/.test(url.pathname)) return error(404, 'not_found', "This isn't here.")
   if (!db.signedIn && !OPEN.includes(hit.op)) return error(401, 'signed_out', 'Sign in to carry on.')
   if (trouble === 'rate_limited' && req.method !== 'GET') return error(429, 'rate_limited', 'Too many requests at once. Try again in 12 seconds.', {}, { 'Retry-After': '12' })
   if (trouble === 'forbidden' && !/\/(me|workspace|agents)$/.test(url.pathname)) return error(403, 'forbidden', "You don't have access to this.")
+  if (RUNS.includes(hit.op) && !db.me.operator) return error(403, 'forbidden', 'Only whoever runs this server can do this.')
+  if (COLLEAGUES.includes(hit.op) && db.me.workspace.kind === 'personal') return error(409, 'personal_workspace', 'You work on your own here, so nobody can be added.')
   if (req.method !== 'GET' && req.headers.get('X-Lumenar-App') !== '1') return error(403, 'forbidden', 'This request did not come from the app.')
   const key = ONCE.includes(hit.op) ? req.headers.get('Idempotency-Key') : null
   if (ONCE.includes(hit.op) && !key) return error(400, 'invalid', 'Idempotency-Key is missing.')

@@ -319,5 +319,5 @@ export function assistant({ db, clock, iso, uid, world, refuse, found, page }: E
       return { ...t, status: db().workspace.paused && !FINAL.includes(t.status) ? 'paused' : t.status, approval_id: asked ? approval : null }
     },
   }
-  return { on, advance }
+  return { on, advance, needConsent }
 }
