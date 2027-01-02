@@ -4,11 +4,11 @@ import { readHints } from '../../model/hints'
 import { sourceOf } from '../../model/rules'
 import { when } from '../../model/schedule'
 import { type State, act, go, isOff, useStore } from '../../model/store'
-import { Page } from '../../parts/Page'
+import { Page, PageHead } from '../../parts/Page'
 import { inboxItems } from '../../parts/status'
 import { NotBuilt } from '../../shell/Boot'
 import { Button, Empty, Section } from '../../ui'
-import { Composer, type Start } from './Composer'
+import { Composer, type Start } from './JobComposer'
 import { NeedsYou } from './HomeLists'
 
 /** Starting points of the first version, which has no templates yet. Each reads one of the three things an agent can read, and sends one email. */
@@ -23,6 +23,13 @@ export const startsFor = (s: Pick<State, 'templates' | 'sources' | 'teams' | 'me
   return __LATER__ ? [...s.templates].sort((a, b) => +(b.job === s.me.job) - +(a.job === s.me.job)).map((t) => start(t)) : STARTS.map((x) => start(x, x.source_id))
 }
 
+/** An agent for something that comes back, described in one sentence. */
+export function NewAgent() {
+  const s = useStore(), starts = startsFor(s)
+  return <Page><PageHead title="New agent" hint="For a job that comes back, like every Monday. You check the steps and try it before it is on." />{isOff(s, 'draft') ? <NotBuilt /> : <Composer starts={starts.slice(0, 3)} all={starts} onSubmit={act.describe} />}</Page>
+}
+
+/** The first page for as long as the server has no chats. */
 export function Home() {
   const s = useStore(), items = inboxItems(s), starts = startsFor(s)
   return (

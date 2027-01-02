@@ -5,7 +5,7 @@ import { ItemMark } from '../home/HomeLists'
 
 export type Decided = { key: string; title: string; agent: string; out: string }
 
-/** Approvals, stopped agents and requests together, most urgent first. */
+/** Questions, stopped agents and requests together, most urgent first. */
 export function InboxList({ items, done, view, onView, sel, onSel }: { items: InboxItem[]; done: Decided[]; view: 'waiting' | 'done'; onView: (v: 'waiting' | 'done') => void; sel: string | null; onSel: (key: string) => void }) {
   const row = (key: string, title: string, under: string, side?: string, kind?: InboxItem['kind']) => (
     <li key={key}>
@@ -20,7 +20,7 @@ export function InboxList({ items, done, view, onView, sel, onSel }: { items: In
   )
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 px-6 pt-5 pb-3"><h1 className="text-title">Approvals</h1><Segmented label="Show" value={view} onChange={onView} options={[{ v: 'waiting', l: 'Waiting', n: items.length }, { v: 'done', l: 'Decided' }]} /></div>
+      <div className="flex items-center justify-between gap-2 px-6 pt-5 pb-3"><h1 className="text-title">Needs you</h1><Segmented label="Show" value={view} onChange={onView} options={[{ v: 'waiting', l: 'Waiting', n: items.length }, { v: 'done', l: 'Decided' }]} /></div>
       <div className="fades min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-4">
         {view === 'done'
           ? done.length ? <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{done.map((d) => row(d.key, d.title, d.agent, d.out))}</ul> : <Empty icon={Inbox} title="Nothing decided yet" />

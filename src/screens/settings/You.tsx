@@ -45,9 +45,14 @@ export function ChannelRow({ c, onConnect, onDisconnect }: { c: Channel; onConne
     </li>
   )
 }
+function YourName() {
+  const s = useStore(), [name, setName] = useState(s.me.name), now = name.trim()
+  return <li className="px-4 py-4"><form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); await act.updateMe({ name: now }); act.say('Your name is changed.') }}><div className="min-w-52 flex-1"><Field label="Your name">{(p) => <Input {...p} autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}</Field></div><Button type="submit" disabled={!now || now === s.me.name}>Save</Button></form></li>
+}
 export function Preferences() {
   const s = useStore(), ch = useQuery(Q.channels), places = ch.data?.data ?? [], ready = ch.data ? places.filter((c) => c.offered && c.connected).map((c) => c.kind) : ['email' as const], mail = ready.includes('email'), n = s.me.notifications, set = (x: Partial<Notify>) => void act.updateMe({ notifications: { ...n, ...x } })
   return <>
+    <Section title="You"><List><YourName /></List></Section>
     <Section title="Appearance"><List><SettingRow title="Theme" hint="System follows your computer."><ThemePicker value={s.theme} onChange={(t) => act.look((u) => { u.theme = t })} /></SettingRow></List></Section>
     <Section title="Notifications">
       <NotifyGrid value={n} ready={ready} onChange={(k, p, on) => set({ [k]: on ? [...n[k], p] : n[k].filter((x) => x !== p) })} />

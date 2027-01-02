@@ -1,7 +1,7 @@
 import { Check, ChevronRight, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import type { Schemas } from '../../api/client'
-import { act, go, isOff, useStore, words } from '../../model/store'
+import { act, go, isOff, isOperator, useStore, words } from '../../model/store'
 import { Badge, Button, Dialog, Field, Input, List, Notice, Section, Select, Switch, Table } from '../../ui'
 import { SettingRow } from './rows'
 
@@ -29,7 +29,7 @@ export function SetupList({ steps, onOpen, onDone }: { steps: Step[]; onOpen: (g
 }
 export function Setup() {
   const s = useStore()
-  return <><Notice icon={ShieldCheck} title="Everyone can start now">The safety rules are already on. Skipped steps keep their safe defaults.</Notice><SetupList steps={s.workspace.setup.filter((x) => __LATER__ || (x.id !== 'people' && !isOff(s, STEPS[x.id][1])))} onOpen={go} onDone={(id) => act.rules({ setup_done: [id] })} /></>
+  return <><Notice icon={ShieldCheck} title="Everyone can start now">The safety rules are already on. Skipped steps keep their safe defaults.</Notice><SetupList steps={s.workspace.setup.filter((x) => __LATER__ || (x.id !== 'people' && (STEPS[x.id][1] !== 'engines' || isOperator(s)) && !isOff(s, STEPS[x.id][1])))} onOpen={go} onDone={(id) => act.rules({ setup_done: [id] })} /></>
 }
 
 type Person = Schemas['Person']

@@ -3,17 +3,17 @@ import { ArrowLeft, Check, CircleSlash, FileQuestion, Inbox, Loader } from 'luci
 import { useState } from 'react'
 import type { Schemas } from '../../api/client'
 import { demo } from '../../api/demo'
-import { count, moment } from '../../model/format'
+import { count } from '../../model/format'
 import { jobOf } from '../../model/plan'
 import { appOf, blockedTools, isApproved, isMessage, sourceOf, verbs } from '../../model/rules'
-import { type State, act, agentOf, approvalOf, go, isAdmin, notSentWords, useStore } from '../../model/store'
+import { type State, act, agentOf, approvalOf, go, isAdmin, useStore } from '../../model/store'
 import { lookTools } from '../../parts/AddDialog'
 import { useConnector } from '../../parts/Connector'
 import { DataSeenDialog } from '../../parts/DataSeen'
 import { DecisionBar } from '../../parts/Decide'
 import { GateLine } from '../../parts/Gate'
 import { MessagePreview } from '../../parts/Message'
-import { gateOfApproval, inboxItems } from '../../parts/status'
+import { gateOfApproval, inboxItems, outcome } from '../../parts/status'
 import { Failed, Loading } from '../../shell/Boot'
 import { Button, Empty, Notice, cx } from '../../ui'
 import { attemptsWords } from '../agent/Runs'
@@ -25,15 +25,6 @@ import { ConnectRequest, ExceptionRequest, StoppedCard } from './RequestCard'
 
 type Approval = Schemas['Approval']
 const short = (p: Approval) => { const v = verbs(p.recipients); return { sending: `${v.soon} ${p.send_at ? 'soon' : 'now'}`, sent: p.edited ? 'Edited, sent' : v.did, not_sent: v.not, rejected: v.not, expired: 'Expired', waiting: '' }[p.status] }
-function outcome(p: Approval): string {
-  const by = `${p.decided_by?.name ?? 'Someone'}${p.decided_at ? `, ${moment(p.decided_at)}` : ''}`, sent = p.items?.filter((i) => i.status === 'sent').length, v = verbs(p.recipients)
-  if (p.send_at) return `${v.soon} in a moment. You can still undo it.`
-  if (p.status === 'sending') return `${v.soon} now. This page says when it's ${v.sent}.`
-  if (p.status === 'expired') return `Nobody answered in time. Nothing was ${v.sent}.`
-  if (p.status === 'not_sent') return notSentWords(p)
-  if (p.items) return `${sent} sent, ${p.items.length - sent!} not sent. ${by}.`
-  return p.status === 'rejected' ? `${v.not}. ${by}.${p.reason ? ` Reason: ${p.reason}` : ''}` : `${p.edited ? 'Edited and sent' : v.did} by ${by}.`
-}
 const hours = (n: number) => `${n} hour${n === 1 ? '' : 's'}`
 
 function AskCard({ s, q, app }: { s: State; q: Schemas['AdminRequest']; app: Schemas['App'] }) {
@@ -88,7 +79,7 @@ export function InboxScreen() {
         <InboxList items={items} done={done} view={s.decided ? 'done' : 'waiting'} onView={(v) => act.decided(v === 'done')} sel={at ?? null} onSel={act.select} />
       </div>
       <section aria-label="Details" data-tour="detail" className={cx('min-w-0 flex-1 flex-col md:flex', known ? 'flex' : 'max-md:hidden')}>
-        {known && <div className="border-b border-line px-2 py-2 md:hidden"><Button look="quiet" icon={ArrowLeft} onClick={() => act.select(null)}>Approvals</Button></div>}
+        {known && <div className="border-b border-line px-2 py-2 md:hidden"><Button look="quiet" icon={ArrowLeft} onClick={() => act.select(null)}>Needs you</Button></div>}
         {at ? <Detail key={at} s={s} k={at} onSaw={setSaw} /> : <div className="m-auto p-6"><Empty icon={Inbox} title="All clear">You have nothing to decide.</Empty></div>}
       </section>
       <DataSeenDialog source={saw} onClose={() => setSaw(null)} />

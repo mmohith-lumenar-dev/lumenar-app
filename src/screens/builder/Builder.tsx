@@ -63,7 +63,7 @@ export function Builder({ id }: { id: string }) {
   const lost = missing(s, p).map((x) => appOf(s, x)?.name ?? x), blocked = !left && p.sends && !lost.length && d.check.result === 'block' ? d.check.reason : null, connecting = stage === 'connect'
   const test = async () => { if (b.advanced) act.advanced(id, false); await act.test(id) }
   const fixPick = fixing && !testing, isNot = lost.length > 1 ? "aren't" : "isn't"
-  const mayAdvance = canAdvance(s) && !fixing && !connecting, toggleAdvanced = () => { act.advanced(id, !b.advanced); setShow('right') }, discard = () => (practice ? act.closeTab('draft-' + id) : setDrop(true))
+  const mayAdvance = canAdvance(s) && !fixing && !connecting, toggleAdvanced = () => { act.advanced(id, !b.advanced); setShow('right') }, discard = () => (practice ? act.leave('draft-' + id) : setDrop(true))
   // The question dock has its own Next. On a phone the bar under it would leave the plan no room.
   const docked = !connecting && !fixPick && !!b.open && show === 'left'
 
