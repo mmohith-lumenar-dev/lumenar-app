@@ -13,7 +13,7 @@ import { NeedsYou } from './HomeLists'
 
 /** Starting points of the first version, which has no templates yet. Each reads one of the three things an agent can read, and sends one email. */
 const STARTS: (Pick<Schemas['Template'], 'name' | 'request'> & { source_id: string })[] = [
-  { name: 'Emails that need me', request: 'Every weekday at 8, list the emails that need me and email it to me.', source_id: 'inbox' },
+  { name: 'Emails that need me', request: 'Every weekday at 8, list my new emails that need me and email it to me.', source_id: 'inbox' },
   { name: 'Meetings of the week', request: 'Every Monday at 8, list my meetings for the week and email it to me.', source_id: 'calendar' },
   { name: 'Weekly follow-ups', request: "Every Monday at 9, email me a summary of last week's follow-ups.", source_id: 'follow-ups' },
 ]

@@ -22,11 +22,15 @@ const providers = (w: Ways): [id: Provider, label: string][] => [
 const WHY: Record<string, [title: string, text: string]> = {
   failed: ["That sign-in didn't work", 'Nothing changed. Try again, or use the way you signed in with the first time.'],
 }
+/** The address a code went to, for as long as the code works. Reading the email can make a phone load this page again, and the code has to fit somewhere then. */
+const ASKED = 'lumenar-code'
+const asked = (): string | null => { try { const x = JSON.parse(sessionStorage.getItem(ASKED) ?? 'null'); return x && x.until > Date.now() ? String(x.email) : null } catch { return null } }
+const keep = (email: string | null) => { try { if (email) sessionStorage.setItem(ASKED, JSON.stringify({ email, until: Date.now() + 10 * 60_000 })); else sessionStorage.removeItem(ASKED) } catch { /* works without it */ } }
 /** The address, then the 6 digits. It never says whether an address has an account: the server doesn't either. */
 function EmailCode() {
-  const [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const [email, setEmail] = useState(() => asked() ?? ''), [code, setCode] = useState(''), [sent, setSent] = useState(() => asked() !== null), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
   const run = async (f: () => Promise<string | null>, then?: () => void) => { setBusy(true); setProblem(null); const no = await f(); setBusy(false); if (no) setProblem(no); else then?.() }
-  const ask = () => run(() => act.askCode(email.trim()), () => { setCode(''); setSent(true) })
+  const ask = () => run(() => act.askCode(email.trim()), () => { keep(email.trim()); setCode(''); setSent(true) })
   if (!sent) return (
     <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (email.trim() && !busy) void ask() }}>
       <Field label="Work email" error={problem ?? undefined}>{(p) => <Input {...p} type="email" autoComplete="email" className="h-10" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
@@ -34,11 +38,11 @@ function EmailCode() {
     </form>
   )
   return (
-    <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (code.trim() && !busy) void run(() => act.checkCode(code)) }}>
+    <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (code.trim() && !busy) void run(async () => { const no = await act.checkCode(code); if (!no) keep(null); return no }) }}>
       <p role="status" className="text-muted">If {email.trim()} can use Lumenar, an email is on its way. Look in spam too. The code works for 10 minutes.</p>
       <Field label="6-digit code" error={problem ?? undefined}>{(p) => <Input {...p} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={9} className="h-10" value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
       <Button type="submit" size="lg" look="main" disabled={!code.trim() || busy}>{busy ? 'One moment…' : 'Sign in'}</Button>
-      <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void ask()}>Send a new code</Button><Button size="sm" disabled={busy} onClick={() => { setSent(false); setProblem(null) }}>Use another address</Button></div>
+      <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void ask()}>Send a new code</Button><Button size="sm" disabled={busy} onClick={() => { keep(null); setSent(false); setProblem(null) }}>Use another address</Button></div>
     </form>
   )
 }
