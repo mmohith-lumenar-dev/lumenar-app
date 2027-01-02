@@ -298,6 +298,10 @@ const own = assistant({ db: () => db, clock: () => clock(), iso, uid, world, ref
 const on: Handlers = {
   ...own.on,
   startSignIn: () => { db.signedIn = true; return new Response(null, { status: 302, headers: { Location: '/' } }) },
+  // The demo shows no email field: nothing can be mailed from it.
+  getSignInWays: () => ({ google: true, microsoft: false, email_code: false }),
+  askEmailCode: () => error(404, 'not_found', "Signing in with a code isn't turned on here."),
+  checkEmailCode: () => error(404, 'not_found', "Signing in with a code isn't turned on here."),
   signOut: () => { db.signedIn = false; return null },
   reportClientError: () => null,
   getMe: () => db.me,
@@ -630,7 +634,7 @@ function follow(id: string, signal: AbortSignal) {
 
 /* ---------- from a Request to an operation ---------- */
 export const ROUTES: Record<Op, string> = {
-  startSignIn: 'GET /auth/:provider/start', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me', getChannels: 'GET /me/notification-channels', connectSlack: 'PUT /me/notification-channels/slack', connectTeams: 'PUT /me/notification-channels/teams', disconnectSlack: 'DELETE /me/notification-channels/slack 204', disconnectTeams: 'DELETE /me/notification-channels/teams 204',
+  startSignIn: 'GET /auth/:provider/start', getSignInWays: 'GET /auth/ways', askEmailCode: 'POST /auth/email 202', checkEmailCode: 'POST /auth/email/check 204', signOut: 'POST /auth/logout', reportClientError: 'POST /client-errors', getMe: 'GET /me', updateMe: 'PATCH /me', getChannels: 'GET /me/notification-channels', connectSlack: 'PUT /me/notification-channels/slack', connectTeams: 'PUT /me/notification-channels/teams', disconnectSlack: 'DELETE /me/notification-channels/slack 204', disconnectTeams: 'DELETE /me/notification-channels/teams 204',
   getWorkspace: 'GET /workspace', updateWorkspace: 'PATCH /workspace', pauseAll: 'PUT /workspace/pause', resumeAll: 'DELETE /workspace/pause', listPeople: 'GET /people', invitePerson: 'POST /people 201', setRole: 'PATCH /people/:id', removeInvite: 'DELETE /people/:id 204', listTeams: 'GET /teams', listTemplates: 'GET /templates', saveTemplate: 'POST /templates 201',
   listAgents: 'GET /agents', getAgent: 'GET /agents/:id', deleteAgent: 'DELETE /agents/:id', setBudget: 'PUT /agents/:id/budget', listRuns: 'GET /agents/:id/runs', startRun: 'POST /agents/:id/runs 202', listVersions: 'GET /agents/:id/versions', restoreVersion: 'POST /agents/:id/versions/:version/restore',
   shareAgent: 'PUT /agents/:id/shares/:person_id', unshareAgent: 'DELETE /agents/:id/shares/:person_id', agentAction: 'POST /agents/:id/:action',
@@ -646,7 +650,7 @@ export const ROUTES: Record<Op, string> = {
   previewRules: 'POST /rules/preview', listAudit: 'GET /audit', listKeys: 'GET /inferstack/keys', createKey: 'POST /inferstack/keys 201', revokeKey: 'DELETE /inferstack/keys/:id', getStats: 'GET /inferstack/stats', listCalls: 'GET /inferstack/ledger', getHealth: 'GET /inferstack/health', listModels: 'GET /inferstack/models',
 }
 const table = (Object.entries(ROUTES) as [Op, string][]).map(([op, r]) => { const [method, path, status] = r.split(' '); return { op, method, status: +(status ?? 200), re: new RegExp('^' + PREFIX + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') } })
-const OPEN: Op[] = ['startSignIn']
+const OPEN: Op[] = ['startSignIn', 'getSignInWays', 'askEmailCode', 'checkEmailCode']
 const ONCE: Op[] = ['decide', 'startRun', 'answerMeeting', 'suggestNewTimes', 'createDocument', 'shareDocument']
 
 /** Makes things go wrong on purpose, to see what the app does. */

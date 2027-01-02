@@ -675,6 +675,17 @@ export const act = {
     demo.signIn()
     await client.resetQueries()
   },
+  /** The next two give back what went wrong, or null. */
+  async askCode(email: string) {
+    try { await ok(api.POST('/auth/email', { body: { email } })); return null } catch (e) { return words(e) }
+  },
+  async checkCode(code: string) {
+    try { await ok(api.POST('/auth/email/check', { body: { code } })) } catch (e) { return words(e) }
+    setUi((u) => { u.gone = null })
+    if (search().has('signin')) history.replaceState(null, '', pathOf(route()))
+    await client.resetQueries()
+    return null
+  },
   async signOut() {
     try { await ok(api.POST('/auth/logout')) } catch (e) { return notice(words(e)) }
     leftThisPage()
