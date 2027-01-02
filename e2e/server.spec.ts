@@ -922,9 +922,12 @@ test('an answer that holds HTML, pictures and a false link stays harmless', asyn
   await b.press('Enter')
   const answer = page.getByRole('article', { name: 'Lumenar' })
   await expect(answer.getByText('<img src=', { exact: false })).toBeVisible()
-  await expect(answer.locator('img')).toHaveCount(0)
+  // The words come one by one, so wait for the last of them. The rest is checked on the whole answer.
+  await expect(answer).toContainText('run')
   // The address inside the quoted HTML, the picture and the named link. Never the script.
-  expect(await answer.getByRole('link').evaluateAll((all) => all.map((a) => new URL((a as HTMLAnchorElement).href).origin))).toEqual(['https://t.example', 'https://t.example', 'https://evil.example'])
+  await expect.poll(() => answer.getByRole('link').evaluateAll((all) => all.map((a) => new URL((a as HTMLAnchorElement).href).origin))).toEqual(['https://t.example', 'https://t.example', 'https://evil.example'])
+  await expect(answer.locator('img')).toHaveCount(0)
+  await expect(answer.locator('[href^="javascript"]')).toHaveCount(0)
   await expect(answer.getByRole('link', { name: 'Your bank' })).toHaveAttribute('rel', /noopener noreferrer/)
   await expect(answer.getByText('(evil.example)')).toBeVisible()
   expect(out).toEqual([])
