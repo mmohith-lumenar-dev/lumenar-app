@@ -64,7 +64,7 @@ of them can come later: until then its page says "This part isn't connected yet"
   at all. If you refuse a change, the switch goes back and the page shows your `message`. A rule that can't be turned off says `locked: true`.
 - **Time zone:** the first step after signing in sends the browser's `timezone`. If you don't know that zone, the app sends the step again
   without it.
-- **People:** an invite gives a role and lets nobody in, so the page says that. When the invite was kept but no email went out, answer
+- **People:** an invite gives a role, and may let someone in who couldn't join by themselves. The page says so before it is sent. When the invite was kept but no email went out, answer
   409 `invite_not_sent`: the page shows your `message` and asks for the list again.
 - **Notifications:** a channel is connected first and ticked after that. Ticking one that isn't connected is refused. `result` means that a
   result is ready, with a link and never the text.

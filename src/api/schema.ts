@@ -290,7 +290,7 @@ export interface paths {
         /** Everyone in the workspace. Only admins get the invites */
         get: operations["listPeople"];
         put?: never;
-        /** Invite someone by email. An invite gives a role, it lets nobody in. 409 `invite_not_sent` when it was kept but no email went out. Admins only */
+        /** Invite someone by email. An invite gives a role, and may let someone in who couldn't join by themselves. 409 `invite_not_sent` when it was kept but no email went out. Admins only */
         post: operations["invitePerson"];
         delete?: never;
         options?: never;

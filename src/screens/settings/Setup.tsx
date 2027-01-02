@@ -51,7 +51,7 @@ export function InviteBar({ onInvite }: { onInvite: (email: string, role: Role) 
   }
   return (
     <form noValidate className="flex flex-wrap items-start gap-2" onSubmit={(x) => { x.preventDefault(); if (!busy) void send() }}>
-      <div className="min-w-52 flex-1"><Field label="Invite by email" error={err} hint="An invite gives a role. Your company's own sign-in decides who can come in.">{(p) => <Input {...p} type="email" value={e} onChange={(x) => { setE(x.target.value); setErr('') }} />}</Field></div>
+      <div className="min-w-52 flex-1"><Field label="Invite by email" error={err} hint="Whoever has this address can then sign in, with the role you choose. Invite only people who should see Lumenar.">{(p) => <Input {...p} type="email" value={e} onChange={(x) => { setE(x.target.value); setErr('') }} />}</Field></div>
       <div className="flex gap-2 md:mt-6.5"><Select label="Role" value={r} onChange={setR} options={ROLES} /><Button type="submit" aria-busy={busy || undefined}>Send invite</Button></div>
     </form>
   )
