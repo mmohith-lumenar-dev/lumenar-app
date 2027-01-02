@@ -233,7 +233,7 @@ paths:
     post:
       tags: [workspace]
       operationId: invitePerson
-      summary: Invite someone by email. An invite gives a role, it lets nobody in. 409 `invite_not_sent` when it was kept but no email went out. Admins only
+      summary: Invite someone by email. An invite gives a role, and may let someone in who couldn't join by themselves. 409 `invite_not_sent` when it was kept but no email went out. Admins only
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, role], properties: { email: { type: string, format: email }, role: { $ref: '#/components/schemas/Role' } } } } } }
       responses: { '201': { description: Invited, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }, '4XX': { $ref: '#/components/responses/Error' } }
   /people/{id}:

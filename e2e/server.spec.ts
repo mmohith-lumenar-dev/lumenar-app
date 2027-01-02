@@ -759,6 +759,8 @@ test('an admin invites, changes a role and takes an invite back, and hears every
   })
   await start(page)
   await visit(page, '/settings/people')
+  // An invite can open the door, so that is said before one is sent.
+  await expect(page.getByText(/^Whoever has this address can then sign in/)).toBeVisible()
   await page.getByLabel('Invite by email').fill('new.person@company.com')
   await button(page, 'Send invite').click()
   // Kept, but not emailed: the page says so, and never that it was sent.
